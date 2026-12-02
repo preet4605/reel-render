@@ -129,21 +129,21 @@ export function drawCaptions(ctx, t, s) {
 
     ctx.save();
     ctx.globalAlpha = a;
-    ctx.font = `600 ${Math.round(46 * s)}px Fredoka`;
+    ctx.font = `600 ${Math.round(52 * s)}px Fredoka`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
     const lines = wrapLines(ctx, c.text, 760 * s);
-    const lh = 58 * s;
+    const lh = 64 * s;
     const baseY = 1410 * s - ((lines.length - 1) * lh) / 2;
 
     for (let i = 0; i < lines.length; i++) {
       const yy = baseY + i * lh;
-      ctx.shadowColor = 'rgba(0,0,0,0.55)';
-      ctx.shadowBlur = 14 * s;
-      ctx.lineWidth = 11 * s;
+      ctx.shadowColor = 'rgba(0,0,0,0.65)';
+      ctx.shadowBlur = 16 * s;
+      ctx.lineWidth = 12 * s;
       ctx.strokeStyle = '#2d1e18';
       ctx.strokeText(lines[i], 480 * s, yy);
       ctx.shadowBlur = 0;

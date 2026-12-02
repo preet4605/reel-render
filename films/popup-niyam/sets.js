@@ -217,12 +217,12 @@ export function buildEntity() {
   g.add(m);
 
   // Tiny crimson eye glints so the red accent reads even when the desk lamp flickers off
-  const eyeGeo = new THREE.CircleGeometry(.0014, 12);
+  const eyeGeo = new THREE.CircleGeometry(.0016, 12);
   const eyeMat = new THREE.MeshBasicMaterial({ color: '#ff232d' });
   const eL = new THREE.Mesh(eyeGeo, eyeMat);
   const eR = new THREE.Mesh(eyeGeo, eyeMat);
-  eL.position.set(-.0036, .137, .0006);
-  eR.position.set(.0042, .138, .0006);
+  eL.position.set(-.0038, .138, .0006);
+  eR.position.set(.0042, .139, .0006);
   g.add(eL, eR);
   return g;
 }

@@ -15,7 +15,7 @@ function cut(wm, hm, draw, o = {}) {
   x.translate(pad, pad);
   draw(x, w - pad * 2, h - pad * 2);
   const out = o.raw ? c : finishCut(c, o.border ?? 13, o);
-  return { c: out, w: out.width / PPM, h: out.height / PPM, ax: o.ax ?? .5, ay: o.ay ?? (pad / out.height) };
+  return { c: out, w: out.width / PPM, h: out.height / PPM, ax: o.ax ?? .5, ay: o.ay ?? (1 - pad / out.height) };
 }
 
 // ============ Book Cover (midnight plum cloth + gold foil) ============

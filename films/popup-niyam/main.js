@@ -45,9 +45,10 @@ const hdr = await new RGBELoader().loadAsync('/core/assets/polyhaven/lythwood_lo
 hdr.mapping = THREE.EquirectangularReflectionMapping;
 scene.environment = hdr;
 scene.background = hdr;
-scene.backgroundBlurriness = 0.25;
-scene.backgroundRotation.set(0, 2.2, 0);
-scene.environmentRotation.set(0, 2.2, 0);
+scene.backgroundBlurriness = 0.35;
+scene.backgroundRotation.set(0, 5.2, 0);
+scene.environmentRotation.set(0, 5.2, 0);
+scene.fog = new THREE.FogExp2('#07070c', 0.38);
 
 const tl = new THREE.TextureLoader();
 const loadWalnut = (name, srgb = false) => tl.loadAsync(`/core/assets/polyhaven/walnut_${name}.jpg`).then(t => {
@@ -90,7 +91,7 @@ async function addProp(url, x, z, scale, ry) {
   return m;
 }
 
-const lamp = await addProp('/core/assets/polyhaven/desk_lamp_arm_01/desk_lamp_arm_01.gltf', -0.35, 0.44, 0.56, -0.78);
+const lamp = await addProp('/core/assets/polyhaven/desk_lamp_arm_01/desk_lamp_arm_01.gltf', -0.27, 0.14, 0.56, -0.58);
 const lampEmissives = [];
 lamp.traverse(o => {
   if (o.isMesh && o.material.name.includes('light')) {
@@ -105,8 +106,8 @@ lamp.traverse(o => {
 const tea = await addProp('/core/assets/polyhaven/tea_set_01/tea_set_01.gltf', 0, 0, 1, 0);
 {
   const keep = {
-    tea_set_01_cup_small_01: [-0.29, -0.06, 1.8],
-    tea_set_01_saucer_circular_04: [-0.29, -0.06, 0]
+    tea_set_01_cup_small_01: [-0.18, -0.10, 1.8],
+    tea_set_01_saucer_circular_04: [-0.18, -0.10, 0]
   };
   const dead = [];
   tea.traverse(o => {
@@ -160,21 +161,21 @@ figureBook.position.set(0.015, 0, 0.072);
 book.stage.add(figureBook);
 
 const figureDesk = buildEntity();
-figureDesk.position.set(0.265, 0, 0.22);
+figureDesk.position.set(0.245, 0, 0.21);
 figureDesk.rotation.y = -0.22;
 figureDesk.scale.setScalar(1.04);
 scene.add(figureDesk);
 
 // ---------- Lights ----------
-const lampHead = new THREE.Vector3(-0.28, 0.39, 0.36);
-const spot = new THREE.SpotLight('#ffdcb3', 0, 3.0, 0.92, 0.58, 1.8);
+const lampHead = new THREE.Vector3(-0.22, 0.37, 0.25);
+const spot = new THREE.SpotLight('#ffdcb3', 0, 3.2, 0.98, 0.58, 1.7);
 spot.position.copy(lampHead);
-spot.target.position.set(0.08, 0.03, 0.16);
+spot.target.position.set(0.07, 0.03, 0.16);
 spot.castShadow = true;
-spot.shadow.mapSize.set(2048, 2048);
-spot.shadow.bias = -0.00008;
-spot.shadow.normalBias = 0.0004;
-spot.shadow.radius = 4;
+spot.shadow.mapSize.set(1024, 1024);
+spot.shadow.bias = -0.0001;
+spot.shadow.normalBias = 0.0005;
+spot.shadow.radius = 3;
 spot.shadow.camera.near = 0.06;
 spot.shadow.camera.far = 2.2;
 scene.add(spot, spot.target);
@@ -196,24 +197,24 @@ scene.add(hemi);
 const SH = [
   // Hook + Spread 1 + Page Turn 0 + Spread 2 + Page Turn 1 + Spread 3
   [
-    [0.00,  0.12, 0.34, 0.96,  0.02, 0.03, 0.15, 50, 2.8, 0.0],
-    [1.60,  0.07, 0.28, 0.90,  0.02, 0.07, 0.14, 50, 2.6, 0.0],
-    [2.50,  0.02, 0.22, 0.86,  0.01, 0.09, 0.12, 50, 2.4, 0.0],
-    [4.20,  0.01, 0.19, 0.80,  0.01, 0.08, 0.11, 48, 2.3, 0.0],
-    [6.65, -0.01, 0.15, 0.70,  0.01, 0.07, 0.11, 48, 2.4, 0.0],
-    [7.35,  0.02, 0.24, 0.88,  0.01, 0.09, 0.13, 50, 2.2, 0.0],
-    [8.30,  0.00, 0.14, 0.72,  0.00, 0.08, 0.06, 48, 2.3, 0.0],
-    [11.20, 0.00, 0.11, 0.54,  0.00, 0.08, 0.02, 46, 2.5, 0.0],
-    [11.75, 0.02, 0.23, 0.86,  0.01, 0.08, 0.12, 50, 2.2, 0.0],
-    [12.80, 0.00, 0.16, 0.72, -0.01, 0.06, 0.11, 48, 2.4, 0.0],
-    [14.20, 0.01, 0.14, 0.56,  0.01, 0.09, 0.08, 46, 2.6, 0.48],
-    [15.95, 0.01, 0.14, 0.54,  0.01, 0.095, 0.075, 46, 2.6, 0.47]
+    [0.00,  0.07, 0.36, 1.08,  0.01, 0.04, 0.14, 52, 2.6, 0.0],
+    [1.60,  0.04, 0.29, 0.98,  0.01, 0.08, 0.13, 50, 2.5, 0.0],
+    [2.50,  0.01, 0.23, 0.92,  0.01, 0.09, 0.12, 50, 2.4, 0.0],
+    [4.20,  0.01, 0.20, 0.86,  0.01, 0.09, 0.11, 48, 2.3, 0.0],
+    [6.65,  0.00, 0.17, 0.78,  0.01, 0.08, 0.11, 48, 2.4, 0.0],
+    [7.35,  0.02, 0.25, 0.92,  0.01, 0.09, 0.13, 50, 2.2, 0.0],
+    [8.30,  0.00, 0.15, 0.78,  0.00, 0.09, 0.05, 48, 2.3, 0.0],
+    [11.20, 0.00, 0.12, 0.60,  0.00, 0.09, 0.02, 46, 2.5, 0.0],
+    [11.75, 0.02, 0.24, 0.90,  0.01, 0.09, 0.12, 50, 2.2, 0.0],
+    [12.80, 0.00, 0.18, 0.78,  0.00, 0.08, 0.10, 48, 2.4, 0.0],
+    [14.20, 0.01, 0.16, 0.64,  0.01, 0.10, 0.075, 46, 2.6, 0.56],
+    [15.95, 0.01, 0.16, 0.60,  0.01, 0.105, 0.075, 46, 2.6, 0.53]
   ],
   // Reveal pull-back to real walnut desk (16.0 - 18.0 s)
   [
-    [15.95, 0.04, 0.17, 0.74,  0.05, 0.08, 0.12, 50, 2.8, 0.62],
-    [16.55, 0.10, 0.30, 1.26,  0.06, 0.07, 0.16, 52, 3.0, 1.12],
-    [17.85, 0.11, 0.31, 1.29,  0.06, 0.07, 0.16, 52, 3.0, 1.15]
+    [15.95, 0.03, 0.19, 0.80,  0.04, 0.09, 0.12, 50, 2.8, 0.68],
+    [16.55, 0.06, 0.30, 1.38,  0.04, 0.08, 0.16, 52, 3.0, 1.24],
+    [17.85, 0.07, 0.31, 1.40,  0.04, 0.08, 0.16, 52, 3.0, 1.26]
   ]
 ];
 const SHOTS = SH.map(keys => ({
@@ -312,13 +313,13 @@ window.render = function (t) {
   const inBook = seg(t, 1.5, 2.6) * (1 - seg(t, 15.9, 16.4));
   const onSketch = seg(t, 11.6, 12.1) * (1 - seg(t, 15.9, 16.4));
 
-  spot.intensity = (1.65 - 0.15 * inBook) * flick;
-  bulb.intensity = 0.28 * flick;
+  spot.intensity = (1.75 - 0.15 * inBook) * flick;
+  bulb.intensity = 0.32 * flick;
   for (const m of lampEmissives) m.emissiveIntensity = 5.5 * flick;
-  moonFill.intensity = (0.45 + 0.30 * inBook - 0.12 * onSketch) * (0.35 + 0.65 * flick);
-  hemi.intensity = (0.18 + 0.18 * inBook + 0.10 * onSketch) * (0.30 + 0.70 * flick);
-  scene.environmentIntensity = (0.24 + 0.08 * inBook) * (0.25 + 0.75 * flick);
-  scene.backgroundIntensity = (0.38 - 0.10 * inBook) * (0.25 + 0.75 * flick);
+  moonFill.intensity = (0.42 + 0.30 * inBook - 0.12 * onSketch) * (0.35 + 0.65 * flick);
+  hemi.intensity = (0.16 + 0.16 * inBook + 0.08 * onSketch) * (0.30 + 0.70 * flick);
+  scene.environmentIntensity = (0.14 + 0.06 * inBook) * (0.25 + 0.75 * flick);
+  scene.backgroundIntensity = 0.035 * (0.25 + 0.75 * flick);
 
   // Camera & Post
   const C = camAt(t);
