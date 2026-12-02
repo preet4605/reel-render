@@ -70,9 +70,9 @@ const desk = new THREE.Mesh(
     map: wDiff,
     normalMap: wNor,
     roughnessMap: wRough,
-    color: '#7a5942',
-    roughness: 0.78,
-    envMapIntensity: 0.65
+    color: '#9e7858',
+    roughness: 0.72,
+    envMapIntensity: 0.55
   })
 );
 desk.position.set(0, -0.02, 0.22);
@@ -162,16 +162,16 @@ figureBook.scale.setScalar(1.08);
 book.stage.add(figureBook);
 
 const figureDesk = buildEntity();
-figureDesk.position.set(0.255, 0, 0.25);
-figureDesk.rotation.y = -0.30;
+figureDesk.position.set(0.245, 0, 0.27);
+figureDesk.rotation.y = -0.22;
 figureDesk.scale.setScalar(1.08);
 scene.add(figureDesk);
 
 // ---------- Lights ----------
-const lampHead = new THREE.Vector3(-0.20, 0.36, 0.44);
-const spot = new THREE.SpotLight('#ffdcb3', 0, 3.6, 1.12, 0.38, 1.4);
+const lampHead = new THREE.Vector3(-0.21, 0.37, 0.18);
+const spot = new THREE.SpotLight('#ffdcb3', 0, 3.6, 1.08, 0.35, 1.35);
 spot.position.copy(lampHead);
-spot.target.position.set(0.08, 0.02, 0.16);
+spot.target.position.set(0.08, 0.02, 0.20);
 spot.castShadow = true;
 spot.shadow.mapSize.set(1024, 1024);
 spot.shadow.bias = -0.0001;
@@ -315,8 +315,8 @@ window.render = function (t) {
   const onSketch = seg(t, 11.6, 12.1) * (1 - seg(t, 15.9, 16.4));
   const inReveal = seg(t, 15.9, 16.4);
 
-  spot.intensity = (1.80 - 0.20 * inBook + 1.10 * inReveal) * flick;
-  spot.target.position.set(lerp(0.06, 0.16, inReveal), 0.02, 0.16);
+  spot.intensity = (1.80 - 0.20 * inBook + 1.25 * inReveal) * flick;
+  spot.target.position.set(lerp(0.06, 0.15, inReveal), 0.02, lerp(0.18, 0.24, inReveal));
   spot.target.updateMatrixWorld();
   bulb.intensity = (0.32 + 0.12 * inReveal) * flick;
   for (const m of lampEmissives) m.emissiveIntensity = 5.5 * flick;
