@@ -6,7 +6,7 @@ import { mulberry, clamp, seg, back, ss, TAU } from './lib/lib.js';
 import { BW, BD, texOf } from './lib/book.js';
 import { cutMesh } from './lib/cutmesh.js';
 
-const PW = 1600, PH = Math.round(1600 * BD / BW);
+const PW = 1280, PH = Math.round(1280 * BD / BW);
 const gx = xm => (xm / BW + .5) * PW;
 const gz = zm => zm / BD * PH;
 

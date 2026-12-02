@@ -10,7 +10,6 @@ export function mats(tex, backCol = '#efe8da', o = {}) {
   const front = new THREE.MeshStandardMaterial({
     map: tex,
     alphaTest: .5,
-    alphaToCoverage: true,
     roughness: o.rough ?? .88,
     side: THREE.FrontSide,
     ...(o.emissive ? { emissiveMap: tex, emissive: new THREE.Color('#ffffff'), emissiveIntensity: o.emissive } : {})
@@ -18,7 +17,6 @@ export function mats(tex, backCol = '#efe8da', o = {}) {
   const back = new THREE.MeshStandardMaterial({
     map: tex,
     alphaTest: .5,
-    alphaToCoverage: true,
     roughness: .92,
     side: THREE.BackSide
   });

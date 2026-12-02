@@ -54,7 +54,7 @@ const tl = new THREE.TextureLoader();
 const loadWalnut = (name, srgb = false) => tl.loadAsync(`/core/assets/polyhaven/walnut_${name}.jpg`).then(t => {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(2.4, 1.8);
-  t.anisotropy = 8;
+  t.anisotropy = 2;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 });
@@ -176,7 +176,7 @@ spot.castShadow = true;
 spot.shadow.mapSize.set(1024, 1024);
 spot.shadow.bias = -0.0001;
 spot.shadow.normalBias = 0.0005;
-spot.shadow.radius = 2.5;
+spot.shadow.radius = 1;
 spot.shadow.camera.near = 0.06;
 spot.shadow.camera.far = 2.4;
 scene.add(spot, spot.target);

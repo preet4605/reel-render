@@ -3,7 +3,7 @@ import { mulberry, TAU } from './lib/lib.js';
 import { cv, finishCut, sh, blob, smoothClosed, crescent, paperFill, wobbleRect, INK, GRAIN } from './lib/paper.js';
 import { BW, BD } from './lib/book.js';
 
-export const PPM = 4200; // pixels per metre for crisp cut-outs & reasonable SwiftShader memory
+export const PPM = 3000; // pixels per metre for crisp cut-outs & fast SwiftShader sampling
 const LW = 8;
 const LW2 = 4.5;
 
