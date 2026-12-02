@@ -162,23 +162,23 @@ figureBook.scale.setScalar(1.08);
 book.stage.add(figureBook);
 
 const figureDesk = buildEntity();
-figureDesk.position.set(0.255, 0, 0.24);
-figureDesk.rotation.y = -0.45;
+figureDesk.position.set(0.255, 0, 0.25);
+figureDesk.rotation.y = -0.30;
 figureDesk.scale.setScalar(1.08);
 scene.add(figureDesk);
 
 // ---------- Lights ----------
-const lampHead = new THREE.Vector3(-0.20, 0.34, 0.42);
-const spot = new THREE.SpotLight('#ffdcb3', 0, 3.4, 1.05, 0.56, 1.6);
+const lampHead = new THREE.Vector3(-0.20, 0.36, 0.44);
+const spot = new THREE.SpotLight('#ffdcb3', 0, 3.6, 1.12, 0.38, 1.4);
 spot.position.copy(lampHead);
 spot.target.position.set(0.08, 0.02, 0.16);
 spot.castShadow = true;
 spot.shadow.mapSize.set(1024, 1024);
 spot.shadow.bias = -0.0001;
 spot.shadow.normalBias = 0.0005;
-spot.shadow.radius = 3;
+spot.shadow.radius = 2.5;
 spot.shadow.camera.near = 0.06;
-spot.shadow.camera.far = 2.2;
+spot.shadow.camera.far = 2.4;
 scene.add(spot, spot.target);
 
 const bulb = new THREE.PointLight('#ffca88', 0, 0.9, 1.8);
@@ -315,7 +315,9 @@ window.render = function (t) {
   const onSketch = seg(t, 11.6, 12.1) * (1 - seg(t, 15.9, 16.4));
   const inReveal = seg(t, 15.9, 16.4);
 
-  spot.intensity = (1.80 - 0.20 * inBook + 0.75 * inReveal) * flick;
+  spot.intensity = (1.80 - 0.20 * inBook + 1.10 * inReveal) * flick;
+  spot.target.position.set(lerp(0.06, 0.16, inReveal), 0.02, 0.16);
+  spot.target.updateMatrixWorld();
   bulb.intensity = (0.32 + 0.12 * inReveal) * flick;
   for (const m of lampEmissives) m.emissiveIntensity = 5.5 * flick;
   moonFill.intensity = (0.40 + 0.30 * inBook - 0.12 * onSketch - 0.26 * inReveal) * (0.12 + 0.88 * flick);
