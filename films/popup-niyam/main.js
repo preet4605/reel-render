@@ -162,13 +162,13 @@ figureBook.scale.setScalar(1.08);
 book.stage.add(figureBook);
 
 const figureDesk = buildEntity();
-figureDesk.position.set(0.245, 0, 0.27);
+figureDesk.position.set(0.225, 0, 0.36);
 figureDesk.rotation.y = -0.22;
-figureDesk.scale.setScalar(1.08);
+figureDesk.scale.setScalar(1.06);
 scene.add(figureDesk);
 
 // ---------- Lights ----------
-const lampHead = new THREE.Vector3(-0.21, 0.37, 0.18);
+const lampHead = new THREE.Vector3(-0.21, 0.38, 0.22);
 const spot = new THREE.SpotLight('#ffdcb3', 0, 3.6, 1.08, 0.35, 1.35);
 spot.position.copy(lampHead);
 spot.target.position.set(0.08, 0.02, 0.20);
