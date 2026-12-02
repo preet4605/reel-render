@@ -387,13 +387,13 @@ export function corridorPillar(w = .048, h = .18) {
 }
 
 // ============ Spread 3: Unfinished Graphite-on-Cream Bedroom ============
-function pencilLine(x, x0, y0, x1, y1, w = 4.5, a = .65) {
+function pencilLine(x, x0, y0, x1, y1, w = 5.5, a = .82) {
   x.save();
-  x.strokeStyle = `rgba(68,70,82,${a})`;
+  x.strokeStyle = `rgba(52,54,64,${a})`;
   x.lineWidth = w;
   x.lineCap = 'round';
   x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1, y1); x.stroke();
-  x.strokeStyle = `rgba(68,70,82,${a * .45})`;
+  x.strokeStyle = `rgba(52,54,64,${a * .45})`;
   x.lineWidth = w * .7;
   x.beginPath(); x.moveTo(x0 + 3, y0 - 2); x.lineTo(x1 - 2, y1 + 3); x.stroke();
   x.restore();
@@ -401,24 +401,24 @@ function pencilLine(x, x0, y0, x1, y1, w = 4.5, a = .65) {
 
 export function sketchWall(w = .38, h = .21) {
   return cut(w, h, (x, W, H) => {
-    paperFill(x, W, H, '#f5eedc', 301, .04);
-    const pr = (rx, ry, rw, rh, a = .65) => {
-      pencilLine(x, rx, ry, rx + rw, ry, 5, a);
-      pencilLine(x, rx + rw, ry, rx + rw, ry + rh, 5, a);
-      pencilLine(x, rx + rw, ry + rh, rx, ry + rh, 5, a);
-      pencilLine(x, rx, ry + rh, rx, ry, 5, a);
+    paperFill(x, W, H, '#ede3cc', 301, .05);
+    const pr = (rx, ry, rw, rh, a = .78) => {
+      pencilLine(x, rx, ry, rx + rw, ry, 5.5, a);
+      pencilLine(x, rx + rw, ry, rx + rw, ry + rh, 5.5, a);
+      pencilLine(x, rx + rw, ry + rh, rx, ry + rh, 5.5, a);
+      pencilLine(x, rx, ry + rh, rx, ry, 5.5, a);
     };
-    pr(8, 8, W - 16, H - 16, .75);
-    pencilLine(x, 8, H * .66, W - 8, H * .66, 4.5, .55);
+    pr(8, 8, W - 16, H - 16, .82);
+    pencilLine(x, 8, H * .66, W - 8, H * .66, 5, .65);
     // Window outline (empty — no moon)
     const wx = W * .46, wy = H * .12, ww = W * .30, wh = H * .48;
-    pr(wx, wy, ww, wh, .7);
-    pencilLine(x, wx + ww * .5, wy, wx + ww * .5, wy + wh, 4, .5);
-    pencilLine(x, wx, wy + wh * .52, wx + ww, wy + wh * .52, 4, .5);
+    pr(wx, wy, ww, wh, .8);
+    pencilLine(x, wx + ww * .5, wy, wx + ww * .5, wy + wh, 4.5, .6);
+    pencilLine(x, wx, wy + wh * .52, wx + ww, wy + wh * .52, 4.5, .6);
     // Sketch crosshatching in window corner
-    for (let i = 0; i < 6; i++) pencilLine(x, wx + 18 + i * 24, wy + 20, wx + 4 + i * 24, wy + 80, 2.5, .28);
+    for (let i = 0; i < 7; i++) pencilLine(x, wx + 18 + i * 24, wy + 20, wx + 4 + i * 24, wy + 85, 3, .36);
     // Left frame sketch
-    pr(W * .13, H * .22, W * .15, H * .24, .5);
+    pr(W * .13, H * .22, W * .15, H * .24, .6);
   }, { paper: '#f5eedc', edge: '#c4baa6', border: 11 });
 }
 

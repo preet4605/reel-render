@@ -114,7 +114,7 @@ export function makeBook(cover, { clothCol = '#2a1d2d' } = {}) {
   for (let i = 0; i < uvF.count; i++) uvB.setY(i, 1 - uvF.getY(i));
   uvB.needsUpdate = true;
   for (const m of [leafFront, leafBack]) {
-    m.material.emissive = new THREE.Color(.22, .20, .19);
+    m.material.emissive = new THREE.Color(.32, .30, .28);
     m.castShadow = true;
     m.receiveShadow = true;
     m.visible = false;

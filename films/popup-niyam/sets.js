@@ -180,7 +180,7 @@ export function buildSets(book) {
   popper(L, 0, S, A.bookshelf(.085, .108), -.145, 0, .062, { d: dz(.062), dir: -1, ry: .22 });
   popper(L, 0, S, A.nightstand(.052, .055), .128, 0, .082, { d: dz(.082), dir: -1, ry: -.15 });
   popper(L, 0, S, A.bedBack(.165, .075), -.01, 0, .112, { d: dz(.112), dir: -1 });
-  ex.child = popper(L, 0, S, A.sleepingChild(.11, .05), -.012, .024, .117, { d: dz(.117) + .04, dir: -1 });
+  ex.child = popper(L, 0, S, A.sleepingChild(.11, .05), -.012, .029, .117, { d: dz(.117) + .04, dir: -1 });
   popper(L, 0, S, A.bedBlanketFront(.165, .054), -.01, 0, .122, { d: dz(.122) + .06, dir: -1 });
 
   // ===== Spread 1: Corridor (Dusty Maroon + Teal) =====
@@ -196,10 +196,10 @@ export function buildSets(book) {
     ex.corridorWall.m.add(doorPivot);
     ex.door = doorPivot;
   }
-  popper(L, 1, S, A.corridorPillar(.048, .185), -.168, 0, .072, { d: dz(.072), dir: -1, ry: .32 });
-  popper(L, 1, S, A.corridorPillar(.048, .185), .168, 0, .072, { d: dz(.072), dir: -1, ry: -.32 });
-  popper(L, 1, S, A.corridorFrame(.055, .075, 230), -.125, .048, .105, { d: dz(.105), dir: -1, ry: .45 });
-  popper(L, 1, S, A.corridorFrame(.055, .075, 235), .125, .048, .105, { d: dz(.105), dir: -1, ry: -.45 });
+  popper(L, 1, S, A.corridorPillar(.048, .185), -.152, 0, .072, { d: dz(.072), dir: -1, ry: .32 });
+  popper(L, 1, S, A.corridorPillar(.048, .185), .152, 0, .072, { d: dz(.072), dir: -1, ry: -.32 });
+  popper(L, 1, S, A.corridorFrame(.055, .075, 230), -.105, .052, .092, { d: dz(.092), dir: -1, ry: .35 });
+  popper(L, 1, S, A.corridorFrame(.055, .075, 235), .105, .052, .092, { d: dz(.092), dir: -1, ry: -.35 });
 
   // ===== Spread 2: Unfinished Bedroom (Graphite on Cream) =====
   popper(L, 2, S, A.sketchWall(.39, .21), 0, 0, .022, { d: dz(.022), dir: -1, backCol: '#ebe3cf' });
