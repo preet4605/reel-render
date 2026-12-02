@@ -106,8 +106,8 @@ lamp.traverse(o => {
 const tea = await addProp('/core/assets/polyhaven/tea_set_01/tea_set_01.gltf', 0, 0, 1, 0);
 {
   const keep = {
-    tea_set_01_cup_small_01: [-0.18, -0.10, 1.8],
-    tea_set_01_saucer_circular_04: [-0.18, -0.10, 0]
+    tea_set_01_cup_small_01: [-0.26, -0.08, 1.8],
+    tea_set_01_saucer_circular_04: [-0.26, -0.08, 0]
   };
   const dead = [];
   tea.traverse(o => {
@@ -157,13 +157,14 @@ const { L: POPS, ex: EX } = buildSets(book);
 
 // ---------- Entity (raw grey cardboard + red eyes) ----------
 const figureBook = buildEntity();
-figureBook.position.set(0.015, 0, 0.072);
+figureBook.position.set(0.055, 0, 0.076);
+figureBook.scale.setScalar(1.08);
 book.stage.add(figureBook);
 
 const figureDesk = buildEntity();
-figureDesk.position.set(0.245, 0, 0.26);
-figureDesk.rotation.y = -0.35;
-figureDesk.scale.setScalar(1.06);
+figureDesk.position.set(0.255, 0, 0.24);
+figureDesk.rotation.y = -0.45;
+figureDesk.scale.setScalar(1.08);
 scene.add(figureDesk);
 
 // ---------- Lights ----------
@@ -238,10 +239,10 @@ function camAt(t) {
 
 function lampFlicker(t) {
   if (t < 16.0) return 1.0;
-  // Two clean flickers at 16.65 s and 17.25 s (0.60 s apart = 1.67 Hz <= 3 flashes/s)
-  const f1 = seg(t, 16.65, 16.71) * (1 - seg(t, 16.76, 16.82));
-  const f2 = seg(t, 17.25, 17.31) * (1 - seg(t, 17.36, 17.42));
-  return 1.0 - 0.94 * Math.max(f1, f2);
+  // Two sharp flickers at 16.66 s and 17.26 s (0.60 s apart = 1.67 Hz <= 3 flashes/s)
+  const f1 = seg(t, 16.62, 16.66) * (1 - seg(t, 16.74, 16.79));
+  const f2 = seg(t, 17.22, 17.26) * (1 - seg(t, 17.34, 17.39));
+  return 1.0 - 0.97 * Math.max(f1, f2);
 }
 
 window.DUR = 18.0;
@@ -312,14 +313,15 @@ window.render = function (t) {
   const flick = lampFlicker(t);
   const inBook = seg(t, 1.5, 2.6) * (1 - seg(t, 15.9, 16.4));
   const onSketch = seg(t, 11.6, 12.1) * (1 - seg(t, 15.9, 16.4));
+  const inReveal = seg(t, 15.9, 16.4);
 
-  spot.intensity = (1.75 - 0.15 * inBook) * flick;
-  bulb.intensity = 0.32 * flick;
+  spot.intensity = (1.80 - 0.20 * inBook + 0.75 * inReveal) * flick;
+  bulb.intensity = (0.32 + 0.12 * inReveal) * flick;
   for (const m of lampEmissives) m.emissiveIntensity = 5.5 * flick;
-  moonFill.intensity = (0.42 + 0.30 * inBook - 0.12 * onSketch) * (0.35 + 0.65 * flick);
-  hemi.intensity = (0.16 + 0.16 * inBook + 0.08 * onSketch) * (0.30 + 0.70 * flick);
-  scene.environmentIntensity = (0.14 + 0.06 * inBook) * (0.25 + 0.75 * flick);
-  scene.backgroundIntensity = 0.035 * (0.25 + 0.75 * flick);
+  moonFill.intensity = (0.40 + 0.30 * inBook - 0.12 * onSketch - 0.26 * inReveal) * (0.12 + 0.88 * flick);
+  hemi.intensity = (0.16 + 0.16 * inBook + 0.08 * onSketch - 0.08 * inReveal) * (0.12 + 0.88 * flick);
+  scene.environmentIntensity = (0.14 + 0.06 * inBook - 0.06 * inReveal) * (0.12 + 0.88 * flick);
+  scene.backgroundIntensity = 0.035 * (0.12 + 0.88 * flick);
 
   // Camera & Post
   const C = camAt(t);
