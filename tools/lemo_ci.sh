@@ -19,14 +19,18 @@ setup_lemo() {
 
 setup_ffmpeg() {
   local ffdir="$PWD/.ffmpeg"
-  if [ ! -x "$ffdir/ffmpeg" ] || [ ! -x "$ffdir/ffprobe" ]; then
+  if [ ! -x "$ffdir/ffmpeg" ] && [ ! -x "$ffdir/bin/ffmpeg" ]; then
     mkdir -p "$ffdir"
-    curl -fsSL --retry 3 --retry-delay 2 -o "$ffdir/ffmpeg.tar.xz" \
-      https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz
+    if ! curl -4 -fsSL --connect-timeout 15 --retry 2 --retry-delay 2 -o "$ffdir/ffmpeg.tar.xz" \
+      https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz; then
+      echo "johnvansickle.com unreachable; falling back to BtbN static ffmpeg build" >&2
+      curl -fsSL --connect-timeout 15 --retry 3 --retry-delay 2 -o "$ffdir/ffmpeg.tar.xz" \
+        https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-linux64-gpl-8.1.tar.xz
+    fi
     tar -xJf "$ffdir/ffmpeg.tar.xz" --strip-components=1 -C "$ffdir"
     rm -f "$ffdir/ffmpeg.tar.xz"
   fi
-  export PATH="$ffdir:$PATH"
+  export PATH="$ffdir:$ffdir/bin:$PATH"
   ffmpeg -version | head -1
 }
 
