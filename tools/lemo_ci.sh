@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CI entry point for Lemo (WebGL) renders on GitHub Actions; run by .github/workflows/lemo.yml.
-# Usage: bash tools/lemo_ci.sh probe
+# Usage: bash tools/lemo_ci.sh <probe|stills|video> ...
 # Everything to keep goes in ci-out/ (uploaded as the run's artifact).
 set -euo pipefail
 LEMO_REF="${LEMO_REF:-439b98a}"          # pinned lemo-opuscar commit (same as the phone's clone)
@@ -15,6 +15,45 @@ setup_lemo() {
   (cd "$LIB" && npm ci --no-audit --no-fund --silent)
   (cd "$LIB" && npx --yes playwright-core install-deps chromium-headless-shell > /dev/null 2>&1 || sudo node node_modules/playwright-core/cli.js install-deps chromium-headless-shell > /dev/null)
   (cd "$LIB" && node node_modules/playwright-core/cli.js install chromium-headless-shell)
+}
+
+setup_ffmpeg() {
+  local ffdir="$PWD/.ffmpeg"
+  if [ ! -x "$ffdir/ffmpeg" ] || [ ! -x "$ffdir/ffprobe" ]; then
+    mkdir -p "$ffdir"
+    curl -fsSL --retry 3 --retry-delay 2 -o "$ffdir/ffmpeg.tar.xz" \
+      https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz
+    tar -xJf "$ffdir/ffmpeg.tar.xz" --strip-components=1 -C "$ffdir"
+    rm -f "$ffdir/ffmpeg.tar.xz"
+  fi
+  export PATH="$ffdir:$PATH"
+  ffmpeg -version | head -1
+}
+
+setup_hdri() {
+  if [ ! -f "$LIB/core/assets/polyhaven/lythwood_lounge_2k.hdr" ]; then
+    (cd "$LIB" && sh tools/fetch.sh hdri)
+  fi
+}
+
+validate_film() {
+  local film="$1"
+  if [[ ! "$film" =~ ^[a-z0-9-]+$ ]]; then
+    echo "invalid film name '$film' (must match ^[a-z0-9-]+$)" >&2
+    exit 2
+  fi
+  if [ ! -f "$PWD/films/$film/index.html" ]; then
+    echo "missing films/$film/index.html" >&2
+    exit 2
+  fi
+}
+
+validate_size() {
+  local size="$1"
+  if [[ ! "$size" =~ ^[0-9]+x[0-9]+$ ]]; then
+    echo "invalid size '$size' (must match ^[0-9]+x[0-9]+$)" >&2
+    exit 2
+  fi
 }
 
 probe() {
@@ -37,8 +76,59 @@ EOF
   (cd "$LIB" && cp "$OUT/probe.mjs" ./_probe.mjs && LEMO_ANGLE=swiftshader node _probe.mjs && LEMO_ANGLE=default node _probe.mjs) | tee "$OUT/probe.txt"
 }
 
+stills() {
+  local film="${1:?usage: stills <film> <WxH> <t>...}"
+  local size="${2:?usage: stills <film> <WxH> <t>...}"
+  shift 2
+  [ "$#" -ge 1 ] || { echo "usage: stills <film> <WxH> <t>..." >&2; exit 2; }
+  validate_film "$film"
+  validate_size "$size"
+  local root="$PWD" t0 t1
+  setup_lemo
+  setup_ffmpeg
+  setup_hdri
+  t0=$(python3 -c 'import time; print(time.monotonic())')
+  (cd "$LIB" && LEMO_ANGLE=swiftshader node "$LIB/core/render/still.mjs" "$root/films/$film" "$@" --size "$size" --out "$OUT/stills")
+  t1=$(python3 -c 'import time; print(time.monotonic())')
+  python3 -c 'import sys; print(f"STILLS_SECONDS={float(sys.argv[2]) - float(sys.argv[1]):.2f}")' "$t0" "$t1"
+}
+
+video() {
+  local film="${1:?usage: video <film> <WxH> <fps> [workers=2]}"
+  local size="${2:?usage: video <film> <WxH> <fps> [workers=2]}"
+  local fps="${3:?usage: video <film> <WxH> <fps> [workers=2]}"
+  local workers="${4:-2}"
+  validate_film "$film"
+  validate_size "$size"
+  if [[ ! "$fps" =~ ^[0-9]+([.][0-9]+)?$ ]] || [[ ! "$workers" =~ ^[0-9]+$ ]] || [ "$workers" -lt 1 ]; then
+    echo "invalid fps '$fps' or workers '$workers'" >&2
+    exit 2
+  fi
+  local root="$PWD" t0 t1 frames
+  setup_lemo
+  setup_ffmpeg
+  setup_hdri
+  t0=$(python3 -c 'import time; print(time.monotonic())')
+  (cd "$LIB" && LEMO_ANGLE=swiftshader node "$LIB/core/render/video.mjs" "$root/films/$film" --fps "$fps" --workers "$workers" --size "$size" --out "$OUT/$film.mp4")
+  t1=$(python3 -c 'import time; print(time.monotonic())')
+  frames=$(ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of default=nw=1:nk=1 "$OUT/$film.mp4" || echo 0)
+  if [ -z "$frames" ] || [ "$frames" = "N/A" ]; then
+    frames=$(ffprobe -v error -select_streams v:0 -count_packets -show_entries stream=nb_read_packets -of default=nw=1:nk=1 "$OUT/$film.mp4" || echo 0)
+  fi
+  python3 - "$t0" "$t1" "$frames" <<'PY'
+import sys
+dt = float(sys.argv[2]) - float(sys.argv[1])
+n = int(sys.argv[3] or 0)
+spf = dt / n if n > 0 else 0.0
+print(f"VIDEO_SECONDS={dt:.2f} FRAMES={n} SEC_PER_FRAME={spf:.3f}")
+PY
+  ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames -show_entries format=duration,size "$OUT/$film.mp4"
+}
+
 cmd="${1:-probe}"; shift || true
 case "$cmd" in
   probe) probe "$@" ;;
+  stills) stills "$@" ;;
+  video) video "$@" ;;
   *) echo "unknown command: $cmd" >&2; exit 2 ;;
 esac
