@@ -1,0 +1,27 @@
+Kitaab ke 3 Niyam (films/popup-niyam/) · Credits
+=================================================
+
+Original story, paper art, pop-up sets, entity design, captions, rule cards,
+and camera/lighting choreography created for this film in art.js, sets.js,
+hud.js, and main.js.
+
+HELPER MODULES (adapted from Lemo-Opuscar)
+- lib/lib.js, lib/paper.js, lib/cutmesh.js, lib/book.js, lib/post.js
+  Adapted from Lemo-Opuscar by Lemomo (LemoLab), commit 439b98a
+  https://github.com/lemomo-ai/lemo-opuscar
+  Copyright (c) 2026 SecondFirst Pty Ltd, trading as LemoLab — MIT License.
+
+3D SCENE ASSETS (Poly Haven, CC0 Public Domain)
+Loaded from /core/assets/polyhaven/ (served by the Lemo render environment):
+- HDRI "Lythwood Lounge" (lythwood_lounge_2k.hdr) — https://polyhaven.com/a/lythwood_lounge
+- Texture "American Walnut Veneer" (walnut_diff/nor/rough.jpg) — https://polyhaven.com/a/american_walnut_veneer
+- Model "Desk Lamp Arm 01" (desk_lamp_arm_01) — https://polyhaven.com/a/desk_lamp_arm_01
+- Model "Tea Set 01" (tea_set_01) — https://polyhaven.com/a/tea_set_01
+
+FONTS (SIL Open Font License 1.1, downloaded from google/fonts)
+- Fredoka (fonts/Fredoka.ttf, fonts/Fredoka-OFL.txt) — captions
+- Lilita One (fonts/LilitaOne-Regular.ttf, fonts/LilitaOne-OFL.txt) — book cover & hanging rule cards
+
+SOFTWARE
+- three.js r170 (MIT)
+- playwright-core (Apache-2.0) & ffmpeg for cloud rendering
