@@ -1,0 +1,4 @@
+node_modules/
+films/*/cache/
+films/*/out/
+*.log
