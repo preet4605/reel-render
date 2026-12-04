@@ -470,8 +470,17 @@ async function assembleSegments(assembleDir, allShots) {
 
   const legacyChunks = resolveLegacyMatrixChunks(allShots);
   const segPattern = /^ep01_(S\d{2}[a-z]?)(?:-(S\d{2}[a-z]?))?_video\.mp4$/i;
+  const collectFiles = (rootDir) => {
+    const out = [];
+    for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
+      const fullPath = path.join(rootDir, entry.name);
+      if (entry.isDirectory()) out.push(...collectFiles(fullPath));
+      else if (entry.isFile()) out.push({ name: entry.name, filePath: fullPath });
+    }
+    return out;
+  };
   const segments = [];
-  for (const name of fs.readdirSync(dir)) {
+  for (const { name, filePath } of collectFiles(dir)) {
     const m = name.match(segPattern);
     if (!m) continue;
     const id0 = m[1].toUpperCase();
@@ -486,7 +495,7 @@ async function assembleSegments(assembleDir, allShots) {
       rangeTag: legacy ? legacy.rangeTag : (m[2] ? `${allShots[idx0].id}-${allShots[idx1].id}` : allShots[idx0].id),
       idx0,
       idx1,
-      filePath: path.join(dir, name),
+      filePath,
     });
   }
 
