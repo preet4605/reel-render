@@ -33,8 +33,8 @@ import {
   fillMinusShift,
   rimSliver,
   capsule,
+  drawSilhouettePass,
 } from '../core.mjs';
-import { createCanvas } from '../../../../skill/film-studio/engine/lib/canvas.mjs';
 
 const P = PALETTE;
 
@@ -552,48 +552,8 @@ function getRig(pose, view, t = 0) {
 
 // ───────────────────────────── Silhouette Pass & Fading Rim ─────────────────────────────
 function silhouettePass(c, R, scale, bounds, bodyFn) {
-  const T = typeof c.getTransform === 'function' ? c.getTransform() : null;
-  const cw = c.canvas?.width;
-  const ch = c.canvas?.height;
-  if (!T || !cw || !ch) {
-    bodyFn(c);
-    return;
-  }
-  const cs = [
-    [bounds[0], bounds[1]],
-    [bounds[2], bounds[1]],
-    [bounds[0], bounds[3]],
-    [bounds[2], bounds[3]],
-  ].map(([x, y]) => [T.a * x + T.c * y + T.e, T.b * x + T.d * y + T.f]);
-  const bx = Math.max(0, Math.floor(Math.min(...cs.map((p) => p[0]))) - 8);
-  const by = Math.max(0, Math.floor(Math.min(...cs.map((p) => p[1]))) - 8);
-  const bx1 = Math.min(cw, Math.ceil(Math.max(...cs.map((p) => p[0]))) + 8);
-  const by1 = Math.min(ch, Math.ceil(Math.max(...cs.map((p) => p[1]))) + 8);
-  const bw = bx1 - bx;
-  const bh = by1 - by;
-  if (bw < 2 || bh < 2) return;
-
-  const off = createCanvas(bw, bh);
-  const o = off.getContext('2d');
-  o.setTransform(T.a, T.b, T.c, T.d, T.e - bx, T.f - by);
-  bodyFn(o);
-
-  const ink = createCanvas(bw, bh);
-  const ic = ink.getContext('2d');
-  ic.drawImage(off, 0, 0);
-  ic.globalCompositeOperation = 'source-in';
-  ic.fillStyle = P.INK_BLACK;
-  ic.fillRect(0, 0, bw, bh);
-
   const ow = clamp(2.0 * scale, 1.4, 5.2);
-  withCleanCtx(c, (cc) => {
-    cc.setTransform(1, 0, 0, 1, 0, 0);
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      cc.drawImage(ink, bx + Math.cos(a) * ow, by + Math.sin(a) * ow);
-    }
-    cc.drawImage(off, bx, by);
-  });
+  drawSilhouettePass(c, bounds, ow, P.INK_BLACK, bodyFn, false);
 }
 
 function keySideSign(R) {

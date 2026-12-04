@@ -703,3 +703,92 @@ export function drawSafeText(ctx, text, x, y, opts = {}) {
 }
 
 export const drawTextSafe = drawSafeText;
+
+const silhouettePool = [];
+
+function acquireSilhouettePair(w, h) {
+  let entry = silhouettePool.find((p) => !p.inUse);
+  if (!entry) {
+    entry = { off: null, o: null, ink: null, ic: null, w: 0, h: 0, inUse: false };
+    silhouettePool.push(entry);
+  }
+  entry.inUse = true;
+  if (!entry.off || entry.w < w || entry.h < h) {
+    const nw = Math.max(entry.w, w);
+    const nh = Math.max(entry.h, h);
+    entry.off = createCanvas(nw, nh);
+    entry.o = entry.off.getContext('2d');
+    entry.ink = createCanvas(nw, nh);
+    entry.ic = entry.ink.getContext('2d');
+    entry.w = nw;
+    entry.h = nh;
+  }
+  return entry;
+}
+
+/**
+ * Shared silhouette outline pass for character rigs, reusing offscreen canvases
+ * across frames to avoid per-frame native Skia canvas allocation spikes.
+ */
+export function drawSilhouettePass(c, bounds, outlineWidth, inkColor, bodyFn, fallbackOnTiny = false) {
+  const T = typeof c.getTransform === 'function' ? c.getTransform() : null;
+  const cw = c.canvas?.width;
+  const ch = c.canvas?.height;
+  if (!T || !cw || !ch) {
+    bodyFn(c);
+    return;
+  }
+  const cs = [
+    [bounds[0], bounds[1]],
+    [bounds[2], bounds[1]],
+    [bounds[0], bounds[3]],
+    [bounds[2], bounds[3]],
+  ].map(([x, y]) => [T.a * x + T.c * y + T.e, T.b * x + T.d * y + T.f]);
+  const bx = Math.max(0, Math.floor(Math.min(...cs.map((p) => p[0]))) - 8);
+  const by = Math.max(0, Math.floor(Math.min(...cs.map((p) => p[1]))) - 8);
+  const bx1 = Math.min(cw, Math.ceil(Math.max(...cs.map((p) => p[0]))) + 8);
+  const by1 = Math.min(ch, Math.ceil(Math.max(...cs.map((p) => p[1]))) + 8);
+  const bw = bx1 - bx;
+  const bh = by1 - by;
+  if (bw < 2 || bh < 2) {
+    if (fallbackOnTiny) bodyFn(c);
+    return;
+  }
+
+  const pair = acquireSilhouettePair(bw, bh);
+  try {
+    const { off, o, ink, ic } = pair;
+    o.setTransform(1, 0, 0, 1, 0, 0);
+    o.clearRect(0, 0, bw, bh);
+    o.save();
+    o.beginPath();
+    o.rect(0, 0, bw, bh);
+    o.clip();
+    o.setTransform(T.a, T.b, T.c, T.d, T.e - bx, T.f - by);
+    bodyFn(o);
+    o.restore();
+
+    ic.setTransform(1, 0, 0, 1, 0, 0);
+    ic.globalCompositeOperation = 'source-over';
+    ic.clearRect(0, 0, bw, bh);
+    ic.drawImage(off, 0, 0, bw, bh, 0, 0, bw, bh);
+    ic.globalCompositeOperation = 'source-in';
+    ic.fillStyle = inkColor;
+    ic.fillRect(0, 0, bw, bh);
+    ic.globalCompositeOperation = 'source-over';
+
+    c.save();
+    try {
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        c.drawImage(ink, 0, 0, bw, bh, bx + Math.cos(a) * outlineWidth, by + Math.sin(a) * outlineWidth, bw, bh);
+      }
+      c.drawImage(off, 0, 0, bw, bh, bx, by, bw, bh);
+    } finally {
+      c.restore();
+    }
+  } finally {
+    pair.inUse = false;
+  }
+}
