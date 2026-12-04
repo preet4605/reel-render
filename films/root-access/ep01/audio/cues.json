@@ -1,0 +1,210 @@
+{
+  "episode": "EP01",
+  "title": "Base Clock",
+  "durationSec": 79.5,
+  "voDir": "films/root-access/ep01/audio/vo",
+  "ambience": [
+    {
+      "name": "shop_room_tone",
+      "shot": "S01-S02",
+      "start": 0.0,
+      "end": 4.0,
+      "gainDb": -26,
+      "fadeIn": 0.05,
+      "fadeOut": 0.05
+    },
+    {
+      "name": "rain_on_tin",
+      "shot": "S03",
+      "start": 4.0,
+      "end": 7.0,
+      "gainDb": -10,
+      "fadeIn": 0.05,
+      "fadeOut": 0.15
+    },
+    {
+      "name": "rain_wash",
+      "shot": "S03",
+      "start": 4.0,
+      "end": 7.0,
+      "gainDb": -14,
+      "fadeIn": 0.05,
+      "fadeOut": 0.15
+    },
+    {
+      "name": "city_hum",
+      "shot": "S03",
+      "start": 4.0,
+      "end": 7.0,
+      "gainDb": -18,
+      "fadeIn": 0.1,
+      "fadeOut": 0.2
+    },
+    {
+      "name": "shop_room_tone",
+      "shot": "S04-S11",
+      "start": 7.0,
+      "end": 36.0,
+      "gainDb": -20,
+      "fadeIn": 0.1,
+      "fadeOut": 0.2
+    },
+    {
+      "name": "rain_muffled",
+      "shot": "S04-S11",
+      "start": 7.0,
+      "end": 36.0,
+      "gainDb": -22,
+      "fadeIn": 0.1,
+      "fadeOut": 0.2
+    },
+    {
+      "name": "buzzing_tube_light",
+      "shot": "S04-S11",
+      "start": 7.0,
+      "end": 32.3,
+      "gainDb": -26,
+      "fadeIn": 0.1,
+      "fadeOut": 0.08
+    },
+    {
+      "name": "shop_pipe_hum",
+      "shot": "S07-S11",
+      "start": 17.0,
+      "end": 36.0,
+      "gainDb": -22,
+      "fadeIn": 0.2,
+      "fadeOut": 0.3
+    },
+    {
+      "name": "rain_muffled",
+      "shot": "S12-S14",
+      "start": 36.0,
+      "end": 46.0,
+      "gainDb": -27,
+      "fadeIn": 0.2,
+      "fadeOut": 0.2
+    },
+    {
+      "name": "rain_muffled",
+      "shot": "S15-S18",
+      "start": 46.0,
+      "end": 62.2,
+      "gainDb": -24,
+      "fadeIn": 0.1,
+      "fadeOut": 0.15
+    },
+    {
+      "name": "hover_turbine_hum",
+      "shot": "S16",
+      "start": 50.0,
+      "end": 54.0,
+      "gainDb": -12,
+      "fadeIn": 0.2,
+      "fadeOut": 0.3
+    },
+    {
+      "name": "mechanical_ramp_down",
+      "shot": "S18",
+      "start": 58.0,
+      "end": 61.0,
+      "gainDb": -16,
+      "fadeIn": 0.1,
+      "fadeOut": 0.2
+    },
+    {
+      "name": "rain_muffled",
+      "shot": "S20",
+      "start": 65.0,
+      "end": 67.0,
+      "gainDb": -26,
+      "fadeIn": 0.2,
+      "fadeOut": 0.1
+    },
+    {
+      "name": "sub_bass_drone",
+      "shot": "S20-S23",
+      "start": 65.2,
+      "end": 75.0,
+      "gainDb": -16,
+      "fadeIn": 1.0,
+      "fadeOut": 0.3
+    },
+    {
+      "name": "rain_wash",
+      "shot": "S21-S24",
+      "start": 67.0,
+      "end": 79.0,
+      "gainDb": -16,
+      "fadeIn": 0.1,
+      "fadeOut": 0.03
+    },
+    {
+      "name": "floodlight_hum",
+      "shot": "S23-S24",
+      "start": 73.2,
+      "end": 78.95,
+      "gainDb": -15,
+      "fadeIn": 0.4,
+      "fadeOut": 0.05
+    }
+  ],
+  "sfx": [
+    { "t": 0.15, "name": "electric_sizzle", "shot": "S01", "gainDb": -8 },
+    { "t": 0.35, "name": "tweezer_tick", "shot": "S01", "gainDb": -5 },
+    { "t": 2.15, "name": "metallic_sizzle", "shot": "S02", "gainDb": -7 },
+    { "t": 4.2, "name": "distant_thunder", "shot": "S03", "gainDb": -16 },
+    { "t": 6.45, "name": "tool_clink_muffled", "shot": "S03", "gainDb": -12 },
+    { "t": 7.3, "name": "electrical_hiss", "shot": "S04", "gainDb": -11 },
+    { "t": 8.9, "name": "pipe_drip", "shot": "S04", "gainDb": -16 },
+    { "t": 11.8, "name": "iron_stand_clink", "shot": "S05", "gainDb": -10 },
+    { "t": 14.6, "name": "tweezer_tick", "shot": "S06", "gainDb": -9 },
+    { "t": 15.9, "name": "chip_drop_tray", "shot": "S06", "gainDb": -8 },
+    { "t": 17.5, "name": "chip_clatter_bench", "shot": "S07", "gainDb": -12 },
+    { "t": 21.5, "name": "fabric_rustle", "shot": "S08", "gainDb": -15 },
+    { "t": 25.4, "name": "steam_whisper", "shot": "S09", "gainDb": -14 },
+    { "t": 29.5, "name": "rag_wipe", "shot": "S10", "gainDb": -15 },
+    { "t": 30.2, "name": "port_click", "shot": "S10", "gainDb": -10 },
+    { "t": 31.0, "name": "steam_whisper", "shot": "S10", "gainDb": -15 },
+    { "t": 32.3, "name": "breaker_switch", "shot": "S11", "gainDb": -9 },
+    { "t": 33.0, "name": "gutter_trickle", "shot": "S11", "gainDb": -16 },
+    { "t": 42.2, "name": "sub_bass_pulse", "shot": "S13", "gainDb": -18 },
+    { "t": 43.6, "name": "mug_setdown", "shot": "S14", "gainDb": -10 },
+    { "t": 45.5, "name": "transport_thud", "shot": "S14-S15", "gainDb": -4 },
+    { "t": 46.1, "name": "shutter_rattle", "shot": "S15", "gainDb": -8 },
+    { "t": 51.4, "name": "hydraulic_hiss", "shot": "S16", "gainDb": -11 },
+    { "t": 52.5, "name": "thruster_rain_hiss", "shot": "S16", "gainDb": -13 },
+    { "t": 54.0, "name": "turbine_whine_down", "shot": "S17", "gainDb": -12 },
+    { "t": 55.1, "name": "ground_lock_klunk", "shot": "S17", "gainDb": -5 },
+    { "t": 62.2, "name": "light_switch_click", "shot": "S19", "gainDb": -4 },
+    { "t": 64.3, "name": "limiter_tick", "shot": "S20", "gainDb": -16 },
+    { "t": 67.4, "name": "pneumatic_ramp_hiss", "shot": "S21", "gainDb": -6 },
+    { "t": 70.6, "name": "boot_stomp_splash", "shot": "S22", "gainDb": -5 },
+    { "t": 71.35, "name": "boot_stomp_splash", "shot": "S22", "gainDb": -5 },
+    { "t": 72.0, "name": "baton_crackle", "shot": "S22", "gainDb": -12 },
+    { "t": 73.5, "name": "vocoder_bark_muffled", "shot": "S23", "gainDb": -13 },
+    { "t": 75.2, "name": "electronic_sweep_rise", "shot": "S24", "gainDb": -8 },
+    { "t": 78.7, "name": "beam_lock_chime", "shot": "S24", "gainDb": -5 },
+    { "t": 78.95, "name": "boy_scream_jcut", "shot": "S24-END", "gainDb": -4 }
+  ],
+  "silences": [
+    { "start": 3.766, "end": 3.834, "shot": "S02", "reason": "2-frame black eye-ring flicker" },
+    { "start": 43.80, "end": 44.75, "shot": "S14", "reason": "silent lead-in before Val line" },
+    { "start": 62.35, "end": 64.95, "shot": "S19-S20", "reason": "pre-transport blackout stillness" },
+    { "start": 78.5, "end": 78.7, "shot": "S24", "reason": "0.2s silence on floodlight stop before chime" }
+  ],
+  "vo": [
+    { "t": 0.55, "lineId": "EP01_L00", "shot": "S01", "gainDb": -1, "fx": "none" },
+    { "t": 7.80, "lineId": "EP01_L01", "shot": "S04", "gainDb": -1, "fx": "none" },
+    { "t": 12.40, "lineId": "EP01_L02", "shot": "S05", "gainDb": -2, "fx": "none" },
+    { "t": 17.35, "lineId": "EP01_L03", "shot": "S07", "gainDb": -1, "fx": "none" },
+    { "t": 21.45, "lineId": "EP01_L04", "shot": "S08", "gainDb": 0, "fx": "none" },
+    { "t": 26.10, "lineId": "EP01_L05", "shot": "S09", "gainDb": 0, "fx": "none" },
+    { "t": 29.30, "lineId": "EP01_L06", "shot": "S10", "gainDb": -1, "fx": "none" },
+    { "t": 33.20, "lineId": "EP01_L07", "shot": "S11", "gainDb": -1, "fx": "none" },
+    { "t": 39.40, "lineId": "EP01_L08", "shot": "S13", "gainDb": -1, "fx": "none" },
+    { "t": 44.80, "lineId": "EP01_L09", "shot": "S14", "gainDb": -2, "fx": "none" },
+    { "t": 54.90, "lineId": "EP01_L10", "shot": "S17", "gainDb": 0, "fx": "whisper-eq" },
+    { "t": 59.20, "lineId": "EP01_L11", "shot": "S18", "gainDb": 0, "fx": "whisper-eq" }
+  ]
+}

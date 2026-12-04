@@ -1,4 +1,6 @@
 node_modules/
 films/*/cache/
 films/*/out/
+films/*/renders/
+films/*/frames/
 *.log
