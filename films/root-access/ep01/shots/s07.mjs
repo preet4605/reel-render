@@ -1,241 +1,324 @@
 /**
- * S07 (17.0–21.0 s) — MWS (two-shot) · slow sway
- * Val's Shop: Ser sits on her stool centered-left in the warm tungsten pool, rubbing her neck;
- * Val stands off-center right in rust-colored shadow, trench-coat collar and chest straps faintly
- * edge-lit, holding the burnt chip up to the lamp (face tilted down, fringe shading his eyes),
- * then drops the charred chip onto the bench next to a tin mug of tea.
+ * S07 (f522..f647, 126 f / 4.2 s) — OTS Macro · Ser's Neck Port
+ * Over Val's calloused hands: insulated tweezers and probe at the nape of Ser's neck,
+ * circular port scar red at edges. NO cyan veins on Val's wrist (LOOK.md §2.5).
+ * Warm tungsten key + oscilloscope behind bench: SER · CLOCK 142% · HEAT 39.4°C -> 38.9°C (f74).
+ * Rack focus nape -> scope f64–f76; chip lifted free (f34), dropped onto metal tray (f86).
+ * Camera: TU push-in scale 1.00 -> 1.05 + rack focus f64–f76.
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
 import {
   clamp01,
   drawGlow,
+  drawSafeText,
+  ensureFontsLoaded,
   hexToRgba,
   lerp,
+  mixHex,
   withCleanCtx,
+  withDofBlur,
 } from '../../assets/core.mjs';
-import * as valsShop from '../../assets/envs/vals_shop.mjs';
-import * as serChar from '../../assets/characters/ser.mjs';
-import * as valChar from '../../assets/characters/val.mjs';
-import * as tinMug from '../../assets/props/tin_mug.mjs';
 import * as burntChip from '../../assets/props/burnt_chip.mjs';
-import * as steamAndFrost from '../../assets/fx/steam_and_frost.mjs';
-import { ease, sway, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import * as tweezersTray from '../../assets/props/tweezers_tray.mjs';
+import { drawSteamOrFrost } from '../../assets/fx/steam_and_frost.mjs';
+import { ease, pushIn, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { LIGHT_WARM_SHOP } from './_shop_common.mjs';
 
 export const meta = {
   id: 'S07',
-  start: 17.0,
-  dur: 4.0,
-  desc: "MWS two-shot slow sway: Ser rubs neck, Val drops burnt chip by tin mug.",
+  frames: 126,
+  satsuei: 'shop_night',
   captions: [
-    { t0: 0.35, t1: 2.25, text: 'Ye speed chip kisne lagayi?' },
-    { t0: 2.85, t1: 3.85, text: 'Mar jaati tu.' },
+    { t0: 10 / 30, t1: 116 / 30, text: 'Kis kabaadi se liya? Reedh heater ban jaati.' },
   ],
-  sfx: ['low shop pipe hum', 'muffled rain outside', 'chip clattering lightly on metal bench'],
-  vo: ['VAL: Ye speed chip kisne lagayi? …Mar jaati tu.'],
 };
 
 const W = 1080;
 const H = 1920;
 
-function drawValFringeShadow(ctx, valOpts) {
-  const a = valChar.getAnchors(valOpts);
-  if (!a.eyeL || !a.eyeR || !a.head) return;
-  const ex = (a.eyeL[0] + a.eyeR[0]) * 0.5;
-  const ey = (a.eyeL[1] + a.eyeR[1]) * 0.5;
+function drawOscilloscopeBg(ctx, f, t, blurAmt) {
+  ensureFontsLoaded();
+  const tempStr = f >= 74 ? '38.9°C' : '39.4°C';
+  const tempCol = f >= 74 ? PALETTE.HEAT_AMBER : PALETTE.HEAT_ORANGE;
 
+  withDofBlur(ctx, W, H, blurAmt, (c) => {
+    withCleanCtx(c, () => {
+      // Blurred dark bench shelves
+      c.fillStyle = PALETTE.RAIN_BG;
+      c.fillRect(0, 0, W, H);
+      c.fillStyle = PALETTE.SHOP_RUST;
+      c.fillRect(0, 620, W, 1300);
+
+      // Oscilloscope housing in upper-right background (0.4x)
+      const sx = 540;
+      const sy = 270;
+      const sw = 460;
+      const sh = 270;
+
+      c.fillStyle = PALETTE.SHOP_STEEL;
+      c.strokeStyle = PALETTE.INK_BLACK;
+      c.lineWidth = 5;
+      c.fillRect(sx, sy, sw, sh);
+      c.strokeRect(sx, sy, sw, sh);
+
+      // CRT Screen
+      c.fillStyle = PALETTE.INK_BLACK;
+      c.fillRect(sx + 24, sy + 24, sw - 48, sh - 48);
+      drawGlow(c, sx + sw * 0.5, sy + sh * 0.5, 220, PALETTE.ROOT_CYAN_DIM, 0.25);
+
+      // Waveform trace on 1s
+      c.strokeStyle = PALETTE.ROOT_CYAN;
+      c.lineWidth = 3;
+      c.beginPath();
+      for (let x = 0; x <= sw - 70; x += 12) {
+        const px = sx + 35 + x;
+        const amp = f >= 74 ? 14 : 26;
+        const py = sy + 185 + Math.sin(x * 0.06 + t * 9) * amp;
+        if (x === 0) c.moveTo(px, py);
+        else c.lineTo(px, py);
+      }
+      c.stroke();
+
+      drawSafeText(c, 'SER · CLOCK 142%', sx + 42, sy + 72, {
+        s: 1,
+        size: 26,
+        bold: true,
+        color: PALETTE.SYSTEM_WHITE,
+        strokeColor: PALETTE.INK_BLACK,
+        strokeWidth: 4,
+        align: 'left',
+        baseline: 'alphabetic',
+      });
+
+      drawSafeText(c, `HEAT ${tempStr}`, sx + 42, sy + 118, {
+        s: 1,
+        size: 32,
+        bold: true,
+        color: tempCol,
+        strokeColor: PALETTE.INK_BLACK,
+        strokeWidth: 4,
+        align: 'left',
+        baseline: 'alphabetic',
+      });
+    });
+  });
+}
+
+function drawSerNapeAndPort(ctx, f, t, tenseY, blurAmt) {
+  withDofBlur(ctx, W, H, blurAmt, (c) => {
+    withCleanCtx(c, () => {
+      c.translate(0, tenseY);
+
+      // Ser's hair bun & neck in OTS macro
+      c.fillStyle = PALETTE.HAIR_SER;
+      c.beginPath();
+      c.ellipse(390, 560, 210, 175, -0.15, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = PALETTE.INK_BLACK;
+      c.lineWidth = 5;
+      c.stroke();
+
+      // Neck & shoulders
+      const neckGrad = c.createLinearGradient(140, 700, 620, 1320);
+      neckGrad.addColorStop(0, PALETTE.SKIN_SER_SHADOW);
+      neckGrad.addColorStop(0.55, PALETTE.SKIN_SER);
+      neckGrad.addColorStop(1, mixHex(PALETTE.SKIN_SER, PALETTE.HEAT_AMBER, 0.2));
+      c.fillStyle = neckGrad;
+      c.beginPath();
+      c.moveTo(160, 680);
+      c.quadraticCurveTo(210, 960, 130, 1360);
+      c.lineTo(640, 1360);
+      c.quadraticCurveTo(540, 1000, 565, 680);
+      c.closePath();
+      c.fill();
+      c.stroke();
+
+      // Olive dock jacket collar
+      c.fillStyle = PALETTE.SER_JACKET;
+      c.beginPath();
+      c.moveTo(40, 1290);
+      c.quadraticCurveTo(380, 1220, 710, 1320);
+      c.lineTo(740, 1660);
+      c.lineTo(20, 1660);
+      c.closePath();
+      c.fill();
+      c.stroke();
+
+      // Circular neck port scar, red at edges
+      const px = 385;
+      const py = 960;
+      drawGlow(c, px, py, 95, PALETTE.ALERT_RED, f < 34 ? 0.55 : 0.25);
+
+      c.fillStyle = PALETTE.ALERT_RED;
+      c.beginPath();
+      c.ellipse(px, py, 68, 72, 0, 0, Math.PI * 2);
+      c.fill();
+
+      c.fillStyle = PALETTE.SCAR_METAL;
+      c.beginPath();
+      c.ellipse(px, py, 56, 60, 0, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+
+      c.fillStyle = PALETTE.INK_BLACK;
+      c.beginPath();
+      c.ellipse(px, py, 32, 34, 0, 0, Math.PI * 2);
+      c.fill();
+    });
+  });
+}
+
+function drawCleanTweezers(ctx, tipX, tipY, angleRad, gripping) {
+  const openGap = gripping ? 3 : 9;
   withCleanCtx(ctx, () => {
-    // Soft cel shadow across upper face/eyes as Val tilts head down
-    const sh = ctx.createLinearGradient(ex, ey - 48, ex, ey + 24);
-    sh.addColorStop(0, hexToRgba(PALETTE.INK_BLACK, 0.82));
-    sh.addColorStop(0.65, hexToRgba(PALETTE.VAL_DUSTER, 0.45));
-    sh.addColorStop(1, hexToRgba(PALETTE.INK_BLACK, 0));
-    ctx.fillStyle = sh;
-    ctx.beginPath();
-    ctx.ellipse(ex - 3, ey - 10, 44, 28, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Subtle tapered fringe strands shading his eyes
-    ctx.strokeStyle = hexToRgba(PALETTE.INK_BLACK, 0.85);
-    ctx.lineCap = 'round';
-    for (const [dx0, dy0, dx1, dy1, lw] of [
-      [-26, -38, -22, 4, 3.5],
-      [-10, -40, -8, 6, 4],
-      [6, -38, 4, 5, 3.5],
-      [18, -36, 16, 2, 3],
-    ]) {
-      ctx.lineWidth = lw;
+    ctx.translate(tipX, tipY);
+    ctx.rotate(angleRad);
+    const bladeLen = 480;
+    for (const side of [-1, 1]) {
+      const gap = openGap * side;
       ctx.beginPath();
-      ctx.moveTo(ex + dx0, ey + dy0);
-      ctx.quadraticCurveTo(ex + (dx0 + dx1) * 0.5 - 2, ey + (dy0 + dy1) * 0.5, ex + dx1, ey + dy1);
+      ctx.moveTo(0, side * 6 + gap);
+      ctx.lineTo(120, side * 14 + gap * 0.5);
+      ctx.lineTo(bladeLen, side * 30);
+      ctx.lineTo(bladeLen, side * 14);
+      ctx.lineTo(120, side * 6 + gap * 0.3);
+      ctx.lineTo(2, side * 2 + gap);
+      ctx.closePath();
+
+      const grad = ctx.createLinearGradient(0, 0, bladeLen * 0.7, 0);
+      grad.addColorStop(0, PALETTE.HAIR_PLATINUM_SHADOW);
+      grad.addColorStop(0.55, PALETTE.SHOP_STEEL_LIGHT);
+      grad.addColorStop(1, PALETTE.SHOP_STEEL);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.INK_BLACK;
+      ctx.lineWidth = 3.5;
       ctx.stroke();
     }
   });
 }
 
-function drawHangingCablesFg(ctx, sx, sy) {
+function drawRuleCard(ctx, f) {
+  if (f < 55 || f > 118) return;
+  ensureFontsLoaded();
+  const alpha = Math.min(clamp01((f - 55) / 8), clamp01((118 - f) / 8));
+  if (alpha <= 0.01) return;
+
   withCleanCtx(ctx, () => {
-    ctx.translate(sx * 1.6, sy * 1.6);
-    ctx.filter = 'blur(5px)';
-    ctx.strokeStyle = hexToRgba(PALETTE.INK_BLACK, 0.88);
-    ctx.lineCap = 'round';
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.84);
+    ctx.fillRect(54, 152, 870, 62);
+    ctx.fillStyle = PALETTE.ALERT_RED;
+    ctx.fillRect(54, 152, 8, 62);
 
-    ctx.lineWidth = 22;
-    ctx.beginPath();
-    ctx.moveTo(60, -30);
-    ctx.quadraticCurveTo(130, 260, 40, 520);
-    ctx.stroke();
-
-    ctx.lineWidth = 16;
-    ctx.beginPath();
-    ctx.moveTo(990, -30);
-    ctx.quadraticCurveTo(910, 220, 1030, 480);
-    ctx.stroke();
+    drawSafeText(ctx, 'PORT = SPEED LIMIT · 41°C = BRAIN DAMAGE', 80, 194, {
+      s: 1,
+      size: 27,
+      bold: true,
+      color: PALETTE.SYSTEM_WHITE,
+      strokeColor: PALETTE.INK_BLACK,
+      strokeWidth: 4,
+      align: 'left',
+      baseline: 'alphabetic',
+    });
   });
 }
 
-export function render(ctx, localT, _frameIdx, env) {
-  const camSway = sway(localT, 6, 4, 0.25, 707);
+export function draw(ctx, f, env) {
+  const t = env.t;
+  const t01 = f / Math.max(1, meta.frames - 1);
+  const zoom = pushIn(t01, 0.05, 'easeInOutQuad');
+
+  // Rack focus nape -> scope at f64-f76
+  const rackU = f < 64 ? 0 : f > 76 ? 1 : ease((f - 64) / 12, 'easeInOutQuad');
+  const scopeBlur = lerp(0.55, 0.0, rackU);
+  const napeBlur = lerp(0.0, 0.55, rackU);
+
+  // Ser's shoulders tense +2 px (f0-24) then exhale/drop -3 px (f25-63)
+  const tenseY = f <= 24 ? lerp(0, -3, f / 24) : f <= 48 ? lerp(-3, 4, (f - 24) / 24) : 4;
+
+  // Chip lift at f34 -> drop onto metal tray at f86
+  const trayTremble = f >= 86 && f <= 98 ? Math.sin((f - 86) * 2.5) * 1.5 : 0;
 
   withLogical1080(ctx, env, () => {
-    // Background (0.3x parallax): dark shelves & shop interior
-    withCleanCtx(ctx, () => {
-      valsShop.draw(ctx, {
-        x: 0,
-        y: 0,
-        width: W,
-        height: H,
-        view: 'interior',
-        state: 'tungsten_warm',
-        cam: { x: camSway.x * 0.3, y: camSway.y * 0.3, zoom: 1.04 },
-        t: localT,
-        seed: 707,
-      });
-    });
+    withCameraTransform(ctx, W, H, { zoom }, () => {
+      // 0.4x Oscilloscope background
+      drawOscilloscopeBg(ctx, f, t, scopeBlur);
 
-    // Pipe steam drifting through bg
-    withCleanCtx(ctx, () => {
-      ctx.translate(camSway.x * 0.4, camSway.y * 0.4);
-      steamAndFrost.draw(ctx, {
-        x: 540,
-        y: 480,
-        heightPx: 520,
-        state: 'boiler_fog',
-        t: localT,
-        seed: 707,
-      });
-    });
+      // 1.0x Ser's nape & port
+      drawSerNapeAndPort(ctx, f, t, tenseY, napeBlur);
 
-    // Midground (1.0x): Ser left third, Val right third, bench + tin mug + chip drop
-    withCameraTransform(ctx, W, H, { x: camSway.x, y: camSway.y, zoom: 1 }, () => {
-      // Ser seated on stool centered-left in warm tungsten pool
-      serChar.draw(ctx, {
-        x: 315,
-        y: 1560,
-        heightPx: 1050,
+      // Steam wisp curling off port after f34
+      if (f >= 34 && f <= 115) {
+        const steamA = f < 44 ? (f - 34) / 10 : f > 95 ? (115 - f) / 20 : 1;
+        drawSteamOrFrost(ctx, { x: 250, y: 660, w: 260, h: 320 }, {
+          state: 'solder_wisp',
+          t,
+          seed: 707,
+          light: LIGHT_WARM_SHOP,
+          alpha: 0.48 * clamp01(steamA),
+        });
+      }
+
+      // Metal drop tray in lower-right foreground
+      tweezersTray.draw(ctx, {
+        x: 780 + trayTremble,
+        y: 1380,
+        scale: 1.35,
         view: '3/4',
-        pose: 'sit_stool',
-        state: 'default',
-        expression: 'tired_wry',
-        facing: 1,
-        t: localT,
-        seed: 707,
-        light: {
-          key: PALETTE.HEAT_AMBER,
-          keyDir: [0.65, -0.75],
-          keyIntensity: 0.98,
-          rim: PALETTE.ROOT_CYAN,
-          rimSide: 'left',
-          rimIntensity: 0.3,
-          ambient: 0.24,
-        },
+        state: 'tray_idle',
+        t,
+        seed: 708,
+        light: LIGHT_WARM_SHOP,
       });
 
-      // Val standing off-center right in rust-colored shadow, trench-coat collar & chest straps
-      const valOpts = {
-        x: 765,
-        y: 1610,
-        heightPx: 1210,
-        view: '3/4',
-        pose: 'stand_idle',
-        state: 'duster_cold',
-        expression: 'neutral_tired',
-        facing: -1,
-        t: localT,
-        seed: 707,
-        light: {
-          key: PALETTE.HEAT_AMBER,
-          keyDir: [-0.7, -0.6],
-          keyIntensity: 0.62,
-          rim: PALETTE.HEAT_ORANGE,
-          rimSide: 'left',
-          rimIntensity: 0.45,
-          ambient: 0.16,
-        },
-      };
-      valChar.draw(ctx, valOpts);
-      drawValFringeShadow(ctx, valOpts);
+      // Tweezers + chip motion (2s cadence)
+      const f2 = env.kit.camera_fx.onTwos(f, 2);
+      const t2 = f2 / env.fps;
+      let twX = 520;
+      let twY = 1020;
+      let chipX = 385;
+      let chipY = 960 + tenseY;
+      let gripping = true;
 
-      // Rusted steel bench top between them so mug & chip sit solidly on a surface
-      withCleanCtx(ctx, () => {
-        const bGrad = ctx.createLinearGradient(0, 1185, 0, 1340);
-        bGrad.addColorStop(0, PALETTE.SHOP_STEEL);
-        bGrad.addColorStop(0.35, PALETTE.SHOP_RUST);
-        bGrad.addColorStop(1, PALETTE.INK_BLACK);
-        ctx.fillStyle = bGrad;
-        ctx.fillRect(360, 1185, 360, 140);
-        ctx.strokeStyle = PALETTE.INK_BLACK;
-        ctx.lineWidth = 3.5;
-        ctx.strokeRect(360, 1185, 360, 140);
-      });
+      if (f >= 25 && f < 64) {
+        const u = ease((f2 - 25) / 38, 'easeOutCubic');
+        twX = lerp(520, 680, u);
+        twY = lerp(1020, 1080, u);
+        chipX = lerp(385, 560, u);
+        chipY = lerp(960, 1040, u);
+      } else if (f >= 64 && f < 86) {
+        const u = ease((f2 - 64) / 22, 'easeInOutQuad');
+        twX = lerp(680, 820, u);
+        twY = lerp(1080, 1260, u);
+        chipX = lerp(560, 775, u);
+        chipY = lerp(1040, 1260, u);
+      } else if (f >= 86) {
+        gripping = false;
+        const dropU = clamp01((f - 86) / 6);
+        twX = 835;
+        twY = 1235;
+        chipX = 780;
+        chipY = lerp(1260, 1365, dropU);
+      }
 
-      // Steaming tin mug on bench between them
-      tinMug.draw(ctx, {
-        x: 505,
-        y: 1125,
-        heightPx: 175,
-        view: '3/4',
-        state: 'steaming',
-        t: localT,
-        seed: 707,
-        light: {
-          key: PALETTE.HEAT_AMBER,
-          keyDir: [0.1, -0.9],
-          keyIntensity: 0.95,
-          rim: PALETTE.HEAT_WHITE_HOT,
-          rimSide: 'top',
-          rimIntensity: 0.55,
-          ambient: 0.22,
-        },
-      });
-
-      // Val holds burnt chip up to lamp (0..1.4s), then drops it onto bench by mug (1.4..2.05s)
-      const dropU = ease(clamp01((localT - 1.35) / 0.65), 'easeInCubic');
-      const chipX = lerp(635, 575, dropU);
-      const chipY = lerp(805, 1165, dropU);
+      // Burnt chip
       burntChip.draw(ctx, {
         x: chipX,
         y: chipY,
-        heightPx: 95,
+        scale: 0.52,
         view: '3/4',
-        state: dropU > 0.85 ? 'charred' : 'smoking',
-        t: localT,
-        seed: 707,
+        state: f < 86 ? 'smoking' : 'charred',
+        t: t2,
+        seed: 709,
+        light: LIGHT_WARM_SHOP,
       });
 
-      // Single warm tungsten bench lamp pool between them
-      withCleanCtx(ctx, () => {
-        ctx.globalCompositeOperation = 'screen';
-        const cone = ctx.createRadialGradient(530, 520, 30, 490, 960, 740);
-        cone.addColorStop(0, hexToRgba(PALETTE.HEAT_AMBER, 0.28));
-        cone.addColorStop(0.5, hexToRgba(PALETTE.HEAT_ORANGE, 0.11));
-        cone.addColorStop(1, hexToRgba(PALETTE.INK_BLACK, 0));
-        ctx.fillStyle = cone;
-        ctx.fillRect(0, 0, W, H);
-      });
+      // Val's tweezers (1.3x) — NO cyan veins on Val's wrist per LOOK.md §2.5
+      drawCleanTweezers(ctx, twX - 45, twY - 12, 0.24, gripping);
     });
 
-    // Foreground (1.6x parallax): hanging coiled cables
-    drawHangingCablesFg(ctx, camSway.x, camSway.y);
+    drawRuleCard(ctx, f);
   });
 }

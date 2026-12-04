@@ -1,16 +1,26 @@
 /**
- * S11 (32.0–36.0 s) — CU · slow sway
- * Tighter on Ser's tired eyes; warm lamp filament reflects faintly in her pupils
- * as her teasing softens into genuine curiosity.
+ * S11 (0:29.2–0:30.5, 39 f) — Macro Insert · The Bench Tremor
+ * Top-down on scarred steel bench: hex wrench, tiny copper screws, tin mug of cold coffee.
+ * Static f0–f11, then 35mm tremor shake 1->5 px @ 14 Hz (f12–f38).
+ * Coffee ripples (1s), wrench chatters (2s), ceiling dust falls (f18), copper screw drops off edge (f34).
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
-import { clamp01, drawGlow, hexToRgba, withCleanCtx } from '../../assets/core.mjs';
-import * as serChar from '../../assets/characters/ser.mjs';
-import * as lampSwitch from '../../assets/props/lamp_switch.mjs';
-import { sway, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
 import {
-  drawShopScene,
+  clamp01,
+  easeOutCubic,
+  hexToRgba,
+  lerp,
+  withCleanCtx,
+} from '../../assets/core.mjs';
+import * as tinMug from '../../assets/props/tin_mug.mjs';
+import {
+  handheldShake,
+  withCameraTransform,
+  withLogical1080,
+} from '../lib/camera.mjs';
+import {
+  drawLampFlickerOverlay,
   drawSoftVignette,
   H,
   LIGHT_WARM_SHOP,
@@ -19,72 +29,186 @@ import {
 
 export const meta = {
   id: 'S11',
-  start: 32.0,
-  dur: 4.0,
-  desc: 'CU slow sway: Ser drops the smile, warm lamp filament in her pupils, asking Val why he never runs.',
-  captions: [
-    { t0: 1.20, t1: 2.95, text: 'Apna port tez kyun\nnahi chalata?' },
-  ],
-  sfx: ['room tone drops slightly', 'distant gutter water trickling outside'],
-  vo: ['SER: Apna port tez kyun nahi chalata?'],
+  frames: 39,
+  satsuei: 'shop_night',
+  captions: [],
 };
 
-export function render(ctx, localT, _frameIdx, env) {
-  const drift = sway(localT, 7, 5, 0.22, 1101);
-  const t01 = clamp01(localT / meta.dur);
+function drawHexWrench(ctx, x, y, rot, jitterX, jitterY) {
+  withCleanCtx(ctx, () => {
+    ctx.translate(x + jitterX, y + jitterY);
+    ctx.rotate(rot);
+
+    // Shadow
+    ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.45);
+    ctx.beginPath();
+    ctx.roundRect(-165, 10, 310, 26, 8);
+    ctx.fill();
+
+    // L-shaped steel hex wrench
+    ctx.fillStyle = PALETTE.SHOP_STEEL_LIGHT;
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-170, -12);
+    ctx.lineTo(135, -12);
+    ctx.quadraticCurveTo(158, -12, 158, 12);
+    ctx.lineTo(158, 92);
+    ctx.lineTo(132, 92);
+    ctx.lineTo(132, 16);
+    ctx.lineTo(-170, 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Specular highlight
+    ctx.strokeStyle = hexToRgba(PALETTE.PURE_WHITE, 0.5);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-162, -6);
+    ctx.lineTo(136, -6);
+    ctx.stroke();
+  });
+}
+
+function drawCopperScrew(ctx, x, y, rot, scale = 1, alpha = 1) {
+  if (alpha <= 0.01) return;
+  withCleanCtx(ctx, () => {
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = PALETTE.COPPER_COLD;
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(-14, -5, 28, 10, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = PALETTE.HEAT_AMBER;
+    ctx.beginPath();
+    ctx.arc(-15, 0, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  });
+}
+
+export function draw(ctx, f, env) {
+  const { fps, t, seed, kit } = env;
+  const { onTwos } = kit.camera_fx;
+  const { impactShake } = kit.impact;
+  const { dustFall } = kit.physics;
+
+  const tremorActive = f >= 12;
+  const tremorU = tremorActive ? clamp01((f - 12) / 26) : 0;
+
+  // Camera: static f0-f11, then 35mm tremor shake 1->5 px @ 14 Hz f12-f38 + impact jolt at f12
+  const baseShake = tremorActive ? handheldShake(t, lerp(1, 5, tremorU), 14, seed) : { x: 0, y: 0 };
+  const hit12 = impactShake(f, { at: 12, ampPx: 5, decayFrames: 8, freqHz: 14, seed });
+  const hit20 = impactShake(f, { at: 20, ampPx: 3.5, decayFrames: 6, freqHz: 16, seed: seed + 5 });
+  const camX = baseShake.x + hit12.x + hit20.x;
+  const camY = baseShake.y + hit12.y + hit20.y;
+
+  // Wrench chatters 2 px on 2s
+  const f2 = onTwos(f);
+  const wrenchJitX = f2 >= 12 ? Math.sin(f2 * 19.7) * 2.2 : 0;
+  const wrenchJitY = f2 >= 12 ? Math.cos(f2 * 23.3) * 2.0 : 0;
+
+  // Copper screw vibrates toward bench edge (f12-f33) and drops out of frame at f34
+  let screwX = 330;
+  let screwY = 1280;
+  let screwScale = 1;
+  let screwAlpha = 1;
+  if (f >= 12 && f < 34) {
+    const u = (f - 12) / 22;
+    screwX = lerp(330, 395, u) + Math.sin(f * 2.7) * 3;
+    screwY = lerp(1280, 1485, easeOutCubic(u)) + Math.cos(f * 3.1) * 2.5;
+  } else if (f >= 34) {
+    const u = (f - 34) / 4;
+    screwX = 395 + u * 22;
+    screwY = 1485 + u * u * 480;
+    screwScale = 1 - u * 0.25;
+    screwAlpha = clamp01(1 - u);
+  }
 
   withLogical1080(ctx, env, () => {
-    const cam = { x: -180 + drift.x * 0.5, y: 180 + drift.y * 0.5, zoom: 1.32, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+    // Background: scarred steel bench grain (0.4x parallax)
+    withCameraTransform(ctx, W, H, { x: camX * 0.4, y: camY * 0.4, zoom: 1.02 }, () => {
+      const bg = ctx.createRadialGradient(W * 0.45, H * 0.42, 80, W * 0.5, H * 0.5, H * 0.72);
+      bg.addColorStop(0, PALETTE.SHOP_STEEL);
+      bg.addColorStop(0.55, PALETTE.RAIN_MID);
+      bg.addColorStop(1, PALETTE.INK_BLACK);
+      ctx.fillStyle = bg;
+      ctx.fillRect(-40, -40, W + 80, H + 80);
 
-    drawShopScene(ctx, { state: 'tungsten_warm', cam, t: localT, seed: 1101, skipNear: true }, () => {
-      withCameraTransform(ctx, W, H, { x: drift.x, y: drift.y, zoom: 1.0 + t01 * 0.02 }, () => {
-        // Ser CU: tight on tired eyes in upper third (y ≈ 620)
-        serChar.draw(ctx, {
-          x: 385,
-          y: 3810,
-          scale: 8.5,
-          view: '3/4',
-          state: 'default',
-          pose: 'stand_idle',
-          expression: 'earnest',
-          facing: 1,
-          t: localT,
-          seed: 1101,
-          light: {
-            ...LIGHT_WARM_SHOP,
-            keyDir: [0.65, 0.35],
-            keyIntensity: 0.98,
-            rim: PALETTE.ROOT_CYAN_PALE,
-            rimSide: 'left',
-            rimIntensity: 0.32,
-          },
-        });
+      // Bench scratches & oil ring stains
+      ctx.strokeStyle = hexToRgba(PALETTE.SHOP_STEEL_LIGHT, 0.22);
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 14; i++) {
+        const y0 = 240 + i * 110;
+        ctx.beginPath();
+        ctx.moveTo(80 + (i % 3) * 90, y0);
+        ctx.lineTo(860 - (i % 4) * 70, y0 + ((i % 2) ? 18 : -14));
+        ctx.stroke();
+      }
 
-        // Warm filament catchlight glow near Ser's eyes
-        withCleanCtx(ctx, () => {
-          ctx.globalCompositeOperation = 'lighter';
-          drawGlow(ctx, 495, 625, 22, PALETTE.HEAT_WHITE_HOT, 0.22);
-          drawGlow(ctx, 645, 625, 18, PALETTE.HEAT_AMBER, 0.18);
-          drawGlow(ctx, 840, 960, 420, PALETTE.HEAT_AMBER, 0.22);
-        });
-      });
+      // Bench bottom edge at y = 1495
+      ctx.fillStyle = PALETTE.INK_BLACK;
+      ctx.fillRect(-40, 1495, W + 80, 480);
+      ctx.strokeStyle = PALETTE.SHOP_STEEL_LIGHT;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-40, 1495);
+      ctx.lineTo(W + 40, 1495);
+      ctx.stroke();
     });
 
-    // Blurred foreground lamp shade edge on upper-right
-    withCleanCtx(ctx, () => {
-      ctx.globalAlpha = 0.85;
-      lampSwitch.draw(ctx, {
-        x: 960 + drift.x * 1.5,
-        y: 340 + drift.y * 1.5,
-        heightPx: 540,
-        view: '3/4',
-        state: 'on_warm',
-        t: localT,
-        seed: 1102,
-        dof: 0.7,
+    // Midground (1.0x): Mug, hex wrench, copper screws
+    withCameraTransform(ctx, W, H, { x: camX, y: camY, zoom: 1.0 }, () => {
+      // Top-down battered tin mug with cold coffee (ripples from f12 on 1s)
+      tinMug.draw(ctx, {
+        x: 565,
+        y: 840,
+        scale: 2.35,
+        view: 'top',
+        state: tremorActive ? 'cold_ripple' : 'cold_still',
+        t,
+        seed: seed + 1,
+        light: LIGHT_WARM_SHOP,
       });
+
+      // Hex wrench
+      drawHexWrench(ctx, 430, 1185, -0.22, wrenchJitX, wrenchJitY);
+
+      // Stationary copper screws
+      drawCopperScrew(ctx, 250, 1020, 0.45);
+      drawCopperScrew(ctx, 790, 1140, -0.8);
+
+      // Dropping copper screw
+      drawCopperScrew(ctx, screwX, screwY, 0.2 + f * 0.08, screwScale, screwAlpha);
     });
 
-    drawSoftVignette(ctx, 0.58);
+    // Overhead dust motes & ceiling dust fall from f18
+    if (f >= 18) {
+      dustFall(ctx, W, H, { frame: f, at: 18, intensity: 1.05, seed: seed + 9, sourceY: 0 });
+    } else {
+      // Still dust motes hanging in warm lamp cone f0-f11
+      withCleanCtx(ctx, () => {
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 16; i++) {
+          const mx = 220 + ((i * 173) % 640);
+          const my = 320 + ((i * 251) % 900) + Math.sin(t * 1.4 + i) * 4;
+          ctx.fillStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, 0.25);
+          ctx.beginPath();
+          ctx.arc(mx, my, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+    }
+
+    drawLampFlickerOverlay(ctx, t, tremorActive ? 0.22 : 0.06, seed + 4);
+    drawSoftVignette(ctx, 0.52);
   });
 }

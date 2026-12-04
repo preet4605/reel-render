@@ -1,272 +1,197 @@
 /**
- * S06 (14.0–17.0 s) — Macro · static
- * Precision tweezers pull a blackened, blistered micro-chip from inside Ser's neck socket;
- * a faint wisp of acrid orange-lit smoke trails off its charred pins, then drops onto a steel tray.
+ * S06 (f420..f521, 102 f / 3.4 s) — MCU (3/4-Front) · Inside Val's Shop
+ * Cluttered repair den: low tungsten work lamp (#FFAE42) cutting through ozone haze,
+ * copper spools, oscilloscopes. Val in his long duster coat over hoodie, hunched at
+ * bench, orange ring faint under messy dark hair. Planted prop: Ser's kids' crayon
+ * drawing taped beside the metal shop door in background (0.4x).
+ * Camera: FOLLOW 35mm handheld 2.5 px @ 0.8 Hz, slight drift R->L 15 px.
+ * VO: EP01_L01 ("Hilna mat, Ser. Nas aankh se jud jaayegi.") f19-f86.
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
 import {
   clamp01,
   drawGlow,
-  hashSeed,
+  drawSafeText,
+  ensureFontsLoaded,
   hexToRgba,
   lerp,
-  mixHex,
-  mulberry32,
   withCleanCtx,
 } from '../../assets/core.mjs';
-import * as burntChip from '../../assets/props/burnt_chip.mjs';
-import * as tweezersTray from '../../assets/props/tweezers_tray.mjs';
-import { ease, withLogical1080 } from '../lib/camera.mjs';
+import * as valsShop from '../../assets/envs/vals_shop.mjs';
+import * as valChar from '../../assets/characters/val.mjs';
+import * as crayonDrawing from '../../assets/props/crayon_drawing.mjs';
+import * as solderingIron from '../../assets/props/soldering_iron.mjs';
+import { handheldShake, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { drawShopScene, LIGHT_WARM_SHOP } from './_shop_common.mjs';
 
 export const meta = {
   id: 'S06',
-  start: 14.0,
-  dur: 3.0,
-  desc: 'Macro static: tweezers lift scorched governor chip from port and drop onto steel tray.',
-  captions: [],
-  sfx: ['soft metallic tick of tweezers', 'crisp tink as burnt chip hits steel tray'],
-  vo: [],
+  frames: 102,
+  satsuei: 'shop_night',
+  captions: [
+    { t0: 18 / 30, t1: 92 / 30, text: 'Hilna mat, Ser. Nas aankh se jud jaayegi.' },
+  ],
 };
 
 const W = 1080;
 const H = 1920;
 
-function drawBlurredShelvesBg(ctx) {
-  const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, PALETTE.INK_BLACK);
-  bg.addColorStop(0.5, PALETTE.RAIN_BG);
-  bg.addColorStop(1, PALETTE.ECLIPSE_BLACK);
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, W, H);
+function sampleValMouth(f, env) {
+  try {
+    const m = env.lipsync.mouthAt(env.globalT, 'VAL');
+    if (m && m.talking) return m;
+  } catch (_) {
+    // Fall back to syllable-rate mouth flap if WAV is missing
+  }
+  // EP01_L01 spans f19..f86 with 250ms (~7f) pause after "Ser." around f48..f55
+  if (f < 19 || f > 86 || (f >= 48 && f <= 55)) {
+    return { open: 0, shape: 'closed', talking: false };
+  }
+  const f2 = env.kit.camera_fx.onTwos(f, 2);
+  const shapes = ['A', 'M', 'E', 'O', 'A', 'E'];
+  const idx = Math.floor((f2 - 19) / 4) % shapes.length;
+  const shape = shapes[idx];
+  const open = shape === 'A' ? 0.65 : shape === 'O' ? 0.55 : shape === 'E' ? 0.42 : 0.14;
+  return { open, shape, talking: true };
+}
+
+function drawNameCard(ctx, f) {
+  if (f < 12 || f > 57) return;
+  ensureFontsLoaded();
+  const alpha = Math.min(clamp01((f - 12) / 6), clamp01((57 - f) / 6));
+  if (alpha <= 0.01) return;
 
   withCleanCtx(ctx, () => {
-    ctx.filter = 'blur(10px)';
-    ctx.globalAlpha = 0.4;
-    ctx.fillStyle = PALETTE.SHOP_STEEL;
-    ctx.fillRect(0, 260, W, 26);
-    ctx.fillRect(0, 580, W, 28);
-    ctx.fillStyle = PALETTE.RAIN_MID;
-    for (const [x, y, w, h] of [
-      [140, 120, 110, 140],
-      [780, 110, 120, 150],
-      [840, 420, 130, 160],
-    ]) {
-      ctx.fillRect(x, y, w, h);
-    }
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.78);
+    ctx.fillRect(56, 1410, 410, 68);
+    ctx.fillStyle = PALETTE.HEAT_ORANGE;
+    ctx.fillRect(56, 1410, 7, 68);
+
+    drawSafeText(ctx, 'VAL · Repair Tech', 82, 1456, {
+      s: 1,
+      size: 30,
+      bold: true,
+      color: PALETTE.SYSTEM_WHITE,
+      strokeColor: PALETTE.INK_BLACK,
+      strokeWidth: 4,
+      align: 'left',
+      baseline: 'alphabetic',
+    });
   });
 }
 
-function drawLeftEdgeNeckPort(ctx, emberAlpha) {
+function drawHangingCableFg(ctx, shake, t) {
+  const swayPx = Math.sin(t * 2.1) * 2.2;
   withCleanCtx(ctx, () => {
-    // Partial view of Ser's neck on far-left edge so socket origin is clear
-    const neckGrad = ctx.createLinearGradient(0, 720, 340, 720);
-    neckGrad.addColorStop(0, PALETTE.SKIN_SER_SHADOW);
-    neckGrad.addColorStop(0.65, PALETTE.SKIN_SER);
-    neckGrad.addColorStop(1, mixHex(PALETTE.SKIN_SER, PALETTE.HEAT_AMBER, 0.25));
-    ctx.fillStyle = neckGrad;
-    ctx.beginPath();
-    ctx.moveTo(-20, 340);
-    ctx.quadraticCurveTo(260, 560, 290, 960);
-    ctx.lineTo(-20, 1160);
-    ctx.closePath();
-    ctx.fill();
-    ctx.lineWidth = 4;
+    ctx.translate(shake.x * 1.6, shake.y * 1.6);
     ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 22;
+    ctx.beginPath();
+    ctx.moveTo(90, -20);
+    ctx.quadraticCurveTo(145 + swayPx, 290, 55 + swayPx, 580);
     ctx.stroke();
 
-    // Raised metal port on neck edge
-    const px = 215;
-    const py = 740;
-    ctx.fillStyle = PALETTE.SCAR_METAL;
+    ctx.lineWidth = 14;
     ctx.beginPath();
-    ctx.ellipse(px, py, 76, 86, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(960, -20);
+    ctx.quadraticCurveTo(900 - swayPx, 250, 990, 520);
     ctx.stroke();
-
-    ctx.fillStyle = PALETTE.INK_BLACK;
-    ctx.beginPath();
-    ctx.ellipse(px, py, 40, 46, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (emberAlpha > 0.02) {
-      drawGlow(ctx, px, py, 80, PALETTE.HEAT_ORANGE, 0.45 * emberAlpha);
-    }
   });
 }
 
-function drawTweezers(ctx, tipX, tipY, angleRad, openGap, t) {
-  withCleanCtx(ctx, () => {
-    ctx.translate(tipX, tipY);
-    ctx.rotate(angleRad);
-    const bladeLen = 640;
+export function draw(ctx, f, env) {
+  const t = env.t;
+  const t01 = f / Math.max(1, meta.frames - 1);
+  const shake = handheldShake(t, 2.5, 0.8, 606);
+  const driftX = lerp(8, -7, t01); // slight drift R->L 15 px
+  const cam = { x: driftX + shake.x, y: shake.y, zoom: 1.02, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
-    for (const side of [-1, 1]) {
-      const gap = openGap * side;
-      ctx.beginPath();
-      ctx.moveTo(0, side * 10 + gap);
-      ctx.lineTo(140, side * 20 + gap * 0.5);
-      ctx.lineTo(bladeLen, side * 42);
-      ctx.lineTo(bladeLen, side * 22);
-      ctx.lineTo(140, side * 10 + gap * 0.3);
-      ctx.lineTo(4, side * 4 + gap);
-      ctx.closePath();
+  const f2 = env.kit.camera_fx.onTwos(f, 2);
+  const t2 = f2 / env.fps;
+  const br = env.motion.breath(t2, { rate: 0.28, amp: f <= 18 ? 1.3 : 1.0 });
+  const sw = env.motion.sway(t2, 606, 0.65);
 
-      const grad = ctx.createLinearGradient(0, 0, bladeLen * 0.7, 0);
-      grad.addColorStop(0, PALETTE.HAIR_PLATINUM_SHADOW);
-      grad.addColorStop(0.55, PALETTE.SHOP_STEEL_LIGHT);
-      grad.addColorStop(1, PALETTE.SHOP_STEEL);
-      ctx.fillStyle = grad;
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = PALETTE.INK_BLACK;
-      ctx.stroke();
+  // Blink at f60-f63
+  const blinkAmt = f >= 60 && f <= 63 ? Math.sin(((f - 60) / 3) * Math.PI) : 0;
+  const mouth = sampleValMouth(f, env);
+  const expr = f >= 53 && f <= 80 ? 'neutral_tired' : 'focused';
 
-      if (side === -1) {
-        ctx.strokeStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, 0.75);
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(14, -8 + gap);
-        ctx.lineTo(bladeLen - 30, -37);
-        ctx.stroke();
-      }
-    }
-
-    const glint = 0.5 + 0.5 * Math.sin(t * 10);
-    drawGlow(ctx, 10, 0, 32, PALETTE.HEAT_AMBER, 0.22 * glint);
-  });
-}
-
-function drawThinSmokeWisp(ctx, ox, oy, t) {
-  const rng = mulberry32(hashSeed(606, 's06_wisp'));
-  withCleanCtx(ctx, () => {
-    for (let i = 0; i < 12; i++) {
-      const ph = rng() * 8;
-      const u = ((t * 0.6 + ph) % 1.4) / 1.4;
-      const sx = ox + Math.sin(t * 2.8 + ph + u * 4.5) * (14 + u * 38);
-      const sy = oy - u * 260;
-      const r = 14 + u * 48;
-      const a = Math.sin(u * Math.PI) * 0.28;
-      const col = u < 0.35 ? PALETTE.HEAT_ORANGE : PALETTE.SYSTEM_SILVER;
-      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
-      g.addColorStop(0, hexToRgba(col, a));
-      g.addColorStop(1, hexToRgba(col, 0));
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  });
-}
-
-export function render(ctx, localT, _frameIdx, env) {
   withLogical1080(ctx, env, () => {
-    drawBlurredShelvesBg(ctx);
-
-    // Brushed steel drop tray in lower-center/right on the workbench
-    tweezersTray.draw(ctx, {
-      x: 615,
-      y: 1290,
-      heightPx: 720,
-      view: '3/4',
-      state: 'tray_idle',
-      t: localT,
-      seed: 606,
-      light: {
-        key: PALETTE.HEAT_AMBER,
-        keyDir: [0.3, -0.9],
-        keyIntensity: 0.95,
-        rim: PALETTE.HEAT_WHITE_HOT,
-        rimSide: 'top',
-        rimIntensity: 0.55,
-        ambient: 0.24,
-      },
+    // 1. Background shop (0.4x / 1.0x)
+    const shopOpts = { state: 'tungsten_warm', cam, t, seed: 606, skipNear: true, skipFg: true };
+    drawShopScene(ctx, shopOpts, (c) => {
+      // Planted prop: Ser's kids' crayon drawing taped beside the metal shop door in background (0.4x)
+      withCleanCtx(c, () => {
+        c.translate(-cam.x * 0.4, -cam.y * 0.4);
+        crayonDrawing.draw(c, {
+          x: 195,
+          y: 660,
+          scale: 0.56,
+          view: 'front',
+          state: 'taped_wall',
+          t,
+          seed: 607,
+          light: LIGHT_WARM_SHOP,
+        });
+      });
     });
 
-    // Left edge neck port
-    const pullU = ease(clamp01(localT / 1.35), 'easeOutCubic');
-    drawLeftEdgeNeckPort(ctx, 1 - pullU * 0.7);
-
-    // Chip trajectory:
-    // 0.0..1.35 s: lifted from socket (250, 740) -> hover above tray (610, 910)
-    // 1.35..2.05 s: drops onto steel tray (610, 1255) with tiny settle bounce
-    let chipX;
-    let chipY;
-    let twX;
-    let twY;
-    let twOpen = 0;
-
-    if (localT < 1.35) {
-      chipX = lerp(250, 610, pullU);
-      chipY = lerp(740, 910, pullU) - Math.sin(pullU * Math.PI) * 75;
-      twX = chipX + 26;
-      twY = chipY - 18;
-    } else {
-      const dropU = ease(clamp01((localT - 1.35) / 0.52), 'easeInCubic');
-      const bounce =
-        localT > 1.87 && localT < 2.25
-          ? -Math.sin(((localT - 1.87) / 0.38) * Math.PI) * 18
-          : 0;
-      chipX = 610;
-      chipY = lerp(910, 1255, dropU) + bounce;
-      twOpen = clamp01((localT - 1.35) / 0.2) * 14;
-      twX = 636 + clamp01((localT - 1.35) / 0.5) * 65;
-      twY = 892 - clamp01((localT - 1.35) / 0.5) * 70;
-    }
-
-    // Burnt chip (smoking)
-    burntChip.draw(ctx, {
-      x: chipX,
-      y: chipY,
-      heightPx: 260,
-      view: 'macro',
-      state: 'smoking',
-      t: localT,
-      seed: 606,
-      light: {
-        key: PALETTE.HEAT_AMBER,
-        keyDir: [0.5, -0.8],
-        keyIntensity: 1.0,
-        rim: PALETTE.HEAT_ORANGE,
-        rimSide: 'both',
-        rimIntensity: 0.68,
-        ambient: 0.22,
-      },
-    });
-
-    // Crisp metallic glint on steel tray at tink impact (~1.87s)
-    if (localT >= 1.84 && localT <= 2.35) {
-      const gU = 1 - clamp01((localT - 1.84) / 0.51);
-      drawGlow(ctx, 610, 1265, 90 * gU, PALETTE.HEAT_WHITE_HOT, 0.55 * gU);
-    }
-
-    // Thin wisp of acrid orange-lit smoke
-    drawThinSmokeWisp(ctx, chipX - 6, chipY - 10, localT);
-
-    // Precision tweezers
-    drawTweezers(ctx, twX, twY, -0.38, twOpen, localT);
-
-    // Warm bench lamp cone
+    // Warm tungsten work lamp glow
     withCleanCtx(ctx, () => {
-      ctx.globalCompositeOperation = 'screen';
-      const cone = ctx.createRadialGradient(540, 140, 40, 540, 960, 900);
-      cone.addColorStop(0, hexToRgba(PALETTE.HEAT_AMBER, 0.25));
-      cone.addColorStop(0.55, hexToRgba(PALETTE.HEAT_ORANGE, 0.1));
-      cone.addColorStop(1, hexToRgba(PALETTE.INK_BLACK, 0));
-      ctx.fillStyle = cone;
-      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'lighter';
+      drawGlow(ctx, 560 - cam.x, 420 - cam.y, 460, PALETTE.HEAT_AMBER, 0.24);
     });
 
-    // Foreground (1.6x): blurred edge of Ser's olive collar at bottom-left
-    withCleanCtx(ctx, () => {
-      ctx.filter = 'blur(8px)';
-      ctx.fillStyle = hexToRgba(PALETTE.SER_JACKET_SHADOW, 0.9);
-      ctx.beginPath();
-      ctx.moveTo(0, 1460);
-      ctx.quadraticCurveTo(240, 1520, 410, 1920);
-      ctx.lineTo(0, 1920);
-      ctx.closePath();
-      ctx.fill();
+    // 3. Subject layer: Val MCU (3/4-Front)
+    withCameraTransform(ctx, W, H, cam, () => {
+      const sub = env.layer('subject');
+      const sctx = sub.getContext('2d');
+      sctx.save();
+      if (env.scale && Math.abs(env.scale - 1) > 1e-4) sctx.scale(env.scale, env.scale);
+
+      valChar.draw(sctx, {
+        x: 560 + sw.x,
+        y: 1470 + br.shoulderY + sw.y,
+        scale: 1.56,
+        view: 'cu',
+        cuView: '3/4',
+        state: 'duster_cold',
+        pose: 'hold_iron',
+        expression: expr,
+        blink: blinkAmt,
+        viseme: mouth.shape,
+        mouthOpen: mouth.open,
+        t: t2,
+        seed: 608,
+        light: LIGHT_WARM_SHOP,
+        physics: { t: t2, vel: { x: 0, y: 0 }, wind: { dir: 0, strength: 0.15 }, seed: 608 },
+      });
+
+      // Soldering iron held low near bench, lowering 4 px at f81-f101
+      const handDrop = f >= 81 ? lerp(0, 6, clamp01((f - 81) / 18)) : 0;
+      solderingIron.draw(sctx, {
+        x: 340 + sw.x,
+        y: 1560 + handDrop + br.shoulderY,
+        scale: 0.95,
+        rotation: -0.55,
+        view: 'profile',
+        state: 'hot_tip',
+        t: t2,
+        seed: 609,
+        light: LIGHT_WARM_SHOP,
+      });
+
+      sctx.restore();
+      ctx.drawImage(sub, 0, 0, W, H);
     });
+
+    // 1.6x Foreground hanging cables
+    valsShop.drawLayer(ctx, 'fg', { width: W, height: H, view: 'interior', state: 'tungsten_warm', cam, t, seed: 606 });
+    drawHangingCableFg(ctx, shake, t);
+
+    drawNameCard(ctx, f);
   });
 }

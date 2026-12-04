@@ -1,167 +1,137 @@
 /**
- * S08 (21.0–25.0 s) — MCU · slow sway
- * Ser turns halfway on the stool toward Val, round-shouldered in her cropped olive work jacket
- * with hi-vis strips, dark circles under tired eyes, a wry half-smile tugging her mouth;
- * she pulls her collar up over the port—the metal dock ration tag glinting plainly beneath her chin.
+ * S08 (f648..f731, 84 f / 2.8 s) — CU (3/4-Front) · Ser's Exhaustion
+ * Ser on the stool, 3/4-front toward Val: dark under-eye circles, work clothes collar
+ * open on the circular port scar, high ponytail/bun, stamped dock ration tag on collar.
+ * Camera: PAN living breathing sway 0.27 Hz ±4 px X/Y.
+ * VO: EP01_L03 ("Lecture baad mein. Quota phir badha hai.") f15-f80.
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
 import {
   clamp01,
   drawGlow,
+  drawSafeText,
+  ensureFontsLoaded,
   hexToRgba,
-  lerp,
   withCleanCtx,
 } from '../../assets/core.mjs';
-import * as valsShop from '../../assets/envs/vals_shop.mjs';
 import * as serChar from '../../assets/characters/ser.mjs';
-import * as rationTag from '../../assets/props/ration_tag.mjs';
-import { ease, sway, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { sway, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { drawShopScene, LIGHT_WARM_SHOP } from './_shop_common.mjs';
 
 export const meta = {
   id: 'S08',
-  start: 21.0,
-  dur: 4.0,
-  desc: 'MCU slow sway: Ser pulls olive collar up, ration tag glints under chin.',
+  frames: 84,
+  satsuei: 'shop_night',
   captions: [
-    { t0: 0.45, t1: 2.05, text: 'Shift nahi nipti na,' },
-    { t0: 2.35, t1: 3.85, text: 'toh ration band.' },
+    { t0: 15 / 30, t1: 80 / 30, text: 'Lecture baad mein.\nQuota phir badha hai.' },
   ],
-  sfx: ['jacket fabric rustle', 'short tired breath-laugh before speaking'],
-  vo: ['SER: Shift nahi nipti na, toh ration band.'],
 };
 
 const W = 1080;
 const H = 1920;
 
-export function render(ctx, localT, _frameIdx, env) {
-  const camSway = sway(localT, 5, 3.5, 0.25, 808);
-  const collarPullU = ease(clamp01((localT - 0.35) / 1.4), 'easeOutCubic');
+function sampleSerMouth(f, env) {
+  try {
+    const m = env.lipsync.mouthAt(env.globalT, 'SER');
+    if (m && m.talking) return m;
+  } catch (_) {
+    // Fall back to syllable-rate mouth flap if WAV is missing
+  }
+  // EP01_L03 spans f15..f80 with 200ms (~6f) pause after "Val." around f42..f47
+  if (f < 15 || f > 80 || (f >= 42 && f <= 47)) {
+    return { open: 0, shape: 'closed', talking: false };
+  }
+  const f2 = env.kit.camera_fx.onTwos(f, 2);
+  const shapes = ['E', 'A', 'M', 'O', 'A', 'E'];
+  const idx = Math.floor((f2 - 15) / 4) % shapes.length;
+  const shape = shapes[idx];
+  const open = shape === 'A' ? 0.62 : shape === 'O' ? 0.52 : shape === 'E' ? 0.42 : 0.14;
+  return { open, shape, talking: true };
+}
+
+function drawNameCard(ctx, f) {
+  if (f < 10 || f > 55) return;
+  ensureFontsLoaded();
+  const alpha = Math.min(clamp01((f - 10) / 6), clamp01((55 - f) / 6));
+  if (alpha <= 0.01) return;
+
+  withCleanCtx(ctx, () => {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.78);
+    ctx.fillRect(56, 1410, 440, 68);
+    ctx.fillStyle = PALETTE.HEAT_AMBER;
+    ctx.fillRect(56, 1410, 7, 68);
+
+    drawSafeText(ctx, 'SER · Dock Worker', 82, 1456, {
+      s: 1,
+      size: 30,
+      bold: true,
+      color: PALETTE.SYSTEM_WHITE,
+      strokeColor: PALETTE.INK_BLACK,
+      strokeWidth: 4,
+      align: 'left',
+      baseline: 'alphabetic',
+    });
+  });
+}
+
+export function draw(ctx, f, env) {
+  const t = env.t;
+  // Living breathing sway 0.27 Hz ±4 px X/Y
+  const camSway = sway(t, 4, 4, 0.27, 808);
+  const cam = { x: camSway.x, y: camSway.y, zoom: 1.03, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+
+  // 3s cadence for Ser body/breathing, 2s for collar hand / mouth
+  const f3 = env.kit.camera_fx.onThrees(f);
+  const t3 = f3 / env.fps;
+  const br = env.motion.breath(t3, { rate: 0.27, amp: f <= 16 ? 1.25 : 1.0 });
+  const sw = env.motion.sway(t3, 808, 0.65);
+
+  // Blink at f76-f79
+  const blinkAmt = f >= 76 && f <= 79 ? Math.sin(((f - 76) / 3) * Math.PI) : 0;
+  const mouth = sampleSerMouth(f, env);
+
+  // Emotion shift: tired_wry (f0-52) -> bitter edge on "Warden" (f53-83)
+  const expr = f >= 53 ? 'protective_fierce' : 'tired_wry';
 
   withLogical1080(ctx, env, () => {
-    // Background (0.3x parallax): warm-haze blurred workshop shelves
-    withCleanCtx(ctx, () => {
-      valsShop.draw(ctx, {
-        x: 0,
-        y: 0,
-        width: W,
-        height: H,
-        view: 'interior',
-        state: 'tungsten_warm',
-        cam: { x: 130 + camSway.x * 0.3, y: -150 + camSway.y * 0.3, zoom: 1.24 },
-        t: localT,
-        seed: 808,
-        dof: 0.48,
-      });
-      ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.32);
-      ctx.fillRect(0, 0, W, H);
-    });
+    drawShopScene(ctx, { state: 'tungsten_warm', cam, t, seed: 808, skipFg: true });
 
-    // Midground (1.0x): Ser MCU at left third looking right toward Val (eyeline upper third)
-    withCameraTransform(ctx, W, H, { x: camSway.x, y: camSway.y, zoom: 1 }, () => {
-      const serOpts = {
-        x: 405,
-        y: 1620,
-        heightPx: 1460,
+    withCameraTransform(ctx, W, H, cam, () => {
+      const sub = env.layer('subject');
+      const sctx = sub.getContext('2d');
+      sctx.save();
+      if (env.scale && Math.abs(env.scale - 1) > 1e-4) sctx.scale(env.scale, env.scale);
+
+      serChar.draw(sctx, {
+        x: 520 + sw.x,
+        y: 1475 + br.shoulderY + sw.y,
+        scale: 1.62,
         view: 'cu',
+        cuView: '3/4',
         state: 'default',
-        expression: 'tired_wry',
-        facing: 1,
-        data: { cuView: '3/4' },
-        t: localT,
-        seed: 808,
-        light: {
-          key: PALETTE.HEAT_AMBER,
-          keyDir: [0.85, -0.35],
-          keyIntensity: 0.98,
-          rim: PALETTE.ROOT_CYAN,
-          rimSide: 'left',
-          rimIntensity: 0.65,
-          ambient: 0.22,
-        },
-      };
-      serChar.draw(ctx, serOpts);
-
-      const anchors = serChar.getAnchors(serOpts);
-
-      // Subtle tired under-eye shadows
-      if (anchors.eyeL && anchors.eyeR) {
-        withCleanCtx(ctx, () => {
-          ctx.fillStyle = hexToRgba(PALETTE.SKIN_SER_SHADOW, 0.42);
-          for (const [ex, ey] of [anchors.eyeL, anchors.eyeR]) {
-            ctx.beginPath();
-            ctx.ellipse(ex, ey + 20, 24, 9, 0, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        });
-      }
-
-      // Collar pull animation rising over neck port + ration tag glinting under chin
-      const baseY = anchors.collarTag ? anchors.collarTag[1] : 980;
-      const baseX = anchors.collarTag ? anchors.collarTag[0] : 435;
-      const liftY = lerp(38, -18, collarPullU);
-
-      withCleanCtx(ctx, () => {
-        ctx.fillStyle = PALETTE.SER_JACKET;
-        ctx.strokeStyle = PALETTE.INK_BLACK;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(baseX - 180, baseY + 120);
-        ctx.quadraticCurveTo(baseX - 10, baseY + liftY - 22, baseX + 135, baseY + liftY + 25);
-        ctx.lineTo(baseX + 125, baseY + 195);
-        ctx.lineTo(baseX - 190, baseY + 195);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Hi-vis strip along pulled jacket shoulder
-        ctx.fillStyle = PALETTE.HEAT_AMBER;
-        ctx.globalAlpha = 0.72;
-        ctx.beginPath();
-        ctx.roundRect(baseX - 155, baseY + liftY + 62, 130, 26, 4);
-        ctx.fill();
+        pose: 'sit_stool',
+        expression: expr,
+        blink: blinkAmt,
+        viseme: mouth.shape,
+        mouthOpen: mouth.open,
+        t: t3,
+        seed: 809,
+        light: LIGHT_WARM_SHOP,
+        physics: { t: t3, vel: { x: 0, y: 0 }, wind: { dir: 0, strength: 0.1 }, seed: 809 },
       });
 
-      // Stamped metal dock ration tag pinned visibly to collar beneath her chin
-      rationTag.draw(ctx, {
-        x: baseX + 26,
-        y: baseY + liftY + 26,
-        heightPx: 145,
-        view: '3/4',
-        state: collarPullU > 0.5 ? 'wet_glint' : 'dry_warm',
-        t: localT,
-        seed: 808,
-        light: {
-          key: PALETTE.HEAT_AMBER,
-          keyDir: [0.75, -0.5],
-          keyIntensity: 1.0,
-          rim: PALETTE.HEAT_WHITE_HOT,
-          rimSide: 'right',
-          rimIntensity: 0.7,
-          ambient: 0.25,
-        },
-      });
-
-      // Warm tungsten bounce light
-      withCleanCtx(ctx, () => {
-        ctx.globalCompositeOperation = 'screen';
-        const glow = ctx.createRadialGradient(820, 620, 40, 560, 740, 720);
-        glow.addColorStop(0, hexToRgba(PALETTE.HEAT_AMBER, 0.22));
-        glow.addColorStop(1, hexToRgba(PALETTE.INK_BLACK, 0));
-        ctx.fillStyle = glow;
-        ctx.fillRect(0, 0, W, H);
-      });
+      sctx.restore();
+      ctx.drawImage(sub, 0, 0, W, H);
     });
 
-    // Foreground (1.6x parallax): blurred bench lamp rim edge at top-right
+    // 1.6x Warm lamp edge bokeh in foreground
     withCleanCtx(ctx, () => {
-      ctx.translate(camSway.x * 1.6, camSway.y * 1.6);
-      ctx.filter = 'blur(8px)';
-      ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.88);
-      ctx.beginPath();
-      ctx.ellipse(990, 90, 210, 120, -0.25, 0, Math.PI * 2);
-      ctx.fill();
-      drawGlow(ctx, 920, 160, 160, PALETTE.HEAT_AMBER, 0.28);
+      ctx.globalCompositeOperation = 'lighter';
+      drawGlow(ctx, 110 + camSway.x * 1.6, 360 + camSway.y * 1.6, 240, PALETTE.HEAT_AMBER, 0.24);
     });
+
+    drawNameCard(ctx, f);
   });
 }

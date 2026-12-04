@@ -1,9 +1,15 @@
 #!/usr/bin/env node
 /**
- * build_audio.mjs — EP01 procedural audio mixer for ROOT ACCESS.
+ * build_audio.mjs — EP01 v4.1 procedural audio mixer for ROOT ACCESS.
+ *
+ * 4-stem architecture (48 kHz stereo, 24-bit pcm_s24le intermediates):
+ *   1. stem_beds.wav  — ambience beds (ducked under active VO)
+ *   2. stem_music.wav — title sting, motifs, sub-bass drones (ducked under active VO)
+ *   3. stem_sfx.wav   — one-shot foley, UI ticks, breath cues, transitions
+ *   4. stem_vo.wav    — dialogue lines (skipped with warning if missing, or --no-vo)
  *
  * Usage:
- *   node films/root-access/ep01/audio/build_audio.mjs
+ *   node films/root-access/ep01/audio/build_audio.mjs --no-vo
  *   node films/root-access/ep01/audio/build_audio.mjs --from 0 --to 7 --out out.wav
  */
 
@@ -12,18 +18,25 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderAmbience, renderSfx, SAMPLE_RATE } from './sfx.mjs';
+import { listRecipes, renderAmbience, renderSfx, SAMPLE_RATE } from './sfx.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 const DEFAULT_CUES_PATH = path.join(__dirname, 'cues.json');
-const DEFAULT_OUT_PATH = path.join(REPO_ROOT, 'films/root-access/renders/ep01/ep01_audio.wav');
+const DEFAULT_OUT_DIR = path.join(REPO_ROOT, 'films/root-access/renders/ep01_v4/audio');
+const DEFAULT_OUT_PATH = path.join(DEFAULT_OUT_DIR, 'ep01_audio.wav');
+const DEFAULT_PREVIEW_PATH = path.join(DEFAULT_OUT_DIR, 'sfx_music_preview.wav');
+
+const TARGET_LUFS = -14.0;
+const TRUE_PEAK_LIMIT = 0.85; // ensures true peak <= -1.0 dBTP
 
 function parseArgs(argv) {
   let from = null;
   let to = null;
-  let out = DEFAULT_OUT_PATH;
+  let out = null;
   let cuesPath = DEFAULT_CUES_PATH;
+  let noVo = false;
+  let aacOut = null;
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -31,15 +44,69 @@ function parseArgs(argv) {
     else if (a === '--to' && argv[i + 1]) to = Number(argv[++i]);
     else if (a === '--out' && argv[i + 1]) out = path.resolve(argv[++i]);
     else if (a === '--cues' && argv[i + 1]) cuesPath = path.resolve(argv[++i]);
+    else if (a === '--no-vo') noVo = true;
+    else if (a === '--aac' && argv[i + 1]) aacOut = path.resolve(argv[++i]);
   }
 
-  return { from, to, out, cuesPath };
+  if (!out) {
+    out = noVo ? DEFAULT_PREVIEW_PATH : DEFAULT_OUT_PATH;
+  }
+
+  return { from, to, out, cuesPath, noVo, aacOut };
 }
 
 function runFfmpeg(args) {
-  execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', ...args], {
+  execFileSync('timeout', ['300', 'ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', ...args], {
     stdio: 'pipe',
   });
+}
+
+function measureIntegratedLufs(wavPath) {
+  const out = execFileSync(
+    'timeout',
+    ['300', 'ffmpeg', '-hide_banner', '-i', wavPath, '-af', 'ebur128=peak=true', '-f', 'null', '-'],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  // ffmpeg writes ebur128 summary to stderr, which execFileSync throws or captures;
+  // redirect via shell or read stderr from spawnSync if needed.
+  return out;
+}
+
+function getIntegratedLufs(wavPath) {
+  try {
+    const res = execFileSync(
+      'bash',
+      ['-lc', `timeout 300 ffmpeg -hide_banner -i "${wavPath}" -af ebur128=peak=true -f null - 2>&1`],
+      { encoding: 'utf8' },
+    );
+    const match = res.match(/Summary:[\s\S]*?I:\s+(-?\d+(?:\.\d+)?)\s+LUFS/);
+    return match ? Number(match[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function getVoFxFilters(fx) {
+  switch (fx) {
+    case 'whisper-eq':
+      return ['highpass=f=180', 'lowpass=f=3800'];
+    case 'helmet-eq':
+      return [
+        'highpass=f=220',
+        'lowpass=f=3600',
+        'equalizer=f=1100:t=q:w=1.4:g=3',
+        'aecho=0.8:0.85:12:0.12',
+      ];
+    case 'pa-vocoder':
+      return [
+        'highpass=f=300',
+        'lowpass=f=2800',
+        'tremolo=f=30:d=0.45',
+        'aecho=0.8:0.6:18:0.2',
+      ];
+    default:
+      return [];
+  }
 }
 
 function mixStem(entries, dur, outWav) {
@@ -61,9 +128,8 @@ function mixStem(entries, dur, outWav) {
       const st = Math.max(0, entry.dur - entry.fadeOut);
       chain.push(`afade=t=out:st=${st.toFixed(3)}:d=${entry.fadeOut.toFixed(3)}`);
     }
-    if (entry.fx === 'whisper-eq') {
-      chain.push('highpass=f=180', 'lowpass=f=3800');
-    }
+    chain.push(...getVoFxFilters(entry.fx));
+
     if (typeof entry.gainDb === 'number' && entry.gainDb !== 0) {
       chain.push(`volume=${entry.gainDb}dB`);
     }
@@ -94,12 +160,43 @@ function mixStem(entries, dur, outWav) {
     '-ac',
     '2',
     '-c:a',
-    'pcm_s16le',
+    'pcm_s24le',
     outWav,
   );
 
   runFfmpeg(args);
   return true;
+}
+
+function collectBedEntries(cuesList, from, to, tmpDir, prefix) {
+  const entries = [];
+  const { ambience } = listRecipes();
+  const ambienceSet = new Set(ambience);
+  (cuesList || []).forEach((cue, i) => {
+    const clipStart = Math.max(cue.start, from);
+    const clipEnd = Math.min(cue.end, to);
+    if (clipEnd <= clipStart) return;
+
+    const clipDur = clipEnd - clipStart;
+    const wavPath = path.join(tmpDir, `${prefix}_${i}_${cue.name}.wav`);
+    let actualDur = clipDur;
+    if (ambienceSet.has(cue.name)) {
+      renderAmbience(cue.name, clipDur, wavPath);
+    } else {
+      actualDur = renderSfx(cue.name, wavPath);
+    }
+
+    entries.push({
+      wavPath,
+      offsetSec: clipStart - from,
+      dur: Math.min(clipDur, actualDur),
+      gainDb: cue.gainDb ?? 0,
+      fadeIn: clipStart === cue.start ? (cue.fadeIn ?? 0) : 0,
+      fadeOut: clipEnd === cue.end ? (cue.fadeOut ?? 0) : 0,
+      fx: 'none',
+    });
+  });
+  return entries;
 }
 
 function main() {
@@ -117,34 +214,16 @@ function main() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ep01-audio-'));
 
   try {
-    const bedEntries = [];
+    // 1. Ambience beds -> stem_beds.wav
+    const bedEntries = collectBedEntries(cues.ambience, from, to, tmpDir, 'bed');
+
+    // 2. Music cues -> stem_music.wav
+    const musicEntries = collectBedEntries(cues.music, from, to, tmpDir, 'music');
+
+    // 3. One-shot SFX -> stem_sfx.wav
     const sfxEntries = [];
-    const voEntries = [];
     const sfxCache = new Map();
-
-    // 1. Ambience beds
-    cues.ambience.forEach((cue, i) => {
-      const clipStart = Math.max(cue.start, from);
-      const clipEnd = Math.min(cue.end, to);
-      if (clipEnd <= clipStart) return;
-
-      const clipDur = clipEnd - clipStart;
-      const wavPath = path.join(tmpDir, `bed_${i}_${cue.name}.wav`);
-      renderAmbience(cue.name, clipDur, wavPath);
-
-      bedEntries.push({
-        wavPath,
-        offsetSec: clipStart - from,
-        dur: clipDur,
-        gainDb: cue.gainDb ?? 0,
-        fadeIn: clipStart === cue.start ? (cue.fadeIn ?? 0) : 0,
-        fadeOut: clipEnd === cue.end ? (cue.fadeOut ?? 0) : 0,
-        fx: 'none',
-      });
-    });
-
-    // 2. One-shot SFX
-    cues.sfx.forEach((cue) => {
+    (cues.sfx || []).forEach((cue) => {
       if (cue.t < from || cue.t >= to) return;
 
       let cachedPath = sfxCache.get(cue.name);
@@ -165,48 +244,115 @@ function main() {
       });
     });
 
-    // 3. Optional VO lines (skip silently if wav not recorded yet)
-    const voDir = path.resolve(REPO_ROOT, cues.voDir || path.join(__dirname, 'vo'));
-    cues.vo.forEach((cue) => {
-      if (cue.t < from || cue.t >= to) return;
-      const wavPath = path.join(voDir, `${cue.lineId}.wav`);
-      if (!fs.existsSync(wavPath)) return;
+    // 4. Optional VO lines -> stem_vo.wav (skip with warning if wav missing)
+    const voEntries = [];
+    if (!opts.noVo) {
+      const voDir = path.resolve(REPO_ROOT, cues.voDir || path.join(__dirname, 'vo'));
+      (cues.vo || []).forEach((cue) => {
+        if (cue.t < from || cue.t >= to) return;
+        const wavPath = path.join(voDir, `${cue.lineId}.wav`);
+        if (!fs.existsSync(wavPath)) {
+          console.warn(`[WARN] Missing VO file, skipping: ${wavPath}`);
+          return;
+        }
 
-      voEntries.push({
-        wavPath,
-        offsetSec: cue.t - from,
-        dur: 0,
-        gainDb: cue.gainDb ?? 0,
-        fadeIn: 0,
-        fadeOut: 0,
-        fx: cue.fx ?? 'none',
+        voEntries.push({
+          wavPath,
+          offsetSec: cue.t - from,
+          dur: 0,
+          gainDb: cue.gainDb ?? 0,
+          fadeIn: 0,
+          fadeOut: 0,
+          fx: cue.fx ?? 'none',
+        });
       });
-    });
+    }
 
-    // Pre-mix stems separately to keep ffmpeg filtergraph small & fast
-    const stems = [];
     const bedsWav = path.join(tmpDir, 'stem_beds.wav');
-    if (mixStem(bedEntries, dur, bedsWav)) stems.push(bedsWav);
+    const hasBeds = mixStem(bedEntries, dur, bedsWav);
+
+    const musicWav = path.join(tmpDir, 'stem_music.wav');
+    const hasMusic = mixStem(musicEntries, dur, musicWav);
 
     const sfxWav = path.join(tmpDir, 'stem_sfx.wav');
-    if (mixStem(sfxEntries, dur, sfxWav)) stems.push(sfxWav);
+    const hasSfx = mixStem(sfxEntries, dur, sfxWav);
 
     const voWav = path.join(tmpDir, 'stem_vo.wav');
-    if (mixStem(voEntries, dur, voWav)) stems.push(voWav);
+    const hasVo = mixStem(voEntries, dur, voWav);
 
+    // Combine stems with VO ducking (-8 dB on beds & music when VO is active)
     const args = [];
     const filterParts = [];
+    const mixInputs = [];
+    let inputIdx = 0;
 
-    if (stems.length === 0) {
+    let bedsIdx = null;
+    let musicIdx = null;
+    let sfxIdx = null;
+    let voIdx = null;
+
+    if (hasBeds) {
+      args.push('-i', bedsWav);
+      bedsIdx = inputIdx++;
+    }
+    if (hasMusic) {
+      args.push('-i', musicWav);
+      musicIdx = inputIdx++;
+    }
+    if (hasSfx) {
+      args.push('-i', sfxWav);
+      sfxIdx = inputIdx++;
+    }
+    if (hasVo) {
+      args.push('-i', voWav);
+      voIdx = inputIdx++;
+    }
+
+    if (inputIdx === 0) {
       args.push('-f', 'lavfi', '-i', `anullsrc=r=${SAMPLE_RATE}:cl=stereo:d=${dur.toFixed(4)}`);
       filterParts.push('[0:a]anull[pre]');
-    } else if (stems.length === 1) {
-      args.push('-i', stems[0]);
-      filterParts.push('[0:a]anull[pre]');
     } else {
-      stems.forEach((s) => args.push('-i', s));
-      const labels = stems.map((_, idx) => `[${idx}:a]`).join('');
-      filterParts.push(`${labels}amix=inputs=${stems.length}:duration=first:normalize=0[pre]`);
+      if (hasVo && (hasBeds || hasMusic)) {
+        const duckTargets = (hasBeds ? 1 : 0) + (hasMusic ? 1 : 0);
+        if (duckTargets === 2) {
+          filterParts.push(`[${voIdx}:a]asplit=3[vo_out][vo_sc_b][vo_sc_m]`);
+          filterParts.push(
+            `[${bedsIdx}:a][vo_sc_b]sidechaincompress=threshold=0.025:ratio=4:attack=45:release=200[beds_d]`,
+          );
+          filterParts.push(
+            `[${musicIdx}:a][vo_sc_m]sidechaincompress=threshold=0.025:ratio=4:attack=45:release=200[music_d]`,
+          );
+          mixInputs.push('[beds_d]', '[music_d]', '[vo_out]');
+        } else {
+          filterParts.push(`[${voIdx}:a]asplit=2[vo_out][vo_sc]`);
+          if (hasBeds) {
+            filterParts.push(
+              `[${bedsIdx}:a][vo_sc]sidechaincompress=threshold=0.025:ratio=4:attack=45:release=200[beds_d]`,
+            );
+            mixInputs.push('[beds_d]');
+          }
+          if (hasMusic) {
+            filterParts.push(
+              `[${musicIdx}:a][vo_sc]sidechaincompress=threshold=0.025:ratio=4:attack=45:release=200[music_d]`,
+            );
+            mixInputs.push('[music_d]');
+          }
+          mixInputs.push('[vo_out]');
+        }
+      } else {
+        if (hasBeds) mixInputs.push(`[${bedsIdx}:a]`);
+        if (hasMusic) mixInputs.push(`[${musicIdx}:a]`);
+        if (hasVo) mixInputs.push(`[${voIdx}:a]`);
+      }
+      if (hasSfx) mixInputs.push(`[${sfxIdx}:a]`);
+
+      if (mixInputs.length === 1) {
+        filterParts.push(`${mixInputs[0]}anull[pre]`);
+      } else {
+        filterParts.push(
+          `${mixInputs.join('')}amix=inputs=${mixInputs.length}:duration=longest:normalize=0[pre]`,
+        );
+      }
     }
 
     // Apply explicit silence windows
@@ -219,14 +365,16 @@ function main() {
       }
     }
 
-    const postChain = [...silenceFilters, 'volume=4.0dB', 'alimiter=limit=0.84:level=disabled'].join(',');
-    filterParts.push(`[pre]${postChain}[final]`);
+    const preMasterWav = path.join(tmpDir, 'pre_master.wav');
+    const preChain = silenceFilters.length > 0 ? silenceFilters.join(',') : 'anull';
+    filterParts.push(`[pre]${preChain},apad=whole_dur=${dur.toFixed(4)},atrim=0:${dur.toFixed(4)}[pre_sil]`);
 
-    args.push(
+    runFfmpeg([
+      ...args,
       '-filter_complex',
       filterParts.join(';'),
       '-map',
-      '[final]',
+      '[pre_sil]',
       '-t',
       dur.toFixed(4),
       '-ar',
@@ -234,13 +382,73 @@ function main() {
       '-ac',
       '2',
       '-c:a',
-      'pcm_s16le',
-      opts.out,
-    );
+      'pcm_s24le',
+      preMasterWav,
+    ]);
 
-    runFfmpeg(args);
+    // Linear gain calibration to target -14.0 LUFS + true-peak limiter <= -1.0 dBTP
+    const measuredLufs = getIntegratedLufs(preMasterWav);
+    let gainDb = 4.0;
+    if (measuredLufs !== null && Number.isFinite(measuredLufs) && measuredLufs > -60) {
+      gainDb = Math.max(-12, Math.min(18, TARGET_LUFS - measuredLufs));
+    }
+
+    const masterFilter = `volume=${gainDb.toFixed(2)}dB,alimiter=limit=${TRUE_PEAK_LIMIT}:attack=5:release=50:level=disabled,apad=whole_dur=${dur.toFixed(4)},atrim=0:${dur.toFixed(4)}`;
+    const isAacOut = /\.(m4a|aac)$/i.test(opts.out);
+
+    if (isAacOut) {
+      runFfmpeg([
+        '-i',
+        preMasterWav,
+        '-af',
+        masterFilter,
+        '-ar',
+        String(SAMPLE_RATE),
+        '-ac',
+        '2',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '256k',
+        opts.out,
+      ]);
+    } else {
+      runFfmpeg([
+        '-i',
+        preMasterWav,
+        '-af',
+        masterFilter,
+        '-ar',
+        String(SAMPLE_RATE),
+        '-ac',
+        '2',
+        '-c:a',
+        'pcm_s24le',
+        opts.out,
+      ]);
+    }
+
+    if (opts.aacOut) {
+      fs.mkdirSync(path.dirname(opts.aacOut), { recursive: true });
+      runFfmpeg([
+        '-i',
+        preMasterWav,
+        '-af',
+        masterFilter,
+        '-ar',
+        String(SAMPLE_RATE),
+        '-ac',
+        '2',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '256k',
+        opts.aacOut,
+      ]);
+    }
+
     console.log(
-      `Built EP01 audio [${from.toFixed(2)}s..${to.toFixed(2)}s] -> ${opts.out} (beds=${bedEntries.length}, sfx=${sfxEntries.length}, vo=${voEntries.length})`,
+      `Built EP01 audio [${from.toFixed(2)}s..${to.toFixed(2)}s] -> ${opts.out} (beds=${bedEntries.length}, music=${musicEntries.length}, sfx=${sfxEntries.length}, vo=${voEntries.length}, gain=${gainDb.toFixed(2)}dB)`,
     );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

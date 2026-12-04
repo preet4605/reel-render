@@ -555,7 +555,7 @@ function drawPuddle(ctx, cx, cy, rx, ry, s, o, seed, sources, intensity = 1) {
       : isThermal
         ? [{ x: 640, y: top - 78, text: 'J-4', col: P.HEAT_ORANGE, size: 26 }]
         : [
-            { x: 240, y: top - 88, text: 'वाल — रिपेयर', col: P.HEAT_AMBER, size: 30, dev: true },
+            { x: 240, y: top - 88, text: "VAL'S RECOVERY & LOGIC", col: P.HEAT_AMBER, size: 17, dev: false },
             { x: 720, y: top - 92, text: 'MODS', col: P.ROOT_CYAN, size: 32 },
           ];
     for (const g of glyphs) {
@@ -991,7 +991,7 @@ function drawMidLayer(ctx, w, h, s, o) {
   ctx.lineWidth = 3 * s;
   ctx.stroke();
 
-  // Shop Signboard bolted above awning: "वाल — रिपेयर"
+  // Shop Signboard bolted above awning: "VAL'S RECOVERY & LOGIC"
   const signX = shopX + 38 * s;
   const signY = shopY + 94 * s;
   const signW = 328 * s;
@@ -1013,10 +1013,10 @@ function drawMidLayer(ctx, w, h, s, o) {
   ctx.lineWidth = 2.4 * s;
   ctx.strokeRect(signX + 8 * s, signY + 8 * s, signW - 16 * s, signH - 16 * s);
 
-  drawSafeText(ctx, 'वाल — रिपेयर', signX + signW * 0.5, signY + signH * 0.54, {
-    s, size: 36, color: isDead ? P.SYSTEM_SILVER : P.SYSTEM_WHITE,
-    strokeColor: P.INK_BLACK, strokeWidth: 4.5, align: 'center',
-    baseline: 'middle', devanagari: true,
+  drawSafeText(ctx, "VAL'S RECOVERY & LOGIC", signX + signW * 0.5, signY + signH * 0.54, {
+    s, size: 22, color: isDead ? P.SYSTEM_SILVER : P.SYSTEM_WHITE,
+    strokeColor: P.INK_BLACK, strokeWidth: 4, align: 'center',
+    baseline: 'middle', devanagari: false, bold: true, maxWidth: signW - 28,
   });
   ctx.strokeStyle = P.INK_BLACK;
   ctx.lineWidth = 3 * s;
@@ -1283,6 +1283,8 @@ function getSignTexture(key, lines, borderCol, accentCol, w = 380, h = 112, dev 
       align: 'center',
       baseline: 'middle',
       devanagari: dev,
+      bold: true,
+      maxWidth: w - 28,
     });
   }
 
@@ -1621,15 +1623,15 @@ function drawWallBay(ctx, bay, cam, w, h, s, state, t, seed) {
     const aI0 = projectPoint(xIn - 0.12, 2.62, bay.z0 + 0.1, cam, w, h);
     drawQuad3D(ctx, [aW0, aW1, aI1, aI0], P.SHOP_RUST, P.INK_BLACK, 2 * s);
 
-    // Perspective-skewed Val's Repair Sign ("वाल — रिपेयर") — right wall: z1 -> z0 so text reads L->R
+    // Perspective-skewed Val's Repair Sign ("VAL'S RECOVERY & LOGIC") — right wall: z1 -> z0 so text reads L->R
     const tex = getSignTexture(
-      'val_repair',
-      ['वाल — रिपेयर'],
+      'val_recovery_logic',
+      ["VAL'S RECOVERY & LOGIC"],
       isDead ? P.SHOP_STEEL : P.HEAT_AMBER,
       isDead ? P.SHOP_STEEL_LIGHT : P.ROOT_CYAN,
       420,
       118,
-      true,
+      false,
     );
     drawWallTexturedQuad(
       ctx,

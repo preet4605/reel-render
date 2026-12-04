@@ -28,7 +28,7 @@ function runLavfi(filterGraph, outPath) {
       '-ac',
       '2',
       '-c:a',
-      'pcm_s16le',
+      'pcm_s24le',
       outPath,
     ],
     { stdio: 'pipe' },
@@ -71,6 +71,24 @@ const AMBIENCE_RECIPES = {
 
   floodlight_hum: (d) =>
     `aevalsrc=exprs=(0.4*sin(2*PI*(220+18*t)*t)+0.25*sin(2*PI*110*t)):d=${d}:s=${SAMPLE_RATE},bandpass=f=320:w=260`,
+
+  vents: (d) =>
+    `anoisesrc=d=${d}:c=pink:r=${SAMPLE_RATE}:a=0.4,bandpass=f=420:w=300,tremolo=f=6:d=0.15`,
+
+  billboard_pa: (d) =>
+    `anoisesrc=d=${d}:c=pink:r=${SAMPLE_RATE}:a=0.35,bandpass=f=900:w=700,tremolo=f=4.2:d=0.5,aecho=0.7:0.5:85|140:0.35|0.25`,
+
+  overclock_whine: (d) =>
+    `aevalsrc=exprs=(0.45*sin(2*PI*(900+2300*(t/${d}))*t)+0.35*sin(2*PI*45*t)*sin(2*PI*3800*t)):d=${d}:s=${SAMPLE_RATE},bandpass=f=2200:w=2600`,
+
+  iden_motif: (d) =>
+    `aevalsrc=exprs=(0.55*sin(2*PI*146.8*t)+0.45*sin(2*PI*220*t))*(0.5+0.5*sin(2*PI*0.5*t)):d=${d}:s=${SAMPLE_RATE},lowpass=f=1200`,
+
+  val_motif: (d) =>
+    `aevalsrc=exprs='(0.55*sin(2*PI*55*t)+0.32*sin(2*PI*220*t)*exp(-1.4*mod(t,2.4))+0.25*sin(2*PI*261.6*t)*exp(-1.6*mod(max(0,t-1.2),2.4))*gte(t,1.2))':d=${d}:s=${SAMPLE_RATE},lowpass=f=1600`,
+
+  val_motif_sustained: (d) =>
+    `aevalsrc=exprs=(0.40*sin(2*PI*55*t)+0.45*sin(2*PI*220*t)):d=${d}:s=${SAMPLE_RATE},lowpass=f=1200`,
 };
 
 /**
@@ -242,7 +260,177 @@ const SFX_RECIPES = {
     filter: () =>
       `aevalsrc=exprs=tanh(2.5*(sin(2*PI*(580+360*t-220*t*t)*t)+0.55*sin(2*PI*(1160+720*t)*t)))*0.55:d=0.48:s=${SAMPLE_RATE},bandpass=f=1350:w=1400,afade=t=in:st=0:d=0.02,afade=t=out:st=0.43:d=0.05`,
   },
+  eye_ring_flicker: {
+    dur: 0.06,
+    filter: () =>
+      `aevalsrc=exprs=0.6*sin(2*PI*1800*t)*exp(-40*t):d=0.06:s=${SAMPLE_RATE}`,
+  },
+  hud_blink_tick: {
+    dur: 0.08,
+    filter: () =>
+      `aevalsrc=exprs=0.7*sin(2*PI*3200*t)*exp(-60*t):d=0.08:s=${SAMPLE_RATE}`,
+  },
+  title_sting: {
+    dur: 1.8,
+    filter: () =>
+      `aevalsrc=exprs=(0.65*sin(2*PI*55*t)*exp(-2.2*t)+0.35*sin(2*PI*220*t)*exp(-1.8*t)+0.25*sin(2*PI*330*t)*exp(-2.4*t)+0.15*sin(2*PI*660*t)*exp(-3.5*t)):d=1.8:s=${SAMPLE_RATE},afade=t=in:st=0:d=0.015,afade=t=out:st=1.4:d=0.4`,
+  },
+  reverse_swell_title: {
+    dur: 0.6,
+    filter: () =>
+      `aevalsrc=exprs=(0.45*sin(2*PI*220*t)+0.30*sin(2*PI*440*t))*exp(4*(t-0.60)):d=0.60:s=${SAMPLE_RATE},afade=t=in:st=0:d=0.04`,
+  },
+  breath_exhale: {
+    dur: 0.28,
+    filter: () =>
+      `anoisesrc=d=0.28:c=pink:r=${SAMPLE_RATE}:a=0.55,bandpass=f=1300:w=900,afade=t=in:st=0:d=0.05,afade=t=out:st=0.10:d=0.18`,
+  },
+  breath_inhale_sharp: {
+    dur: 0.22,
+    filter: () =>
+      `anoisesrc=d=0.22:c=pink:r=${SAMPLE_RATE}:a=0.65,bandpass=f=1900:w=1100,afade=t=in:st=0:d=0.02,afade=t=out:st=0.12:d=0.10`,
+  },
+  breath_laugh_tired: {
+    dur: 0.35,
+    filter: () =>
+      `anoisesrc=d=0.35:c=pink:r=${SAMPLE_RATE}:a=0.50,bandpass=f=1100:w=700,tremolo=f=14:d=0.65,afade=t=in:st=0:d=0.03,afade=t=out:st=0.15:d=0.20`,
+  },
+  swallow_tight: {
+    dur: 0.16,
+    filter: () =>
+      `aevalsrc=exprs=0.6*sin(2*PI*(240-110*t)*t)*exp(-24*t):d=0.16:s=${SAMPLE_RATE},lowpass=f=800`,
+  },
+  mug_slide_metal: {
+    dur: 0.53,
+    filter: () =>
+      `anoisesrc=d=0.53:c=pink:r=${SAMPLE_RATE}:a=0.65,bandpass=f=1450:w=900,aecho=0.6:0.4:12:0.2,afade=t=in:st=0:d=0.04,afade=t=out:st=0.38:d=0.15`,
+  },
+  radio_squelch: {
+    dur: 0.12,
+    filter: () =>
+      `anoisesrc=d=0.12:c=white:r=${SAMPLE_RATE}:a=0.55,bandpass=f=2400:w=1600,afade=t=in:st=0:d=0.01,afade=t=out:st=0.07:d=0.05`,
+  },
+  baton_charge_up: {
+    dur: 0.55,
+    filter: () =>
+      `aevalsrc=exprs=(0.5*sin(2*PI*(180+740*t)*t)+0.25*sin(2*PI*360*t))*(0.5+0.5*sin(2*PI*55*t)):d=0.55:s=${SAMPLE_RATE},bandpass=f=1800:w=2400,afade=t=in:st=0:d=0.03,afade=t=out:st=0.38:d=0.17`,
+  },
+  overclock_crackle: {
+    dur: 1.2,
+    filter: () =>
+      `aevalsrc=exprs=(0.45*sin(2*PI*(900+2300*(t/1.2))*t)+0.35*sin(2*PI*45*t)*sin(2*PI*3800*t)):d=1.20:s=${SAMPLE_RATE},bandpass=f=2200:w=2600,afade=t=in:st=0:d=0.08,afade=t=out:st=0.90:d=0.30`,
+  },
+  ui_port_scan: {
+    dur: 0.5,
+    filter: () =>
+      `aevalsrc=exprs='sin(2*PI*(1200+400*floor(mod(t*16,4)))*t)*lt(mod(t,0.0625),0.025)':d=0.50:s=${SAMPLE_RATE}`,
+  },
+  ui_delete_tick: {
+    dur: 0.8,
+    filter: () =>
+      `aevalsrc=exprs='sin(2*PI*(1400+180*floor(t*10))*t)*exp(-45*mod(t,0.1))':d=0.80:s=${SAMPLE_RATE}`,
+  },
+  ui_armed_pulse: {
+    dur: 0.35,
+    filter: () =>
+      `aevalsrc=exprs='(0.6*sin(2*PI*880*t)*lt(mod(t,0.16),0.07)+0.4*sin(2*PI*440*t))':d=0.35:s=${SAMPLE_RATE},afade=t=out:st=0.25:d=0.10`,
+  },
+  ui_error_buzz: {
+    dur: 0.3,
+    filter: () =>
+      `aevalsrc=exprs=tanh(2.2*(sin(2*PI*140*t)+0.7*sin(2*PI*210*t)))*0.5:d=0.30:s=${SAMPLE_RATE},bandpass=f=350:w=400,afade=t=out:st=0.20:d=0.10`,
+  },
+  gravity_whomp: {
+    dur: 0.75,
+    filter: () =>
+      `aevalsrc=exprs=(0.9*sin(2*PI*(78-46*t)*t)+0.35*sin(2*PI*36*t))*exp(-3.2*t):d=0.75:s=${SAMPLE_RATE},lowpass=f=120,afade=t=in:st=0:d=0.015`,
+  },
+  puddles_press_flat: {
+    dur: 0.55,
+    filter: () =>
+      `anoisesrc=d=0.55:c=pink:r=${SAMPLE_RATE}:a=0.7,bandpass=f=650:w=550,aecho=0.8:0.5:14:0.2,afade=t=in:st=0:d=0.03,afade=t=out:st=0.22:d=0.33`,
+  },
+  iden_heavy_step: {
+    dur: 0.32,
+    filter: () =>
+      `aevalsrc=exprs=(0.85*sin(2*PI*(95-53*t)*t)*exp(-14*t)+0.4*sin(2*PI*1600*t)*exp(-42*t)):d=0.32:s=${SAMPLE_RATE},lowpass=f=2200`,
+  },
+  helmet_servo: {
+    dur: 0.35,
+    filter: () =>
+      `aevalsrc=exprs='(0.45*sin(2*PI*(280+160*t)*t)*(1-exp(-20*t))+0.5*sin(2*PI*2200*max(0,t-0.22))*exp(-45*max(0,t-0.22))*gte(t,0.22))':d=0.35:s=${SAMPLE_RATE},bandpass=f=900:w=1400`,
+  },
+  floodlight_sweep_whine: {
+    dur: 0.9,
+    filter: () =>
+      `aevalsrc=exprs=0.45*sin(2*PI*(260+140*t)*t)*(1-exp(-15*t)):d=0.90:s=${SAMPLE_RATE},bandpass=f=420:w=360,afade=t=out:st=0.65:d=0.25`,
+  },
+  white_hot_flare: {
+    dur: 0.067,
+    filter: () =>
+      `anoisesrc=d=0.067:c=white:r=${SAMPLE_RATE}:a=0.85,highpass=f=800,afade=t=out:st=0.02:d=0.047`,
+  },
+  cloth_sleeve_slide: {
+    dur: 0.35,
+    filter: () =>
+      `anoisesrc=d=0.35:c=pink:r=${SAMPLE_RATE}:a=0.45,bandpass=f=1100:w=800,afade=t=in:st=0:d=0.06,afade=t=out:st=0.18:d=0.17`,
+  },
+  val_heartbeat: {
+    dur: 0.9,
+    filter: () =>
+      `aevalsrc=exprs='(0.8*sin(2*PI*48*t)*exp(-14*t)+0.55*sin(2*PI*42*max(0,t-0.24))*exp(-16*max(0,t-0.24))*gte(t,0.24))':d=0.90:s=${SAMPLE_RATE},lowpass=f=110`,
+  },
+  spike_case_unlatch: {
+    dur: 0.35,
+    filter: () =>
+      `aevalsrc=exprs='(0.85*sin(2*PI*1600*t)*exp(-42*t)+0.65*sin(2*PI*3400*max(0,t-0.08))*exp(-32*max(0,t-0.08))*gte(t,0.08))':d=0.35:s=${SAMPLE_RATE},aecho=0.6:0.4:16:0.2`,
+  },
+  cyan_circuit_ignition: {
+    dur: 0.85,
+    filter: () =>
+      `aevalsrc=exprs='(0.55*sin(2*PI*(180+1420*t*t)*t)+0.25*sin(2*PI*2640*t)*gte(mod(t,0.06),0.045)+0.3*sin(2*PI*3520*t)*exp(-4*t))':d=0.85:s=${SAMPLE_RATE},highpass=f=120,afade=t=in:st=0:d=0.02,afade=t=out:st=0.55:d=0.30`,
+  },
+  val_step_puddle: {
+    dur: 0.45,
+    filter: () =>
+      `aevalsrc=exprs=(0.85*sin(2*PI*(90-40*t)*t)*exp(-14*t))+(0.45*sin(2*PI*1250*t)*exp(-18*t)):d=0.45:s=${SAMPLE_RATE},afade=t=out:st=0.25:d=0.20`,
+  },
+  whip_pan_whoosh: {
+    dur: 0.24,
+    filter: () =>
+      `anoisesrc=d=0.24:c=pink:r=${SAMPLE_RATE}:a=0.75,bandpass=f=800:w=1200,afade=t=in:st=0:d=0.04,afade=t=out:st=0.12:d=0.12`,
+  },
+  smash_cut_riser: {
+    dur: 1.2,
+    filter: () =>
+      `aevalsrc=exprs=0.65*sin(2*PI*(140+620*(t/1.2)*(t/1.2))*t):d=1.20:s=${SAMPLE_RATE},afade=t=in:st=0:d=0.25`,
+  },
+  flash_frame_hit: {
+    dur: 0.1,
+    filter: () =>
+      `aevalsrc=exprs=(0.9*sin(2*PI*62*t)*exp(-25*t)+0.5*sin(2*PI*2100*t)*exp(-65*t)):d=0.10:s=${SAMPLE_RATE}`,
+  },
 };
+
+// Breath/effort cue aliases (EP01_SFX_B01..EP01_SFX_B13) mapped to procedural recipes
+const BREATH_CUE_MAP = {
+  EP01_SFX_B01: 'breath_exhale',
+  EP01_SFX_B02: 'breath_exhale',
+  EP01_SFX_B03: 'swallow_tight',
+  EP01_SFX_B04: 'breath_inhale_sharp',
+  EP01_SFX_B05: 'breath_exhale',
+  EP01_SFX_B06: 'breath_inhale_sharp',
+  EP01_SFX_B07: 'breath_inhale_sharp',
+  EP01_SFX_B08: 'swallow_tight',
+  EP01_SFX_B09: 'breath_inhale_sharp',
+  EP01_SFX_B10: 'breath_exhale',
+  EP01_SFX_B11: 'breath_laugh_tired',
+  EP01_SFX_B12: 'breath_exhale',
+  EP01_SFX_B13: 'breath_inhale_sharp',
+};
+for (const [cueId, baseName] of Object.entries(BREATH_CUE_MAP)) {
+  SFX_RECIPES[cueId] = SFX_RECIPES[baseName];
+}
 
 export function renderAmbience(name, durationSec, outPath) {
   const recipe = AMBIENCE_RECIPES[name];

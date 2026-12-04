@@ -1,111 +1,137 @@
 /**
- * S12 (36.0–39.0 s) — MCU · slow push-in (emotional low 1/5, 2 s silent pause)
- * Val stands off-center right in his long dark trench coat; collar cut-out shows his
- * glowing neck port, deep negative space fills the left half of the shop behind him.
- * Ser glances up at his eyes; he turns his head away and holds completely still.
+ * S12 (0:30.5–0:33.0, 75 f) — CU Low-Angle · Val Freezes
+ * Val freezes mid-breath and turns 35 deg toward the front shutter; hanging lamp
+ * throws razor shadows across his jaw; orange eye-rings narrow 15%.
+ * Camera: slow push-in 1.00->1.05 + 2-frame tilt jolt (2 deg dutch) at f32–f34.
+ * Voice: EP01_L05 SER (O.S.) "Ye thaane ki gaadi nahi…"
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
-import { clamp01, drawGlow, hexToRgba, withCleanCtx } from '../../assets/core.mjs';
-import * as valChar from '../../assets/characters/val.mjs';
-import * as serChar from '../../assets/characters/ser.mjs';
-import { pushIn, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
 import {
+  clamp01,
+  easeInOutQuad,
+  hexToRgba,
+  lerp,
+  withCleanCtx,
+} from '../../assets/core.mjs';
+import * as valsShop from '../../assets/envs/vals_shop.mjs';
+import * as valChar from '../../assets/characters/val.mjs';
+import {
+  pushIn,
+  withCameraTransform,
+  withLogical1080,
+} from '../lib/camera.mjs';
+import {
+  drawLampFlickerOverlay,
   drawShopScene,
   drawSoftVignette,
+  drawTremorDust,
   H,
+  LIGHT_WARM_SHOP,
   W,
 } from './_shop_common.mjs';
 
 export const meta = {
   id: 'S12',
-  start: 36.0,
-  dur: 3.0,
-  desc: 'MCU slow push-in: Val right third with glowing neck port and negative space left; 2 s silent hold.',
-  captions: [],
-  sfx: ['silence under rain (2 s hold)', 'near-inaudible slow inhale at 0:38.5'],
-  vo: [],
+  frames: 75,
+  satsuei: 'shop_night',
+  captions: [
+    { t0: 16 / 30, t1: 70 / 30, text: 'Ye thaane ki gaadi nahi…' },
+  ],
 };
 
-export function render(ctx, localT, _frameIdx, env) {
-  const t01 = clamp01(localT / meta.dur);
-  const subjectZoom = pushIn(t01, 0.06, 'easeInOutQuad');
-  const bgZoom = pushIn(t01, 0.02, 'easeInOutQuad');
+export function draw(ctx, f, env) {
+  const { fps, t, seed, kit, motion } = env;
+  const { onTwos } = kit.camera_fx;
+  const { impactShake } = kit.impact;
+  const { dustFall } = kit.physics;
+  const t01 = clamp01(f / (meta.frames - 1));
+
+  // Camera: slow push-in 1.00->1.05 + 2-frame tilt jolt (2 deg dutch) at f32-f34 + decay shake f32-f42
+  const zoom = pushIn(t01, 0.05, 'easeInOutQuad');
+  const dutchDeg = (f >= 32 && f <= 34) ? 2.0 : (f === 35 ? 0.8 : 0);
+  const shk = impactShake(f, { at: 32, ampPx: 3, decayFrames: 10, freqHz: 14, seed });
+  const cam = { x: shk.x, y: shk.y, zoom, shakeX: 0, shakeY: 0, dutchDeg };
+
+  // Head turn on 2s: f0-f14 frozen -> f15-f42 turns 35 deg toward shutter -> f43-f74 settled
+  const f2 = onTwos(f);
+  const t2 = f2 / fps;
+  let headTurn = -0.05;
+  if (f2 >= 15 && f2 <= 42) {
+    const u = easeInOutQuad((f2 - 15) / 27);
+    headTurn = lerp(-0.05, 0.45, u);
+  } else if (f2 > 42) {
+    headTurn = 0.45;
+  }
+
+  // Val freezes mid-breath on f14 (EP01_SFX_B04 sharp inhale)
+  const breathAmp = f < 14 ? 0.7 : 0.18;
+  const valBreath = motion.breath(t2, { rate: 0.2, amp: breathAmp });
+
+  // Orange eye-rings narrow 15% from f43 onward (1s)
+  const ringNarrowU = f >= 43 ? clamp01((f - 43) / 14) : 0;
+
+  const sub = env.layer('subject');
+  const subCtx = sub.getContext('2d');
 
   withLogical1080(ctx, env, () => {
-    const cam = { x: 165, y: 60, zoom: 1.06 * bgZoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
-
-    drawShopScene(ctx, { state: 'tungsten_warm', cam, t: localT, seed: 1201, skipNear: true }, () => {
-      withCameraTransform(ctx, W, H, { zoom: subjectZoom, x: 0, y: 0 }, () => {
-        // Val stands off-center right, looking down/away (facing left toward bench/mug)
-        const valOpts = {
-          x: 735,
-          y: 2520,
-          scale: 4.6,
-          view: '3/4',
+    drawShopScene(ctx, { state: 'tungsten_warm', cam, t, seed }, () => {
+      subCtx.save();
+      subCtx.scale(env.scale ?? 1, env.scale ?? 1);
+      withCameraTransform(subCtx, W, H, { x: cam.x, y: cam.y, zoom, dutchDeg }, () => {
+        valChar.draw(subCtx, {
+          x: W * 0.52,
+          y: H * 0.68 + valBreath.headY,
+          scale: 1.55,
+          view: 'cu',
           state: 'vest',
           pose: 'stand_idle',
-          expression: 'neutral_tired',
+          expression: f >= 32 ? 'determined' : 'focused',
           facing: -1,
-          t: 0.15, // locked stillness for the 2s hold
-          seed: 1201,
-          light: {
-            key: PALETTE.HEAT_AMBER,
-            keyDir: [-0.8, -0.35],
-            keyIntensity: 0.78,
-            rim: PALETTE.ROOT_CYAN_PALE,
-            rimSide: 'right',
-            rimIntensity: 0.42,
-            ambient: 0.18,
+          headTurn,
+          blink: 0,
+          t,
+          seed: seed + 1,
+          physics: {
+            t,
+            vel: { x: (f2 >= 15 && f2 <= 42) ? 18 : 0, y: 0 },
+            wind: { dir: 0, strength: 0.08 },
+            seed: seed + 1,
           },
-        };
-        valChar.draw(ctx, valOpts);
+          light: {
+            ...LIGHT_WARM_SHOP,
+            keyDir: [0.35, -0.9],
+            rim: PALETTE.SLIT_WHITE,
+            rimSide: 'left',
+            rimIntensity: 0.35 + ringNarrowU * 0.2,
+          },
+        });
+      });
+      subCtx.restore();
 
-        // Glowing neck port through collar cut-out
-        const anchors = valChar.getAnchors(valOpts);
-        if (anchors?.neckPort) {
-          const [nx, ny] = anchors.neckPort;
-          drawGlow(ctx, nx, ny, 38, PALETTE.HEAT_ORANGE, 0.55);
-          drawGlow(ctx, nx, ny, 14, PALETTE.HEAT_AMBER, 0.75);
-        }
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(sub, 0, 0);
+      ctx.restore();
+    });
+
+    // Blurred foreground tool silhouette (1.6x)
+    withCameraTransform(ctx, W, H, { x: cam.x * 1.6, y: cam.y * 1.6, zoom: 1 + (zoom - 1) * 1.6 }, () => {
+      withCleanCtx(ctx, () => {
+        ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.86);
+        ctx.beginPath();
+        ctx.roundRect(780, 1520, 340, 420, 16);
+        ctx.fill();
       });
     });
 
-    // Subtle out-of-focus Ser silhouette on far-left edge glancing up
-    withCleanCtx(ctx, () => {
-      ctx.globalAlpha = 0.65;
-      serChar.draw(ctx, {
-        x: 75,
-        y: 2340,
-        scale: 4.5,
-        view: '3/4',
-        state: 'default',
-        pose: 'sit_stool',
-        expression: 'earnest',
-        facing: 1,
-        t: localT,
-        seed: 1202,
-        dof: 0.72,
-        light: {
-          key: PALETTE.HEAT_AMBER,
-          keyDir: [0.9, -0.2],
-          keyIntensity: 0.45,
-          rim: PALETTE.INK_BLACK,
-          rimIntensity: 0,
-          ambient: 0.1,
-        },
-      });
-    });
+    // Dust drifting past lamp beam + tremor dust from f32
+    drawTremorDust(ctx, t, { count: 24, tremor: f >= 32 ? 0.65 : 0.2, color: PALETTE.HEAT_WHITE_HOT, seed: seed + 2 });
+    if (f >= 32) {
+      dustFall(ctx, W, H, { frame: f, at: 32, intensity: 0.75, seed: seed + 3, sourceY: 0 });
+    }
 
-    // Deepen negative space on left half
-    withCleanCtx(ctx, () => {
-      const grad = ctx.createLinearGradient(0, 0, 560, 0);
-      grad.addColorStop(0, hexToRgba(PALETTE.INK_BLACK, 0.52));
-      grad.addColorStop(1, hexToRgba(PALETTE.INK_BLACK, 0));
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 560, H);
-    });
-
-    drawSoftVignette(ctx, 0.52);
+    drawLampFlickerOverlay(ctx, t, f >= 32 ? 0.25 : 0.1, seed + 4);
+    drawSoftVignette(ctx, 0.56);
   });
 }

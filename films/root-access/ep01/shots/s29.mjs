@@ -1,0 +1,170 @@
+/**
+ * S29 (f2121..f2219, 99 f / 3.3 s) — CU (Front-On) · The Crayon Drawing & Resolve
+ * Val's face front-on, half in ink shadow, rain-lit edge. His eyes flick briefly (f18-f38)
+ * toward Ser's kids' crayon drawing taped beside the shop door, then return to Ser.
+ *
+ * Contract: TU 35mm push-in 1.00 -> 1.06 easeInOutQuad; cadence 2s (eyes/jaw), 3s (breath).
+ * Choreo: f0-f17 look toward doorway; f18-f38 eyes flick to crayon drawing (f20), blink (f30-f33);
+ * f39-f64 gaze returns to Ser, quiet immovable resolve, line f42-f78; f65-f98 pupils tighten (f65),
+ * orange eye-ring brightens a notch, jaw sets.
+ * Voice: EP01_L13 VAL ("दरवाज़ा बंद रखना, सेर।") f42..f78.
+ */
+
+import { PALETTE } from '../../assets/palette.mjs';
+import {
+  clamp01,
+  drawGlow,
+  hexToRgba,
+  lerp,
+  withCleanCtx,
+} from '../../assets/core.mjs';
+import * as valChar from '../../assets/characters/val.mjs';
+import * as crayonDrawing from '../../assets/props/crayon_drawing.mjs';
+import { ease, pushIn, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { drawShopScene, LIGHT_COLD_SHUTTER } from './_shop_common.mjs';
+
+export const meta = {
+  id: 'S29',
+  frames: 99,
+  satsuei: 'shop_night',
+  captions: [
+    { t0: 40 / 30, t1: 88 / 30, text: 'Darwaaza band rakhna, Ser.' },
+  ],
+};
+
+const W = 1080;
+const H = 1920;
+
+function sampleValMouth(f, env) {
+  try {
+    const m = env.lipsync.mouthAt(env.globalT, 'VAL');
+    if (m && m.talking) return m;
+  } catch {
+    // Fallback to syllable-rate mouth flap over EP01_L13 window
+  }
+  // EP01_L13 lands f42..f78 with 200ms (~6f) beat before "Ser." around f64..f69
+  if (f < 42 || f > 78 || (f >= 64 && f <= 69)) {
+    return { open: 0, shape: 'closed', talking: false };
+  }
+  const f2 = env.kit.camera_fx.onTwos(f, 2);
+  const shapes = ['A', 'E', 'O', 'M', 'A'];
+  const shape = shapes[Math.floor((f2 - 42) / 4) % shapes.length];
+  const open = shape === 'A' ? 0.56 : shape === 'O' ? 0.48 : shape === 'E' ? 0.36 : 0.12;
+  return { open, shape, talking: true };
+}
+
+export function draw(ctx, f, env) {
+  const { fps, t, seed, kit, motion } = env;
+  const { onTwos, onThrees } = kit.camera_fx;
+
+  // Contract: TU 35mm push-in 1.00 -> 1.06 easeInOutQuad
+  const t01 = f / Math.max(1, meta.frames - 1);
+  const zoom = pushIn(t01, 0.06, 'easeInOutQuad');
+  const cam = { x: 0, y: 0, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+
+  const f2 = onTwos(f);
+  const f3 = onThrees(f);
+  const t2 = f2 / fps;
+  const t3 = f3 / fps;
+  const br = motion.breath(t3, { rate: 0.24, amp: 1.0 });
+
+  // Blink at f30-f33
+  const blinkAmt = f >= 30 && f <= 33 ? Math.sin(((f - 30) / 3) * Math.PI) : 0;
+
+  // Eye-line & subtle head turn: f0-17 doorway (-X), f18-38 crayon drawing (+X), f39+ return to Ser (0)
+  let headShiftX = -6;
+  if (f2 >= 18 && f2 <= 38) {
+    const u = clamp01((f2 - 18) / 8);
+    headShiftX = lerp(-6, 12, ease(u, 'easeOutCubic'));
+  } else if (f2 > 38) {
+    const u = clamp01((f2 - 38) / 10);
+    headShiftX = lerp(12, 0, ease(u, 'easeInOutQuad'));
+  }
+
+  // f65+: pupils tighten, orange eye-ring brightens a notch
+  const resolveRingBoost = f >= 65 ? ease(clamp01((f - 65) / 10), 'easeOutCubic') : 0;
+  const expr = f >= 39 ? 'determined' : 'neutral_tired';
+  const mouth = sampleValMouth(f, env);
+
+  const sub = env.layer('subject');
+  const sctx = sub.getContext('2d');
+
+  withLogical1080(ctx, env, () => {
+    // Soft 0.4x shop background with Ser's kids' crayon drawing taped beside the door
+    drawShopScene(ctx, { state: 'shutter_slit_cold', cam, t, seed, skipNear: true, skipFg: true }, (c) => {
+      withCleanCtx(c, () => {
+        c.translate(-cam.x * 0.4, -cam.y * 0.4);
+        crayonDrawing.draw(c, {
+          x: 845,
+          y: 690,
+          scale: 0.68,
+          view: 'front',
+          state: 'taped_wall',
+          t,
+          seed: seed + 4,
+          light: {
+            ...LIGHT_COLD_SHUTTER,
+            keyIntensity: 0.68,
+            rimIntensity: 0.35,
+          },
+        });
+      });
+    });
+
+    // Subject layer (1.0x): Val Front-On CU, half in ink shadow, rain-lit edge
+    sctx.save();
+    if (env.scale && Math.abs(env.scale - 1) > 1e-4) sctx.scale(env.scale, env.scale);
+    withCameraTransform(sctx, W, H, cam, () => {
+      valChar.draw(sctx, {
+        x: 520 + headShiftX,
+        y: 1620 + br.shoulderY,
+        scale: 1.98,
+        view: 'cu',
+        cuView: 'front',
+        state: 'duster_cold',
+        pose: 'stand_idle',
+        expression: expr,
+        blink: blinkAmt,
+        viseme: mouth.shape,
+        mouthOpen: mouth.open,
+        t: t2,
+        seed: seed + 1,
+        light: {
+          key: PALETTE.SLIT_WHITE,
+          keyDir: [-0.88, -0.25],
+          keyIntensity: 0.72,
+          rim: PALETTE.ROOT_CYAN_PALE,
+          rimSide: 'left',
+          rimIntensity: 0.55,
+          ambient: 0.12,
+        },
+        physics: { t: t2, vel: { x: 0, y: 0 }, wind: { dir: 0, strength: 0.08 }, seed: seed + 1 },
+      });
+    });
+    sctx.restore();
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(sub, 0, 0);
+    ctx.restore();
+
+    // Half-face ink shadow & f65+ orange eye-ring brightening a notch
+    withCameraTransform(ctx, W, H, cam, () => {
+      withCleanCtx(ctx, () => {
+        const sh = ctx.createLinearGradient(460, 0, 920, 0);
+        sh.addColorStop(0, hexToRgba(PALETTE.INK_BLACK, 0));
+        sh.addColorStop(0.42, hexToRgba(PALETTE.INK_BLACK, 0.52));
+        sh.addColorStop(1, hexToRgba(PALETTE.INK_BLACK, 0.72));
+        ctx.fillStyle = sh;
+        ctx.fillRect(460, 420, 620, 1300);
+
+        if (resolveRingBoost > 0.01) {
+          ctx.globalCompositeOperation = 'lighter';
+          const eyeY = 828 + br.shoulderY;
+          drawGlow(ctx, 456 + headShiftX, eyeY, 34, PALETTE.HEAT_ORANGE, 0.32 * resolveRingBoost);
+          drawGlow(ctx, 578 + headShiftX, eyeY, 34, PALETTE.HEAT_ORANGE, 0.32 * resolveRingBoost);
+        }
+      });
+    });
+  });
+}

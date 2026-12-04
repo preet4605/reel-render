@@ -1,0 +1,251 @@
+/**
+ * S27 (f1911..f2000, 90 f / 3.0 s) — WS · Silent Alley Whine (Held Breath)
+ * Dead silence in Rain Alley: citizens cower behind pillars in deep shadow; in the center
+ * the grunt holds Kael, shoulder burning bright orange; Iden stands motionless over them.
+ * Kael's eyes squeeze shut as white smoke vents from his neck port.
+ *
+ * Contract: TB slow pull-back scale 1.04 -> 1.00 linear; cadence 1s (whine/smoke), 3s (Kael squeeze).
+ * TransitionOut: J-cut (10 f whine/breath bleed into S28 — audio-only).
+ */
+
+import { PALETTE } from '../../assets/palette.mjs';
+import {
+  clamp01,
+  drawGlow,
+  hashSeed,
+  hexToRgba,
+  lerp,
+  mulberry32,
+  withCleanCtx,
+} from '../../assets/core.mjs';
+import * as rainAlley from '../../assets/envs/rain_alley.mjs';
+import * as idenChar from '../../assets/characters/iden.mjs';
+import * as grunts from '../../assets/characters/grunts.mjs';
+import * as kaelChar from '../../assets/characters/kael.mjs';
+import * as rootVeins from '../../assets/fx/root_veins.mjs';
+import { ease, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+
+export const meta = {
+  id: 'S27',
+  frames: 90,
+  satsuei: 'alley_rain',
+  captions: [],
+};
+
+const W = 1080;
+const H = 1920;
+
+const ALLEY_LIGHT = Object.freeze({
+  key: PALETTE.SLIT_WHITE,
+  keyDir: [0.15, -0.92],
+  keyIntensity: 0.72,
+  rim: PALETTE.HEAT_ORANGE,
+  rimSide: 'right',
+  rimIntensity: 0.42,
+  ambient: 0.16,
+});
+
+function drawCoweringCitizens(ctx, shrinkPx) {
+  // Two shadowed steel pillars flanking the alley with cowering citizen silhouettes
+  withCleanCtx(ctx, () => {
+    const pillars = [
+      { px: 42, pw: 108, cx: 120 + shrinkPx * -1, flip: 1 },
+      { px: 930, pw: 108, cx: 960 + shrinkPx, flip: -1 },
+    ];
+    for (const p of pillars) {
+      // Cowering silhouette tucked behind pillar
+      ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.9);
+      ctx.beginPath();
+      ctx.ellipse(p.cx, 1405, 38, 48, 0, 0, Math.PI * 2); // hunched shoulders
+      ctx.arc(p.cx + p.flip * 6, 1342, 24, 0, Math.PI * 2); // head
+      ctx.fillRect(p.cx - 32, 1410, 64, 180);
+      ctx.fill();
+
+      // Pillar in front
+      const g = ctx.createLinearGradient(p.px, 0, p.px + p.pw, 0);
+      g.addColorStop(0, PALETTE.INK_BLACK);
+      g.addColorStop(0.6, PALETTE.RAIN_MID);
+      g.addColorStop(1, PALETTE.INK_BLACK);
+      ctx.fillStyle = g;
+      ctx.fillRect(p.px, 240, p.pw, 1480);
+      ctx.strokeStyle = PALETTE.INK_BLACK;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(p.px, 240, p.pw, 1480);
+    }
+  });
+}
+
+function drawNeckSmokeRibbon(ctx, x, y, t, intensity) {
+  withCleanCtx(ctx, () => {
+    for (let i = 0; i < 8; i++) {
+      const u = (i / 8 + t * 0.45) % 1;
+      const sx = x + Math.sin(u * 5.2 + t * 2.4 + i) * (8 + u * 20);
+      const sy = y - u * (110 + intensity * 70);
+      const r = 7 + u * (22 + intensity * 14);
+      const a = Math.sin(u * Math.PI) * (0.28 + intensity * 0.22);
+      ctx.fillStyle = hexToRgba(PALETTE.STEAM_WHITE, a);
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+}
+
+export function draw(ctx, f, env) {
+  const { fps, t, seed, kit } = env;
+  const { onThrees } = kit.camera_fx;
+
+  // Contract: TB slow pull-back scale 1.04 -> 1.00 linear
+  const t01 = f / Math.max(1, meta.frames - 1);
+  const zoom = lerp(1.04, 1.0, t01);
+  const cam = { x: 0, y: 0, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+
+  // Cadence: 1s (whine/smoke/burn pulse), 3s (Kael squeeze)
+  const f3 = onThrees(f);
+  const t3 = f3 / fps;
+
+  // f0-f35: Kael's eyes squeeze shut tighter (3s); smoke ribbon thickens (1s)
+  const squeezeU = clamp01(f3 / 35);
+  const smokeIntensity = lerp(0.35, 1.0, clamp01(f / 45));
+
+  // f36-f70: Citizens shrink 2 px deeper behind pillars
+  const shrinkPx = f >= 36 ? lerp(0, 2, ease(clamp01((f - 36) / 34), 'easeInOutQuad')) : 0;
+
+  // f71-f89: Burn glow pulses brighter across wet asphalt
+  const burnPulse =
+    f >= 71
+      ? 0.55 + 0.45 * Math.sin(((f - 71) / 18) * Math.PI)
+      : 0.35 + 0.12 * Math.sin(t * 4.5);
+
+  const sub = env.layer('subject');
+  const sctx = sub.getContext('2d');
+
+  withLogical1080(ctx, env, () => {
+    const envOpts = {
+      width: W,
+      height: H,
+      view: 'establish',
+      state: 'neon_rain',
+      pose: 'cam_center',
+      cam,
+      t,
+      seed,
+    };
+    rainAlley.drawLayer(ctx, 'sky', envOpts);
+    rainAlley.drawLayer(ctx, 'far', envOpts);
+    rainAlley.drawLayer(ctx, 'mid', envOpts);
+
+    withCameraTransform(ctx, W, H, cam, () => {
+      // Wet asphalt burn reflection pulse
+      withCleanCtx(ctx, () => {
+        ctx.globalCompositeOperation = 'lighter';
+        drawGlow(ctx, 430, 1705, 330, PALETTE.HEAT_ORANGE, 0.24 * burnPulse);
+        drawGlow(ctx, 430, 1705, 170, PALETTE.HEAT_AMBER, 0.18 * burnPulse);
+      });
+
+      // Iden's dry circle parting on wet asphalt
+      rootVeins.draw(ctx, {
+        x: 745,
+        y: 1725,
+        scale: 1.15,
+        state: 'dry_circle_parting',
+        progress: 0.85,
+        t,
+        seed: seed + 11,
+      });
+
+      // Cowering citizens behind side pillars
+      drawCoweringCitizens(ctx, shrinkPx);
+    });
+
+    // Subject layer (1.0x): Grunt holding Kael + Iden motionless
+    sctx.save();
+    if (env.scale && Math.abs(env.scale - 1) > 1e-4) sctx.scale(env.scale, env.scale);
+    withCameraTransform(sctx, W, H, cam, () => {
+      // Grunt holding Kael (rigid armor)
+      grunts.draw(sctx, {
+        x: 335,
+        y: 1715,
+        scale: 2.35,
+        view: '3/4',
+        state: 'patrol',
+        pose: 'corner_lift_kael',
+        expression: 'visored_blank',
+        t: 0, // rigid motionless hold
+        seed: seed + 2,
+        light: ALLEY_LIGHT,
+      });
+
+      // Kael hoisted, burning shoulder, eyes squeezing shut on 3s
+      kaelChar.draw(sctx, {
+        x: 475,
+        y: 1555 + squeezeU * 2,
+        scale: 2.05,
+        view: '3/4',
+        state: 'burning_orange',
+        pose: 'dangling_lifted',
+        expression: 'pain_convulse',
+        blink: lerp(0.7, 1.0, squeezeU),
+        t: t3,
+        seed: seed + 3,
+        light: {
+          ...ALLEY_LIGHT,
+          rim: PALETTE.HEAT_ORANGE,
+          rimIntensity: 0.55 + burnPulse * 0.35,
+        },
+      });
+
+      // Iden standing motionless over them
+      idenChar.draw(sctx, {
+        x: 745,
+        y: 1725,
+        scale: 2.45,
+        view: '3/4',
+        state: 'armored',
+        pose: 'stand_symmetrical',
+        expression: 'visored_ring',
+        t: 0, // motionless held breath
+        seed: seed + 4,
+        light: {
+          key: PALETTE.SLIT_WHITE,
+          keyDir: [0.1, -0.95],
+          keyIntensity: 0.78,
+          rim: PALETTE.WARDEN_RED,
+          rimSide: 'left',
+          rimIntensity: 0.35,
+          ambient: 0.16,
+        },
+      });
+    });
+    sctx.restore();
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(sub, 0, 0);
+    ctx.restore();
+
+    // 1s cadence: white smoke ribbon venting from Kael's neck port + burn glow
+    withCameraTransform(ctx, W, H, cam, () => {
+      drawNeckSmokeRibbon(ctx, 472, 1085, t, smokeIntensity);
+      withCleanCtx(ctx, () => {
+        ctx.globalCompositeOperation = 'lighter';
+        drawGlow(ctx, 498, 1120, 150, PALETTE.HEAT_ORANGE, 0.28 + burnPulse * 0.25);
+      });
+    });
+
+    // Subtle held-breath suspended mist motes (rain muted to near-zero)
+    const rng = mulberry32(hashSeed(seed, 'suspended_mist'));
+    withCleanCtx(ctx, () => {
+      for (let i = 0; i < 18; i++) {
+        const mx = rng() * W;
+        const my = (rng() * H + f * 0.35) % H;
+        ctx.fillStyle = hexToRgba(PALETTE.RAIN_FROZEN, 0.14 + rng() * 0.12);
+        ctx.beginPath();
+        ctx.arc(mx, my, 1.5 + rng() * 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+
+    rainAlley.drawLayer(ctx, 'near', envOpts);
+  });
+}

@@ -1335,7 +1335,7 @@ function drawExteriorLayer(ctx, layerName, w, h, s, o) {
     ctx.fill();
     ctx.stroke();
 
-    // Signboard above awning: "वाल — रिपेयर"
+    // Signboard above awning: "VAL'S RECOVERY & LOGIC"
     const sx = fx + 125 * s;
     const sy = fy + 135 * s;
     const sw = fw - 250 * s;
@@ -1344,10 +1344,10 @@ function drawExteriorLayer(ctx, layerName, w, h, s, o) {
     ctx.fillRect(sx, sy, sw, sh);
     ctx.fillStyle = hexToRgba(P.RAIN_BG, 0.7);
     ctx.fillRect(sx + 12 * s, sy + 12 * s, sw - 24 * s, sh - 24 * s);
-    drawSafeText(ctx, 'वाल — रिपेयर', sx + sw * 0.5, sy + sh * 0.54, {
-      s, size: 48, color: isDead ? P.SYSTEM_SILVER : P.SYSTEM_WHITE,
-      strokeColor: P.INK_BLACK, strokeWidth: 5, align: 'center',
-      baseline: 'middle', devanagari: true,
+    drawSafeText(ctx, "VAL'S RECOVERY & LOGIC", sx + sw * 0.5, sy + sh * 0.54, {
+      s, size: 28, color: isDead ? P.SYSTEM_SILVER : P.SYSTEM_WHITE,
+      strokeColor: P.INK_BLACK, strokeWidth: 4.5, align: 'center',
+      baseline: 'middle', devanagari: false, bold: true, maxWidth: sw - 36,
     });
     ctx.strokeStyle = P.INK_BLACK;
     ctx.lineWidth = 3 * s;

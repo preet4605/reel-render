@@ -1,116 +1,156 @@
 /**
- * S15 (46.0–50.0 s) — Macro · static
- * Tight on the tin mug sitting on the rusted steel bench; dark tea surface catches
- * the warm amber filament reflection. A heavy sub-bass tremor shakes the bench;
- * concentric rings ripple outward across the surface of the cold tea.
+ * S15 (0:37.2–0:38.8, 48 f) — MS Low-Angle · Grunts Lockstep
+ * Four Inquisition grunts march off the ramp in mechanical 2x2 lockstep.
+ * 85mm tele-compressed slow track forward 1.00->1.07 linear.
+ * Visor amber LEDs sweep left->right (1s). Boots slam into flooded asphalt
+ * staggered by 2 frames (f16, f18, f20, f22 and f30, f32, f34, f36) with splashes.
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
-import { clamp01, drawGlow, hexToRgba, withCleanCtx } from '../../assets/core.mjs';
-import * as tinMug from '../../assets/props/tin_mug.mjs';
-import * as burntChip from '../../assets/props/burnt_chip.mjs';
-import { withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
 import {
-  drawLampFlickerOverlay,
-  drawSoftVignette,
-  drawTremorDust,
-  H,
-  LIGHT_WARM_SHOP,
-  W,
-} from './_shop_common.mjs';
+  clamp01,
+  easeOutCubic,
+  hexToRgba,
+  lerp,
+  withCleanCtx,
+} from '../../assets/core.mjs';
+import * as rainAlley from '../../assets/envs/rain_alley.mjs';
+import * as hoverTransport from '../../assets/props/hover_transport.mjs';
+import * as grunts from '../../assets/characters/grunts.mjs';
+import * as rainSystem from '../../assets/fx/rain_system.mjs';
+import {
+  withCameraTransform,
+  withLogical1080,
+} from '../lib/camera.mjs';
+
+const W = 1080;
+const H = 1920;
 
 export const meta = {
   id: 'S15',
-  start: 46.0,
-  dur: 4.0,
-  desc: 'Macro static: tin mug on bench; sub-bass tremor sends concentric ripples across cold tea.',
+  frames: 48,
+  satsuei: 'alley_rain',
   captions: [],
-  sfx: ['deep low-frequency turbine thud (THOOM)', 'metallic shutter rattle', 'heavy silent tension'],
-  vo: [],
 };
 
-export function render(ctx, localT, _frameIdx, env) {
-  // Deep mechanical tremor bursts (strongest around 0.2..1.8s and 2.5..3.5s)
-  const thud1 = Math.exp(-Math.pow((localT - 0.6) * 2.2, 2));
-  const thud2 = Math.exp(-Math.pow((localT - 2.6) * 1.9, 2)) * 0.7;
-  const tremorAmp = 1.5 + (thud1 + thud2) * 5.5;
-  const vibX = Math.sin(localT * 52) * tremorAmp;
-  const vibY = Math.cos(localT * 47) * tremorAmp * 0.65;
+const ALLEY_LIGHT = Object.freeze({
+  key: PALETTE.SLIT_WHITE,
+  keyDir: [0.3, -0.9],
+  keyIntensity: 0.72,
+  rim: PALETTE.ROOT_CYAN,
+  rimSide: 'left',
+  rimIntensity: 0.58,
+  ambient: 0.2,
+});
+
+const SQUAD_SLOTS = [
+  { x0: 410, x1: 310, y0: 1120, y1: 1290, s0: 0.85, s1: 1.08, stomp1: 16, stomp2: 30, seedOff: 1 },
+  { x0: 670, x1: 770, y0: 1120, y1: 1290, s0: 0.85, s1: 1.08, stomp1: 18, stomp2: 32, seedOff: 2 },
+  { x0: 465, x1: 445, y0: 1190, y1: 1410, s0: 0.98, s1: 1.24, stomp1: 20, stomp2: 34, seedOff: 3 },
+  { x0: 615, x1: 635, y0: 1190, y1: 1410, s0: 0.98, s1: 1.24, stomp1: 22, stomp2: 36, seedOff: 4 },
+];
+
+export function draw(ctx, f, env) {
+  const { fps, t, seed, kit } = env;
+  const { onTwos } = kit.camera_fx;
+  const { splash, ripples } = kit.physics;
+  const t01 = clamp01(f / (meta.frames - 1));
+
+  // 85mm tele-compressed slow track forward 1.00->1.07 linear
+  const zoom = lerp(1.0, 1.07, t01);
+  const cam = { x: 0, y: 0, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+
+  const f2 = onTwos(f);
+  const t2 = f2 / fps;
+  const marchU = clamp01(f2 / 38);
+  const fanU = f2 >= 37 ? easeOutCubic((f2 - 37) / 10) : 0;
+
+  const sub = env.layer('subject');
+  const subCtx = sub.getContext('2d');
 
   withLogical1080(ctx, env, () => {
-    // Dark wet steel bench background
-    const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, PALETTE.INK_BLACK);
-    bg.addColorStop(0.35, PALETTE.VAL_HOODIE_SHADOW);
-    bg.addColorStop(0.7, PALETTE.SHOP_STEEL);
-    bg.addColorStop(1, PALETTE.INK_BLACK);
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
+    // Far layer (0.4x): alley + parked transport hull
+    const envOpts = { width: W, height: H, view: 'perspective', state: 'neon_rain', pose: 'cam_center', cam, t, seed };
+    rainAlley.drawLayer(ctx, 'sky', envOpts);
+    rainAlley.drawLayer(ctx, 'far', envOpts);
+    withCameraTransform(ctx, W, H, { x: 0, y: 0, zoom: 1 + (zoom - 1) * 0.4 }, () => {
+      hoverTransport.draw(ctx, {
+        x: 540,
+        y: 860,
+        scale: 1.38,
+        view: 'front',
+        state: 'parked_lights_on',
+        pose: 'ramp_open',
+        t,
+        seed: seed + 10,
+        light: ALLEY_LIGHT,
+      });
+    });
+    rainAlley.drawLayer(ctx, 'mid', envOpts);
 
-    // Subtle bench surface sheen & scratches
-    withCleanCtx(ctx, () => {
-      ctx.fillStyle = hexToRgba(PALETTE.SHOP_RUST, 0.28);
-      ctx.fillRect(0, 720, W, 1200);
-      ctx.strokeStyle = hexToRgba(PALETTE.SHOP_STEEL_LIGHT, 0.2);
-      ctx.lineWidth = 3;
-      for (let i = 0; i < 6; i++) {
-        ctx.beginPath();
-        ctx.moveTo(80 + i * 160, 880 + (i % 2) * 90);
-        ctx.lineTo(240 + i * 150, 910 + (i % 2) * 90);
-        ctx.stroke();
+    // Boot puddle splashes & ripples on staggered 2-frame cadence
+    withCameraTransform(ctx, W, H, cam, () => {
+      for (const g of SQUAD_SLOTS) {
+        const gx = lerp(g.x0, g.x1, fanU);
+        const gy = lerp(g.y0, g.y1, marchU);
+        splash(ctx, { x: gx, y: gy, frame: f, at: g.stomp1, size: 1.15, seed: seed + g.seedOff });
+        ripples(ctx, { x: gx, y: gy, frame: f, at: g.stomp1, count: 3, seed: seed + g.seedOff, size: 1.1 });
+        splash(ctx, { x: gx, y: gy + 16, frame: f, at: g.stomp2, size: 1.25, seed: seed + g.seedOff + 10 });
+        ripples(ctx, { x: gx, y: gy + 16, frame: f, at: g.stomp2, count: 3, seed: seed + g.seedOff + 10, size: 1.2 });
       }
     });
 
-    withCameraTransform(ctx, W, H, { x: vibX, y: vibY, zoom: 1.0 }, () => {
-      // Burnt chip resting out-of-focus beside mug
-      withCleanCtx(ctx, () => {
-        ctx.globalAlpha = 0.78;
-        burntChip.draw(ctx, {
-          x: 195,
-          y: 1210,
-          scale: 1.25,
-          view: '3/4',
-          state: 'charred',
-          t: localT,
-          seed: 1502,
-          dof: 0.45,
-          light: LIGHT_WARM_SHOP,
+    // Midground (1.0x): 4 grunts in 2x2 lockstep wedge
+    subCtx.save();
+    subCtx.scale(env.scale ?? 1, env.scale ?? 1);
+    withCameraTransform(subCtx, W, H, cam, () => {
+      for (const g of SQUAD_SLOTS) {
+        const gx = lerp(g.x0, g.x1, fanU);
+        const gy = lerp(g.y0, g.y1, marchU);
+        const gs = lerp(g.s0, g.s1, marchU);
+        // Subtle vertical lockstep stomp bounce on 2s
+        const stompBounce = (f2 === g.stomp1 || f2 === g.stomp2) ? 6 : 0;
+
+        grunts.draw(subCtx, {
+          x: gx,
+          y: gy + stompBounce,
+          scale: gs,
+          view: 'front',
+          state: 'patrol',
+          pose: f2 < 38 ? 'march_unison' : 'shield_advance',
+          expression: 'visored_blank',
+          t: t2,
+          seed: seed + g.seedOff,
+          light: ALLEY_LIGHT,
         });
-      });
 
-      // Macro tin mug centered in mid-frame with cold_ripple tea surface
-      tinMug.draw(ctx, {
-        x: 540,
-        y: 980,
-        scale: 3.4,
-        view: '3/4',
-        state: 'cold_ripple',
-        t: localT,
-        seed: 1501,
-        light: {
-          ...LIGHT_WARM_SHOP,
-          keyDir: [0.2, -0.95],
-          keyIntensity: 1.0,
-        },
-      });
-
-      // Overhead warm tungsten reflection pool
-      withCleanCtx(ctx, () => {
-        ctx.globalCompositeOperation = 'lighter';
-        drawGlow(ctx, 540, 790, 420, PALETTE.HEAT_AMBER, 0.22);
-      });
+        // Amber LED visor sweep left->right on 1s (f0-f14 and continuous)
+        const scanU = ((f + g.seedOff * 2) % 16) / 15;
+        const ledX = gx + lerp(-22, 22, scanU) * gs;
+        const ledY = gy - 392 * gs + stompBounce;
+        withCleanCtx(subCtx, () => {
+          subCtx.globalCompositeOperation = 'lighter';
+          subCtx.fillStyle = hexToRgba(PALETTE.HEAT_AMBER, 0.9);
+          subCtx.beginPath();
+          subCtx.arc(ledX, ledY, 4.5 * gs, 0, Math.PI * 2);
+          subCtx.fill();
+        });
+      }
     });
+    subCtx.restore();
 
-    // Blurred foreground tool handle shadow on lower-right
-    withCleanCtx(ctx, () => {
-      ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.75);
-      ctx.beginPath();
-      ctx.ellipse(930, 1520, 260, 75, -0.35, 0, Math.PI * 2);
-      ctx.fill();
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(sub, 0, 0);
+    ctx.restore();
+
+    // Foreground rain (1.6x)
+    rainSystem.drawRainLayer(ctx, 'fg', { x: 0, y: 0, w: W, h: H }, {
+      state: 'falling_3layer',
+      pose: 'heavy',
+      t,
+      seed: seed + 20,
+      cam,
     });
-
-    drawTremorDust(ctx, localT, { count: 28, tremor: clamp01(0.45 + thud1 * 0.55), seed: 1503 });
-    drawLampFlickerOverlay(ctx, localT, 0.22, 1504);
-    drawSoftVignette(ctx, 0.56);
   });
 }

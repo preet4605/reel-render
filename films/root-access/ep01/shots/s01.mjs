@@ -1,14 +1,15 @@
 /**
- * S01 (0.0–2.0 s) — Macro · static
- * Flash-forward cold open: precision tweezers pull a blackened, blistered micro-chip
- * clear of Ser's neck socket; acrid orange-lit smoke curls off its charred pins.
+ * S01 (f0..f74, 75 f / 2.5 s) — ECU · Macro Spark Hook
+ * Pitch dark (#06080C); micro-soldering tip meets tiny exposed neural chip;
+ * ember-orange sparks (#FF6B1A / #FFF3D6) shower outward and reflect inside
+ * Val's glowing orange-ring eyes peering from deep shadow.
+ * 2-frame eye-ring blackout flicker at f48–f49; match-cut flare at f69–f74.
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
 import {
   clamp01,
   drawGlow,
-  drawRimLight,
   hashSeed,
   hexToRgba,
   lerp,
@@ -17,587 +18,328 @@ import {
   withCleanCtx,
 } from '../../assets/core.mjs';
 import * as burntChip from '../../assets/props/burnt_chip.mjs';
-import * as tweezersTray from '../../assets/props/tweezers_tray.mjs';
-import * as rationTag from '../../assets/props/ration_tag.mjs';
-import { ease, withLogical1080 } from '../lib/camera.mjs';
+import * as solderingIron from '../../assets/props/soldering_iron.mjs';
+import { ease, pushIn, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
 
 export const meta = {
   id: 'S01',
-  start: 0.0,
-  dur: 2.0,
-  desc: "Macro static: tweezers pull a blistered smoking chip from Ser's neck port.",
-  captions: [
-    { t0: 0.55, t1: 1.50, text: '…Mar jaati tu.' },
-  ],
-  sfx: ['sharp electric sizzle', 'crisp metallic tweezer tick (tss-tik)'],
-  vo: ['VAL (O.S.): …Mar jaati tu.'],
+  frames: 75,
+  satsuei: 'shop_night',
+  satsueiOverrides: { haze: 0.08, bloom: 0.35, aberration: 0 },
+  captions: [],
 };
 
 const W = 1080;
 const H = 1920;
 
-const PORT_X = 420;
-const PORT_Y = 1090;
+function drawValDarkEyes(ctx, f, t, env, sparkIntensity, isBlackout) {
+  const f2 = env.kit.camera_fx.onTwos(f, 2);
+  const t2 = f2 / env.fps;
 
-function drawWorkshopBg(ctx) {
-  const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, PALETTE.INK_BLACK);
-  bg.addColorStop(0.45, PALETTE.RAIN_BG);
-  bg.addColorStop(1, PALETTE.ECLIPSE_BLACK);
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, W, H);
+  // 2s micro-squint & brow drop per choreo:
+  // f0-f10: lower lids tighten 2 px; f11-f47: brow drops 1.5 px; f50-f74: locked unblinking
+  const squintU = f <= 10 ? ease(f2 / 10, 'easeOutCubic') : 1;
+  const lidTighten = squintU * 2.4;
+  const browDrop = f >= 11 ? ease(Math.min(1, (f2 - 11) / 14), 'easeOutCubic') * 2.2 : 0;
+  const breathY = Math.sin(t2 * 1.4) * 1.5;
 
-  // Out-of-focus dark workshop shelves & bottles in upper background
+  const eyeY = 670 + breathY;
+  const eyes = [
+    { cx: 365, cy: eyeY, dir: -1 },
+    { cx: 715, cy: eyeY + 4, dir: 1 },
+  ];
+
+  // Deep shadow face silhouette (0.4x/1.0x dark ink base + faint cheek rim so frame never dies to pure black)
   withCleanCtx(ctx, () => {
-    ctx.globalAlpha = 0.42;
-    ctx.fillStyle = PALETTE.SHOP_STEEL;
-    ctx.fillRect(0, 260, W, 24);
-    ctx.fillRect(0, 560, W, 28);
-    ctx.fillStyle = PALETTE.RAIN_MID;
-    for (const [bx, by, bw, bh] of [
-      [110, 120, 95, 140],
-      [250, 155, 70, 105],
-      [740, 110, 120, 150],
-      [890, 175, 85, 85],
-      [160, 410, 140, 150],
-      [780, 430, 110, 130],
-    ]) {
-      ctx.fillRect(bx, by, bw, bh);
-    }
-  });
-}
+    const faceGrad = ctx.createRadialGradient(540, 740, 80, 540, 740, 560);
+    faceGrad.addColorStop(0, hexToRgba(PALETTE.SKIN_VAL_SHADOW, isBlackout ? 0.14 : 0.28 + sparkIntensity * 0.2));
+    faceGrad.addColorStop(0.55, hexToRgba(PALETTE.INK_BLACK, 0.92));
+    faceGrad.addColorStop(1, PALETTE.INK_BLACK);
+    ctx.fillStyle = faceGrad;
+    ctx.fillRect(0, 0, W, H);
 
-function drawSerMacroNeckAndCollar(ctx, t) {
-  const rng = mulberry32(hashSeed(101, 's01_skin'));
-  const skinLit = mixHex(PALETTE.SKIN_SER, PALETTE.HEAT_AMBER, 0.24);
-  const skinHi = mixHex(PALETTE.SKIN_SER, PALETTE.HEAT_WHITE_HOT, 0.34);
-  const skinDeepShadow = mixHex(PALETTE.SKIN_SER_SHADOW, PALETTE.INK_BLACK, 0.35);
-
-  const neckPath = (c) => {
-    c.beginPath();
-    c.moveTo(225, 420);
-    c.quadraticCurveTo(260, 740, 245, 1050);
-    c.quadraticCurveTo(220, 1270, 115, 1430);
-    c.lineTo(790, 1430);
-    c.quadraticCurveTo(670, 1250, 625, 1030);
-    c.quadraticCurveTo(600, 760, 640, 440);
-    c.quadraticCurveTo(440, 355, 225, 420);
-    c.closePath();
-  };
-
-  // 1. Soft out-of-focus hair bun & nape silhouette behind upper neck (no flat black rectangle)
-  withCleanCtx(ctx, () => {
-    ctx.filter = 'blur(8px)';
-    // Soft bun mass upper-right
-    const bunGrad = ctx.createRadialGradient(505, 445, 24, 495, 460, 185);
-    bunGrad.addColorStop(0, hexToRgba(PALETTE.HAIR_SER, 0.92));
-    bunGrad.addColorStop(0.65, hexToRgba(PALETTE.INK_BLACK, 0.85));
-    bunGrad.addColorStop(1, hexToRgba(PALETTE.INK_BLACK, 0));
-    ctx.fillStyle = bunGrad;
-    ctx.beginPath();
-    ctx.ellipse(500, 455, 165, 135, -0.18, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Soft out-of-focus jaw / ear edge on upper-left
-    const jawGrad = ctx.createRadialGradient(240, 510, 15, 240, 510, 135);
-    jawGrad.addColorStop(0, hexToRgba(PALETTE.SKIN_SER_SHADOW, 0.78));
-    jawGrad.addColorStop(0.7, hexToRgba(PALETTE.INK_BLACK, 0.55));
-    jawGrad.addColorStop(1, hexToRgba(PALETTE.INK_BLACK, 0));
-    ctx.fillStyle = jawGrad;
-    ctx.beginPath();
-    ctx.ellipse(235, 515, 95, 125, 0.14, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  // 2. Cylindrical neck base + cel shading + warm tungsten rim
-  withCleanCtx(ctx, () => {
-    neckPath(ctx);
-    const cylGrad = ctx.createLinearGradient(210, 920, 650, 920);
-    cylGrad.addColorStop(0, skinDeepShadow);
-    cylGrad.addColorStop(0.28, PALETTE.SKIN_SER_SHADOW);
-    cylGrad.addColorStop(0.58, PALETTE.SKIN_SER);
-    cylGrad.addColorStop(0.86, skinLit);
-    cylGrad.addColorStop(1, skinHi);
-    ctx.fillStyle = cylGrad;
-    ctx.fill();
-
-    ctx.clip();
-
-    // Hard anime cel shadow band on left side of cylinder
-    ctx.fillStyle = hexToRgba(skinDeepShadow, 0.52);
-    ctx.beginPath();
-    ctx.moveTo(120, 400);
-    ctx.lineTo(355, 400);
-    ctx.quadraticCurveTo(320, 820, 345, 1140);
-    ctx.quadraticCurveTo(360, 1310, 290, 1450);
-    ctx.lineTo(100, 1450);
-    ctx.closePath();
-    ctx.fill();
-
-    // Upper jaw/hairline cast shadow tapering softly down the nape
-    const topCast = ctx.createLinearGradient(0, 380, 0, 740);
-    topCast.addColorStop(0, hexToRgba(PALETTE.INK_BLACK, 0.92));
-    topCast.addColorStop(0.45, hexToRgba(skinDeepShadow, 0.62));
-    topCast.addColorStop(1, hexToRgba(PALETTE.SKIN_SER_SHADOW, 0));
-    ctx.fillStyle = topCast;
-    ctx.fillRect(100, 360, 720, 400);
-
-    // Subtle anatomical tendon / muscle contours
+    // Faint warm cheek & nose-bridge rim light from below (motivated by solder spark)
+    const rimAlpha = isBlackout ? 0.22 : 0.32 + sparkIntensity * 0.55;
+    ctx.strokeStyle = hexToRgba(PALETTE.HEAT_AMBER, rimAlpha);
     ctx.lineCap = 'round';
-    ctx.strokeStyle = hexToRgba(PALETTE.SKIN_SER_SHADOW, 0.45);
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    ctx.moveTo(295, 620);
-    ctx.quadraticCurveTo(365, 900, 385, 1360);
-    ctx.stroke();
-
-    ctx.strokeStyle = hexToRgba(PALETTE.SKIN_SER_SHADOW, 0.32);
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.moveTo(565, 650);
-    ctx.quadraticCurveTo(510, 920, 505, 1360);
-    ctx.stroke();
-
-    // Skin texture: subtle pores & organic tone variation
-    for (let i = 0; i < 160; i++) {
-      const sx = 170 + rng() * 540;
-      const sy = 560 + rng() * 820;
-      const r = 1.2 + rng() * 2.4;
-      const isHighlight = sx > 480 && rng() > 0.55;
-      ctx.fillStyle = isHighlight
-        ? hexToRgba(skinHi, 0.14 + rng() * 0.12)
-        : hexToRgba(PALETTE.SKIN_SER_SHADOW, 0.12 + rng() * 0.14);
-      ctx.beginPath();
-      ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Cool cyan spill rim on far-left edge
-    drawRimLight(ctx, neckPath, PALETTE.ROOT_CYAN, 7, 0.32);
-    // Warm tungsten rim on right edge
-    ctx.strokeStyle = hexToRgba(PALETTE.HEAT_AMBER, 0.72);
-    ctx.lineWidth = 12;
-    ctx.beginPath();
-    ctx.moveTo(640, 440);
-    ctx.quadraticCurveTo(600, 760, 625, 1030);
-    ctx.quadraticCurveTo(670, 1250, 785, 1425);
-    ctx.stroke();
-  });
-
-  // Neck outer contour ink
-  withCleanCtx(ctx, () => {
-    neckPath(ctx);
-    ctx.strokeStyle = PALETTE.INK_BLACK;
     ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(220, 845);
+    ctx.quadraticCurveTo(360, 885, 480, 840);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(600, 842);
+    ctx.quadraticCurveTo(725, 888, 860, 840);
+    ctx.stroke();
+
+    // Nose bridge highlight
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = hexToRgba(PALETTE.HEAT_ORANGE, rimAlpha * 0.85);
+    ctx.beginPath();
+    ctx.moveTo(526, 700);
+    ctx.quadraticCurveTo(516, 810, 530, 890);
     ctx.stroke();
   });
 
-  // 3. Soft out-of-focus organic curved hairline, jaw & wispy nape strands (no flat bar)
-  withCleanCtx(ctx, () => {
-    ctx.filter = 'blur(8px)';
-    const skullGrad = ctx.createRadialGradient(440, 390, 40, 440, 420, 260);
-    skullGrad.addColorStop(0, hexToRgba(PALETTE.HAIR_SER, 0.94));
-    skullGrad.addColorStop(0.55, hexToRgba(PALETTE.INK_BLACK, 0.85));
-    skullGrad.addColorStop(1, hexToRgba(PALETTE.INK_BLACK, 0));
-    ctx.fillStyle = skullGrad;
-    ctx.beginPath();
-    ctx.ellipse(440, 405, 250, 195, -0.08, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.filter = 'none';
+  // Draw both eyes
+  for (const e of eyes) {
+    withCleanCtx(ctx, () => {
+      const ew = 108;
+      const eh = Math.max(22, 42 - lidTighten * 2.5);
 
-    // Curved tapered nape clumps following head contour
-    for (const [x0, y0, cx, cy, x1, y1, w] of [
-      [285, 515, 272, 605, 262, 695, 7],
-      [352, 540, 344, 625, 326, 710, 6],
-      [445, 545, 456, 625, 474, 700, 5.5],
-      [535, 520, 558, 600, 582, 680, 6.5],
-    ]) {
-      ctx.strokeStyle = hexToRgba(PALETTE.HAIR_SER, 0.82);
-      ctx.lineWidth = w;
+      // Brow ridge
+      ctx.fillStyle = PALETTE.HAIR_BLACK;
+      ctx.beginPath();
+      ctx.moveTo(e.cx - ew * 1.15, e.cy - 52 + browDrop);
+      ctx.quadraticCurveTo(e.cx, e.cy - 82 + browDrop, e.cx + ew * 1.15, e.cy - 46 + browDrop);
+      ctx.lineTo(e.cx + ew * 1.05, e.cy - 30 + browDrop);
+      ctx.quadraticCurveTo(e.cx, e.cy - 62 + browDrop, e.cx - ew * 1.05, e.cy - 36 + browDrop);
+      ctx.closePath();
+      ctx.fill();
+
+      // Sclera in deep shadow
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(e.cx - ew, e.cy);
+      ctx.quadraticCurveTo(e.cx, e.cy - eh * 1.15, e.cx + ew, e.cy + 2);
+      ctx.quadraticCurveTo(e.cx, e.cy + eh * 0.9, e.cx - ew, e.cy);
+      ctx.closePath();
+      ctx.fillStyle = PALETTE.RAIN_BG;
+      ctx.fill();
+      ctx.clip();
+
+      // Iris & glowing orange ring
+      const ix = e.cx;
+      const iy = e.cy - 2;
+      const irisR = 46;
+
+      if (!isBlackout) {
+        drawGlow(ctx, ix, iy, irisR * 2.4, PALETTE.HEAT_ORANGE, 0.42 + sparkIntensity * 0.25);
+
+        ctx.fillStyle = PALETTE.INK_BLACK;
+        ctx.beginPath();
+        ctx.arc(ix, iy, irisR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Orange ring
+        ctx.strokeStyle = PALETTE.HEAT_ORANGE;
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        ctx.arc(ix, iy, irisR * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = PALETTE.HEAT_WHITE_HOT;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(ix, iy, irisR * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Pupil
+        ctx.fillStyle = PALETTE.ECLIPSE_BLACK;
+        ctx.beginPath();
+        ctx.arc(ix, iy, 13, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Spark reflection catchlight inside iris/cornea
+        const catchAlpha = 0.55 + sparkIntensity * 0.45;
+        ctx.fillStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, catchAlpha);
+        ctx.beginPath();
+        ctx.ellipse(ix - 10, iy + 12, 8 + sparkIntensity * 5, 5 + sparkIntensity * 3, -0.25, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // 2-frame blackout: ring snaps to INK_BLACK, faint sclera silhouette remains
+        ctx.fillStyle = PALETTE.INK_BLACK;
+        ctx.beginPath();
+        ctx.arc(ix, iy, irisR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+
+      // Upper & lower cel ink lids
+      ctx.strokeStyle = PALETTE.INK_BLACK;
+      ctx.lineWidth = 6.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.quadraticCurveTo(cx, cy, x1, y1);
+      ctx.moveTo(e.cx - ew - 6, e.cy + 2);
+      ctx.quadraticCurveTo(e.cx, e.cy - eh * 1.18, e.cx + ew + 6, e.cy + 3);
       ctx.stroke();
-    }
-  });
 
-  // Smooth gradient falloff at the top of the frame into workshop darkness (hides upper neck corners)
-  withCleanCtx(ctx, () => {
-    const topFade = ctx.createLinearGradient(0, 260, 0, 610);
-    topFade.addColorStop(0, PALETTE.INK_BLACK);
-    topFade.addColorStop(0.42, hexToRgba(PALETTE.INK_BLACK, 0.92));
-    topFade.addColorStop(1, hexToRgba(PALETTE.INK_BLACK, 0));
-    ctx.fillStyle = topFade;
-    ctx.fillRect(0, 0, W, 620);
-  });
-
-  // 4. Old neck scar beside the port (left-upper diagonal welt + stitch marks)
-  withCleanCtx(ctx, () => {
-    ctx.lineCap = 'round';
-    // Recessed shadow edge
-    ctx.strokeStyle = hexToRgba(PALETTE.SKIN_SER_SHADOW, 0.75);
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    ctx.moveTo(272, 955);
-    ctx.quadraticCurveTo(308, 1002, 338, 1052);
-    ctx.stroke();
-
-    // Raised pale scar tissue
-    ctx.strokeStyle = hexToRgba(PALETTE.SCAR_PALE, 0.82);
-    ctx.lineWidth = 5.5;
-    ctx.beginPath();
-    ctx.moveTo(274, 953);
-    ctx.quadraticCurveTo(310, 1000, 340, 1050);
-    ctx.stroke();
-
-    // Small cross-hatch suture marks
-    ctx.strokeStyle = hexToRgba(PALETTE.SKIN_SER_SHADOW, 0.65);
-    ctx.lineWidth = 2.6;
-    for (const [sx, sy] of [
-      [288, 972],
-      [304, 994],
-      [320, 1018],
-    ]) {
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = hexToRgba(PALETTE.HEAT_AMBER, isBlackout ? 0.14 : 0.25 + sparkIntensity * 0.3);
       ctx.beginPath();
-      ctx.moveTo(sx - 9, sy + 6);
-      ctx.lineTo(sx + 9, sy - 6);
+      ctx.moveTo(e.cx - ew * 0.85, e.cy + 4);
+      ctx.quadraticCurveTo(e.cx, e.cy + eh * 0.92, e.cx + ew * 0.85, e.cy + 4);
       ctx.stroke();
-    }
-  });
+    });
+  }
 
-  // 5. Raised dull metal neck port centered at (PORT_X, PORT_Y)
+  // Messy dark hair strands framing brow (0.4x/1.0x silhouette)
   withCleanCtx(ctx, () => {
-    // Scar tissue collar around port
-    ctx.fillStyle = hexToRgba(PALETTE.SKIN_SER_SHADOW, 0.65);
+    ctx.fillStyle = PALETTE.HAIR_BLACK;
     ctx.beginPath();
-    ctx.ellipse(PORT_X, PORT_Y + 6, 128, 114, 0, 0, Math.PI * 2);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(W, 0);
+    ctx.lineTo(W, 560);
+    ctx.lineTo(860, 520);
+    ctx.lineTo(790, 650);
+    ctx.lineTo(730, 510);
+    ctx.lineTo(575, 625);
+    ctx.lineTo(525, 495);
+    ctx.lineTo(435, 635);
+    ctx.lineTo(355, 505);
+    ctx.lineTo(210, 610);
+    ctx.lineTo(140, 500);
+    ctx.lineTo(0, 550);
+    ctx.closePath();
     ctx.fill();
-
-    ctx.strokeStyle = hexToRgba(PALETTE.SCAR_PALE, 0.52);
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.ellipse(PORT_X, PORT_Y, 116, 104, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Outer metal housing
-    const metalGrad = ctx.createLinearGradient(PORT_X - 95, PORT_Y - 85, PORT_X + 95, PORT_Y + 85);
-    metalGrad.addColorStop(0, PALETTE.SHOP_STEEL);
-    metalGrad.addColorStop(0.55, PALETTE.SCAR_METAL);
-    metalGrad.addColorStop(1, PALETTE.SYSTEM_SILVER);
-    ctx.fillStyle = metalGrad;
-    ctx.beginPath();
-    ctx.ellipse(PORT_X, PORT_Y, 102, 90, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = PALETTE.INK_BLACK;
-    ctx.stroke();
-
-    // Inner dark socket recess
-    ctx.fillStyle = PALETTE.INK_BLACK;
-    ctx.beginPath();
-    ctx.ellipse(PORT_X, PORT_Y, 54, 48, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = PALETTE.SYSTEM_SILVER;
-    ctx.beginPath();
-    ctx.ellipse(PORT_X, PORT_Y, 74, 65, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Warm tungsten arc highlight on top-right rim of socket
-    ctx.strokeStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, 0.72);
-    ctx.lineWidth = 4.5;
-    ctx.beginPath();
-    ctx.ellipse(PORT_X, PORT_Y, 88, 77, 0, -2.3, -0.35);
-    ctx.stroke();
-
-    // 6 micro-rivets
-    for (let a = 0; a < 6; a++) {
-      const ang = a * (Math.PI / 3) + 0.3;
-      const rx = PORT_X + Math.cos(ang) * 84;
-      const ry = PORT_Y + Math.sin(ang) * 74;
-      ctx.fillStyle = PALETTE.SHOP_STEEL;
-      ctx.beginPath();
-      ctx.arc(rx, ry, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  });
-
-  // 6. Cropped olive work jacket collar + hi-vis strip at the bottom
-  withCleanCtx(ctx, () => {
-    const collarShape = (c) => {
-      c.beginPath();
-      c.moveTo(-20, 1345);
-      c.quadraticCurveTo(440, 1465, 1100, 1340);
-      c.lineTo(1100, 1940);
-      c.lineTo(-20, 1940);
-      c.closePath();
-    };
-    collarShape(ctx);
-    const jGrad = ctx.createLinearGradient(0, 1345, 920, 1780);
-    jGrad.addColorStop(0, PALETTE.SER_JACKET_SHADOW);
-    jGrad.addColorStop(0.5, PALETTE.SER_JACKET);
-    jGrad.addColorStop(1, mixHex(PALETTE.SER_JACKET, PALETTE.HEAT_AMBER, 0.16));
-    ctx.fillStyle = jGrad;
-    ctx.fill();
-    ctx.lineWidth = 4.5;
-    ctx.strokeStyle = PALETTE.INK_BLACK;
-    ctx.stroke();
-
-    // Collar fold lip & top-stitching
-    ctx.strokeStyle = hexToRgba(PALETTE.HEAT_AMBER, 0.35);
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(0, 1362);
-    ctx.quadraticCurveTo(440, 1480, 1080, 1356);
-    ctx.stroke();
-
-    ctx.strokeStyle = hexToRgba(PALETTE.INK_BLACK, 0.55);
-    ctx.lineWidth = 3;
-    ctx.setLineDash([12, 10]);
-    ctx.beginPath();
-    ctx.moveTo(0, 1392);
-    ctx.quadraticCurveTo(440, 1510, 1080, 1386);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Hi-vis reflective strip along the jacket shoulder/collar band
-    const hivisBase = mixHex(PALETTE.HEAT_AMBER, PALETTE.SYSTEM_SILVER, 0.35);
-    const hivisPath = (c) => {
-      c.beginPath();
-      c.moveTo(460, 1525);
-      c.quadraticCurveTo(780, 1500, 1090, 1425);
-      c.lineTo(1090, 1485);
-      c.quadraticCurveTo(780, 1560, 460, 1582);
-      c.closePath();
-    };
-    hivisPath(ctx);
-    const hvGrad = ctx.createLinearGradient(460, 1520, 1060, 1450);
-    hvGrad.addColorStop(0, mixHex(hivisBase, PALETTE.SHOP_STEEL, 0.4));
-    hvGrad.addColorStop(0.5, hivisBase);
-    hvGrad.addColorStop(1, PALETTE.HEAT_WHITE_HOT);
-    ctx.fillStyle = hvGrad;
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = PALETTE.INK_BLACK;
-    ctx.stroke();
-
-    // Subtle reflective cross-weave sheen on hi-vis strip
-    ctx.save();
-    hivisPath(ctx);
-    ctx.clip();
-    ctx.strokeStyle = hexToRgba(PALETTE.PURE_WHITE, 0.32);
-    ctx.lineWidth = 2;
-    for (let x = 470; x < 1090; x += 26) {
-      ctx.beginPath();
-      ctx.moveTo(x, 1410);
-      ctx.lineTo(x - 24, 1600);
-      ctx.stroke();
-    }
-    ctx.restore();
-  });
-
-  // 7. Stamped metal dock ration tag pinned to her collar (clear of bottom caption)
-  rationTag.draw(ctx, {
-    x: 695,
-    y: 1525,
-    heightPx: 235,
-    view: '3/4',
-    state: 'dry_warm',
-    t,
-    seed: 101,
-    light: {
-      key: PALETTE.HEAT_AMBER,
-      keyDir: [0.75, -0.55],
-      keyIntensity: 0.95,
-      rim: PALETTE.HEAT_ORANGE,
-      rimSide: 'right',
-      rimIntensity: 0.55,
-      ambient: 0.25,
-    },
   });
 }
 
-function drawPrecisionTweezers(ctx, tipX, tipY, angleRad, t) {
+function drawSparksFg(ctx, f, t, contactX, contactY, sparkIntensity, isBlackout) {
+  if (isBlackout) return;
+  const rng = mulberry32(hashSeed(101, 's01_sparks'));
+
   withCleanCtx(ctx, () => {
-    ctx.translate(tipX, tipY);
-    ctx.rotate(angleRad);
+    ctx.globalCompositeOperation = 'lighter';
 
-    const bladeLen = 620;
-    for (const side of [-1, 1]) {
+    // Core contact flash (f11-f47)
+    if (f >= 10 && f <= 47) {
+      drawGlow(ctx, contactX, contactY, 170 * sparkIntensity, PALETTE.HEAT_ORANGE, 0.72 * sparkIntensity);
+      drawGlow(ctx, contactX, contactY, 65 * sparkIntensity, PALETTE.HEAT_WHITE_HOT, 0.95 * sparkIntensity);
+    }
+
+    // Incandescent spark fan on 1s (f11-f47) + residual embers drifting down (f48-f74)
+    const count = 42;
+    for (let i = 0; i < count; i++) {
+      const birth = Math.floor(rng() * 26) + 10;
+      const angle = -Math.PI * 0.88 + rng() * Math.PI * 0.76;
+      const speed = 260 + rng() * 540;
+      const life = 0.45 + rng() * 0.75;
+      const localAge = (f - birth) / 30;
+      if (localAge < 0 || localAge > life) continue;
+
+      const u = localAge / life;
+      const gravity = 380;
+      const x = contactX + Math.cos(angle) * speed * localAge;
+      const y = contactY + Math.sin(angle) * speed * localAge + 0.5 * gravity * localAge * localAge;
+      const vx = Math.cos(angle) * speed;
+      const vy = Math.sin(angle) * speed + gravity * localAge;
+      const len = Math.max(6, Math.hypot(vx, vy) * 0.028 * (1 - u * 0.5));
+      const dirX = vx / Math.max(1, Math.hypot(vx, vy));
+      const dirY = vy / Math.max(1, Math.hypot(vx, vy));
+      const alpha = (1 - u) * (f <= 47 ? 0.95 : 0.65);
+
+      ctx.strokeStyle = hexToRgba(u < 0.3 ? PALETTE.HEAT_WHITE_HOT : PALETTE.HEAT_ORANGE, alpha);
+      ctx.lineWidth = (1 - u * 0.5) * (2.5 + rng() * 2.5);
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(0, side * 14);
-      ctx.lineTo(130, side * 22);
-      ctx.lineTo(bladeLen, side * 44);
-      ctx.lineTo(bladeLen, side * 24);
-      ctx.lineTo(135, side * 12);
-      ctx.lineTo(4, side * 6);
-      ctx.closePath();
-
-      const grad = ctx.createLinearGradient(0, side * 10, bladeLen * 0.7, side * 40);
-      grad.addColorStop(0, PALETTE.HAIR_PLATINUM_SHADOW);
-      grad.addColorStop(0.55, PALETTE.SHOP_STEEL_LIGHT);
-      grad.addColorStop(1, PALETTE.SHOP_STEEL);
-      ctx.fillStyle = grad;
-      ctx.fill();
-
-      ctx.lineWidth = 3.2;
-      ctx.strokeStyle = PALETTE.INK_BLACK;
-      ctx.lineJoin = 'round';
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - dirX * len, y - dirY * len);
       ctx.stroke();
+    }
 
-      if (side === -1) {
+    // Residual downward embers (f50-f74) in lower third (1.6x fg)
+    if (f >= 45) {
+      const emberCount = 18;
+      for (let i = 0; i < emberCount; i++) {
+        const bx = 180 + rng() * 720;
+        const by = 1280 + rng() * 340;
+        const dt = (f - 45) / 30;
+        const y = by + dt * (110 + rng() * 140);
+        const x = bx + Math.sin(t * 4 + i * 1.7) * 16;
+        const a = clamp01(1 - (y - 1300) / 620) * 0.85;
+        ctx.fillStyle = hexToRgba(i % 3 === 0 ? PALETTE.HEAT_WHITE_HOT : PALETTE.HEAT_ORANGE, a);
         ctx.beginPath();
-        ctx.moveTo(12, -11);
-        ctx.lineTo(bladeLen - 20, -39);
-        ctx.strokeStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, 0.75);
-        ctx.lineWidth = 2.6;
-        ctx.stroke();
+        ctx.arc(x, y, 2.2 + rng() * 2.4, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
-
-    ctx.strokeStyle = hexToRgba(PALETTE.INK_BLACK, 0.55);
-    ctx.lineWidth = 2.5;
-    for (let i = 0; i < 12; i++) {
-      const gx = 240 + i * 18;
-      ctx.beginPath();
-      ctx.moveTo(gx, -32);
-      ctx.lineTo(gx + 10, -18);
-      ctx.moveTo(gx, 32);
-      ctx.lineTo(gx + 10, 18);
-      ctx.stroke();
-    }
-
-    const glint = 0.5 + 0.5 * Math.sin(t * 14);
-    drawGlow(ctx, 8, -4, 38, PALETTE.HEAT_ORANGE, 0.25 * glint);
   });
 }
 
-function drawAcridSmoke(ctx, originX, originY, t) {
-  const rng = mulberry32(hashSeed(101, 's01_smoke'));
-  withCleanCtx(ctx, () => {
-    for (let i = 0; i < 14; i++) {
-      const speed = 95 + rng() * 65;
-      const phase = rng() * 10;
-      const u = ((t * 0.65 + phase) % 1.4) / 1.4;
-      const drift = Math.sin(t * 3.1 + phase + u * 5.0) * (18 + u * 48);
-      const sx = originX + drift + u * 26;
-      const sy = originY - u * (240 + speed);
-      const rad = 18 + u * 64;
-      const alpha = Math.sin(u * Math.PI) * 0.32;
-      const col = u < 0.3 ? PALETTE.HEAT_ORANGE : u < 0.65 ? PALETTE.HEAT_AMBER : PALETTE.SYSTEM_SILVER;
+export function draw(ctx, f, env) {
+  const { fps, t } = env;
+  const t01 = f / Math.max(1, meta.frames - 1);
+  const zoom = pushIn(t01, 0.06, 'easeInOutQuad');
+  const isBlackout = f >= 48 && f <= 49;
 
-      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, rad);
-      g.addColorStop(0, hexToRgba(col, alpha));
-      g.addColorStop(0.55, hexToRgba(col, alpha * 0.45));
-      g.addColorStop(1, hexToRgba(col, 0));
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(sx, sy, rad, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  });
-}
+  // Spark intensity curve: anticipation (f0-f10), burst (f11-f47), blackout (f48-49), settle (f50-f74)
+  let sparkIntensity = 0.18;
+  if (f <= 10) {
+    sparkIntensity = lerp(0.12, 0.4, f / 10);
+  } else if (f <= 47) {
+    const burstU = (f - 11) / 36;
+    sparkIntensity = 0.95 - burstU * 0.25 + 0.15 * Math.sin(f * 1.7);
+  } else if (isBlackout) {
+    sparkIntensity = 0;
+  } else {
+    sparkIntensity = lerp(0.45, 0.18, (f - 50) / 24);
+  }
 
-function drawTungstenCone(ctx, targetX, targetY, t) {
-  withCleanCtx(ctx, () => {
-    const flicker = 0.94 + 0.06 * Math.sin(t * 9.5);
-    ctx.globalCompositeOperation = 'screen';
-    const cone = ctx.createRadialGradient(targetX + 40, targetY - 120, 40, targetX, targetY, 680);
-    cone.addColorStop(0, hexToRgba(PALETTE.HEAT_AMBER, 0.26 * flicker));
-    cone.addColorStop(0.45, hexToRgba(PALETTE.HEAT_ORANGE, 0.12 * flicker));
-    cone.addColorStop(1, hexToRgba(PALETTE.INK_BLACK, 0));
-    ctx.fillStyle = cone;
-    ctx.fillRect(0, 0, W, H);
-  });
-}
-
-export function render(ctx, localT, _frameIdx, env) {
   withLogical1080(ctx, env, () => {
-    drawWorkshopBg(ctx);
-
-    // Subtle steel tray glint in lower-right out-of-focus edge
-    withCleanCtx(ctx, () => {
-      ctx.globalAlpha = 0.35;
-      tweezersTray.draw(ctx, {
-        x: 910,
-        y: 1640,
-        heightPx: 420,
-        view: '3/4',
-        state: 'tray_idle',
-        t: localT,
-        seed: 11,
-        dof: 0.65,
-      });
-    });
-
-    // Ser's neck, scar, port, and olive collar with hi-vis strip + soft hairline falloff
-    drawSerMacroNeckAndCollar(ctx, localT);
-
-    // Subtle outer vignette
-    const vig = ctx.createRadialGradient(470, 940, 290, 540, 960, 960);
-    vig.addColorStop(0, hexToRgba(PALETTE.INK_BLACK, 0));
-    vig.addColorStop(1, hexToRgba(PALETTE.INK_BLACK, 0.72));
-    ctx.fillStyle = vig;
+    // 1. Background (0.4x ink-dark)
+    ctx.fillStyle = PALETTE.INK_BLACK;
     ctx.fillRect(0, 0, W, H);
 
-    // Extraction motion: chip pulls out of socket (420, 1090) right-and-slightly-up to (675, 1025)
-    const pullU = ease(clamp01(localT / 1.75), 'easeOutCubic');
-    const chipX = lerp(PORT_X, 675, pullU);
-    const chipY = lerp(PORT_Y, 1025, pullU);
+    withCameraTransform(ctx, W, H, { zoom }, () => {
+      // 3. Subject layer: Val's eyes + chip + soldering tip
+      const sub = env.layer('subject');
+      const sctx = sub.getContext('2d');
+      sctx.save();
+      if (env.scale && Math.abs(env.scale - 1) > 1e-4) sctx.scale(env.scale, env.scale);
 
-    // Socket ember glow as chip exits
-    drawGlow(ctx, PORT_X, PORT_Y, 92 * (1 - pullU * 0.45), PALETTE.HEAT_ORANGE, 0.56);
+      drawValDarkEyes(sctx, f, t, env, sparkIntensity, isBlackout);
 
-    // Blistered smoking chip
-    burntChip.draw(ctx, {
-      x: chipX,
-      y: chipY,
-      heightPx: 300,
-      view: 'macro',
-      state: 'smoking',
-      t: localT,
-      seed: 101,
-      light: {
-        key: PALETTE.HEAT_AMBER,
-        keyDir: [0.7, -0.6],
-        keyIntensity: 1.0,
-        rim: PALETTE.HEAT_ORANGE,
-        rimSide: 'both',
-        rimIntensity: 0.7,
-        ambient: 0.2,
-      },
-    });
+      // Tiny exposed neural chip in lower third
+      const chipX = 540;
+      const chipY = 1390;
+      burntChip.draw(sctx, {
+        x: chipX,
+        y: chipY,
+        scale: 0.95,
+        view: '3/4',
+        state: f >= 11 ? 'smoking' : 'charred',
+        t,
+        seed: 101,
+        light: { key: PALETTE.HEAT_ORANGE, keyDir: [0, -1], keyIntensity: 0.9, ambient: 0.08 },
+      });
 
-    // Precision tweezers gripping upper-right corner of the chip
-    drawPrecisionTweezers(ctx, chipX + 28, chipY - 22, -0.44, localT);
+      // Micro-soldering tip trembling 1 px (f0-f10) then seating onto chip pad
+      const trembleX = f < 10 ? Math.sin(f * 2.9) * 1.2 : 0;
+      const trembleY = f < 10 ? Math.cos(f * 3.4) * 1.2 : 0;
+      const tipProgress = f < 10 ? ease(f / 10, 'easeOutCubic') : 1;
+      const ironX = lerp(700, 622, tipProgress) + trembleX;
+      const ironY = lerp(1285, 1345, tipProgress) + trembleY;
+      solderingIron.draw(sctx, {
+        x: ironX,
+        y: ironY,
+        scale: 1.15,
+        rotation: -0.45,
+        view: 'profile',
+        state: isBlackout ? 'cold_worn' : 'hot_tip',
+        t,
+        seed: 102,
+        light: { key: PALETTE.HEAT_ORANGE, keyDir: [-0.4, 0.8], keyIntensity: 0.85, ambient: 0.08 },
+      });
 
-    // Acrid orange-lit smoke curling off charred pins
-    drawAcridSmoke(ctx, chipX - 10, chipY + 18, localT);
+      sctx.restore();
+      ctx.drawImage(sub, 0, 0, W, H);
 
-    // Warm bench tungsten cone
-    drawTungstenCone(ctx, chipX, chipY, localT);
+      // 4. Foreground 1.6x sparks & match-cut flare (f69-f74)
+      const contactX = 540;
+      const contactY = 1368;
+      drawSparksFg(ctx, f, t, contactX, contactY, sparkIntensity, isBlackout);
 
-    // Out-of-focus foreground collar edge at bottom-left
-    withCleanCtx(ctx, () => {
-      ctx.fillStyle = hexToRgba(PALETTE.SER_JACKET_SHADOW, 0.92);
-      ctx.beginPath();
-      ctx.moveTo(0, 1490);
-      ctx.quadraticCurveTo(260, 1520, 440, 1920);
-      ctx.lineTo(0, 1920);
-      ctx.closePath();
-      ctx.fill();
-      drawRimLight(
-        ctx,
-        (c) => {
-          c.beginPath();
-          c.moveTo(0, 1490);
-          c.quadraticCurveTo(260, 1520, 440, 1920);
-        },
-        PALETTE.HEAT_AMBER,
-        4,
-        0.35,
-      );
+      if (f >= 69) {
+        const matchU = (f - 69) / 5;
+        withCleanCtx(ctx, () => {
+          ctx.globalCompositeOperation = 'lighter';
+          drawGlow(ctx, 540, 420, 260 * (0.4 + matchU), PALETTE.HEAT_WHITE_HOT, 0.25 * matchU);
+          drawGlow(ctx, 540, 1368, 220 * (0.5 + matchU), PALETTE.HEAT_ORANGE, 0.35 * matchU);
+        });
+      }
     });
   });
 }

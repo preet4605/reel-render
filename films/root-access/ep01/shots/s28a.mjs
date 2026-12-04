@@ -1,0 +1,477 @@
+/**
+ * S28a (f2097..f2120, 24 f / 0.8 s) — CU Insert · Freeing the Sleeve
+ * Tight close-up on Val's left hand covering Ser's white-knuckled fingers clutching his
+ * outer-layer sleeve; gently, deliberately, he peels her fingers off the cloth.
+ *
+ * Contract: TU 35mm handheld 1.5 px, slight follow down 8 px; cadence 2s (hands/cloth).
+ * Choreo: f0-f6 palm covers hand; f7-f18 gently lifts her fingers off fabric (f10-f16),
+ * cloth creases release; f19-f23 hand slips free, Ser's empty fingers curl in air.
+ */
+
+import { PALETTE } from '../../assets/palette.mjs';
+import {
+  clamp01,
+  drawGlow,
+  hexToRgba,
+  lerp,
+  mixHex,
+  shadeHex,
+  withCleanCtx,
+} from '../../assets/core.mjs';
+import { ease, handheldShake, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { drawShopScene } from './_shop_common.mjs';
+
+export const meta = {
+  id: 'S28a',
+  frames: 24,
+  satsuei: 'shop_night',
+  captions: [],
+};
+
+const W = 1080;
+const H = 1920;
+
+function drawArticulatedFinger(ctx, segs, baseW, tipW, skinCol, shadCol, nailCol) {
+  // segs: array of { len, ang } in local finger space (pointing leftwards when ang=0)
+  const ptsTop = [];
+  const ptsBot = [];
+  let cx = 0;
+  let cy = 0;
+  let accAng = 0;
+
+  ptsTop.push([0, -baseW * 0.5]);
+  ptsBot.push([0, baseW * 0.5]);
+
+  for (let i = 0; i < segs.length; i++) {
+    accAng += segs[i].ang;
+    cx += Math.cos(accAng) * segs[i].len;
+    cy += Math.sin(accAng) * segs[i].len;
+    const u = (i + 1) / segs.length;
+    const w = lerp(baseW, tipW, u) * 0.5;
+    const nx = -Math.sin(accAng);
+    const ny = Math.cos(accAng);
+    ptsTop.push([cx - nx * w, cy - ny * w]);
+    ptsBot.push([cx + nx * w, cy + ny * w]);
+  }
+
+  // Finger silhouette
+  ctx.beginPath();
+  ctx.moveTo(ptsTop[0][0], ptsTop[0][1]);
+  for (let i = 1; i < ptsTop.length; i++) {
+    ctx.lineTo(ptsTop[i][0], ptsTop[i][1]);
+  }
+  const lastTop = ptsTop[ptsTop.length - 1];
+  const lastBot = ptsBot[ptsBot.length - 1];
+  const tipCx = (lastTop[0] + lastBot[0]) * 0.5 + Math.cos(accAng) * (tipW * 0.45);
+  const tipCy = (lastTop[1] + lastBot[1]) * 0.5 + Math.sin(accAng) * (tipW * 0.45);
+  ctx.quadraticCurveTo(tipCx, tipCy, lastBot[0], lastBot[1]);
+  for (let i = ptsBot.length - 2; i >= 0; i--) {
+    ctx.lineTo(ptsBot[i][0], ptsBot[i][1]);
+  }
+  ctx.closePath();
+
+  ctx.fillStyle = skinCol;
+  ctx.fill();
+
+  // One cel-shade along underside of finger
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = shadCol;
+  ctx.beginPath();
+  ctx.moveTo(ptsBot[0][0], ptsBot[0][1]);
+  for (let i = 1; i < ptsBot.length; i++) {
+    ctx.lineTo(ptsBot[i][0], ptsBot[i][1]);
+  }
+  ctx.lineTo(tipCx, tipCy);
+  for (let i = ptsBot.length - 1; i >= 0; i--) {
+    const mx = (ptsTop[i][0] + ptsBot[i][0]) * 0.5;
+    const my = (ptsTop[i][1] + ptsBot[i][1]) * 0.5;
+    ctx.lineTo(mx, my + 2);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle fingernail / distal crease
+  if (nailCol) {
+    ctx.strokeStyle = nailCol;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(
+      (lastTop[0] + lastBot[0]) * 0.5,
+      (lastTop[1] + lastBot[1]) * 0.5,
+      tipW * 0.28,
+      accAng - 0.8,
+      accAng + 0.8,
+    );
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Crisp anime ink outline
+  ctx.strokeStyle = PALETTE.INK_BLACK;
+  ctx.lineWidth = 4.5;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  // Joint crease ticks
+  ctx.strokeStyle = hexToRgba(PALETTE.INK_BLACK, 0.55);
+  ctx.lineWidth = 2.4;
+  for (let i = 1; i < ptsTop.length - 1; i++) {
+    ctx.beginPath();
+    ctx.moveTo(
+      lerp(ptsTop[i][0], ptsBot[i][0], 0.25),
+      lerp(ptsTop[i][1], ptsBot[i][1], 0.25),
+    );
+    ctx.lineTo(
+      lerp(ptsTop[i][0], ptsBot[i][0], 0.68),
+      lerp(ptsTop[i][1], ptsBot[i][1], 0.68),
+    );
+    ctx.stroke();
+  }
+}
+
+function drawSleeveAndHands(ctx, f2) {
+  // Normalized phases on 2s
+  const coverU = ease(clamp01(f2 / 6), 'easeOutCubic');
+  const peelU = f2 >= 7 ? ease(clamp01((f2 - 7) / 11), 'easeInOutQuad') : 0;
+  const freeU = f2 >= 19 ? ease(clamp01((f2 - 19) / 4), 'easeOutCubic') : 0;
+
+  const creaseTension = 1 - peelU;
+  const sleeveColor = PALETTE.VAL_DUSTER || PALETTE.CHARCOAL_DARK;
+  const sleeveShadow = PALETTE.VAL_DUSTER_SHADOW || shadeHex(sleeveColor, 0.55);
+  const sleeveRim = PALETTE.SLIT_WHITE;
+
+  withCleanCtx(ctx, () => {
+    // 1. Val's dark outer-layer duster sleeve diagonal across frame
+    ctx.save();
+    ctx.translate(420, 980);
+    ctx.rotate(-0.2);
+
+    // Tapered forearm sleeve silhouette
+    ctx.beginPath();
+    ctx.moveTo(-540, -185);
+    ctx.quadraticCurveTo(-80, -210, 420, -168);
+    ctx.lineTo(435, 162);
+    ctx.quadraticCurveTo(-80, 205, -540, 185);
+    ctx.closePath();
+    ctx.fillStyle = sleeveColor;
+    ctx.fill();
+
+    // One cel shadow band along lower half of sleeve
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = sleeveShadow;
+    ctx.beginPath();
+    ctx.moveTo(-540, 22);
+    ctx.quadraticCurveTo(-60, 40 - 16 * creaseTension, 440, 18);
+    ctx.lineTo(440, 220);
+    ctx.lineTo(-540, 220);
+    ctx.closePath();
+    ctx.fill();
+
+    // Pinched cloth crease shadows where Ser's fingers grip (relax as peelU -> 1)
+    if (creaseTension > 0.03) {
+      ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.55 * creaseTension);
+      for (let i = 0; i < 4; i++) {
+        const cy = -82 + i * 44;
+        const pinch = (18 + i * 3) * creaseTension;
+        ctx.beginPath();
+        ctx.moveTo(45, cy - pinch * 0.45);
+        ctx.quadraticCurveTo(-65, cy + pinch * 0.7, -190, cy - pinch * 0.25);
+        ctx.quadraticCurveTo(-65, cy + pinch * 1.15, 45, cy + pinch * 0.35);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // Ink outline + cuff seam + cold slit rim
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 7;
+    ctx.stroke();
+
+    ctx.strokeStyle = hexToRgba(sleeveRim, 0.48);
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(-480, -184);
+    ctx.quadraticCurveTo(-80, -204, 390, -166);
+    ctx.stroke();
+
+    // Cloth pinch crease lines radiating from Ser's fingertips
+    ctx.strokeStyle = hexToRgba(PALETTE.INK_BLACK, 0.85 * creaseTension + 0.15);
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 5; i++) {
+      const cy = -92 + i * 40;
+      const pinch = (16 + i * 3.5) * creaseTension;
+      ctx.beginPath();
+      ctx.moveTo(-165, cy - pinch * 0.35);
+      ctx.quadraticCurveTo(-35, cy + pinch, 95, cy - pinch * 0.25);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 2. Ser's slimmer hand (olive jacket cuff, SKIN_SER) gripping sleeve & peeling open f7-f18
+    const serHandX = lerp(555, 625, peelU) + freeU * 28;
+    const serHandY = lerp(945, 995, peelU) + freeU * 30;
+    ctx.save();
+    ctx.translate(serHandX, serHandY);
+    ctx.rotate(lerp(-0.08, 0.08, freeU));
+
+    // Olive dock-jacket cuff (tapered forearm)
+    ctx.beginPath();
+    ctx.moveTo(118, -54);
+    ctx.lineTo(520, -76);
+    ctx.lineTo(540, 128);
+    ctx.lineTo(128, 96);
+    ctx.closePath();
+    ctx.fillStyle = PALETTE.SER_JACKET;
+    ctx.fill();
+
+    // One cel shade on cuff
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = PALETTE.SER_JACKET_SHADOW;
+    ctx.fillRect(110, 26, 440, 120);
+    ctx.restore();
+
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // Cuff stitch seam
+    ctx.strokeStyle = hexToRgba(PALETTE.INK_BLACK, 0.5);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(148, -50);
+    ctx.lineTo(156, 94);
+    ctx.stroke();
+
+    // Ser's slim anatomical palm / back of hand
+    const serSkin = mixHex(PALETTE.SKIN_SER, PALETTE.PURE_WHITE, 0.14 * creaseTension);
+    const serShade = PALETTE.SKIN_SER_SHADOW;
+    ctx.beginPath();
+    ctx.moveTo(126, -42); // wrist top
+    ctx.quadraticCurveTo(56, -56, -8, -48); // index knuckle edge
+    ctx.lineTo(-18, 66); // pinky knuckle edge
+    ctx.quadraticCurveTo(46, 86, 130, 82); // wrist bottom
+    ctx.closePath();
+    ctx.fillStyle = serSkin;
+    ctx.fill();
+
+    // One cel shade on palm lower edge
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = serShade;
+    ctx.beginPath();
+    ctx.moveTo(-24, 24);
+    ctx.quadraticCurveTo(44, 42, 134, 34);
+    ctx.lineTo(134, 92);
+    ctx.lineTo(-24, 92);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 5.5;
+    ctx.stroke();
+
+    // Distinct knuckle bumps on back of Ser's hand
+    ctx.strokeStyle = hexToRgba(PALETTE.INK_BLACK, 0.55);
+    ctx.lineWidth = 2.6;
+    for (let k = 0; k < 4; k++) {
+      const ky = -34 + k * 28;
+      ctx.beginPath();
+      ctx.arc(-4, ky, 7, Math.PI * 0.6, Math.PI * 1.4);
+      ctx.stroke();
+    }
+
+    // Four distinct articulated fingers peeling off one by one (index -> pinky stagger)
+    const fingerSpecs = [
+      { y: -38, baseW: 25, tipW: 16, lens: [46, 36, 26], gripAng: -0.32 },
+      { y: -10, baseW: 26, tipW: 17, lens: [52, 40, 28], gripAng: -0.35 },
+      { y: 20, baseW: 24, tipW: 16, lens: [48, 36, 26], gripAng: -0.34 },
+      { y: 48, baseW: 21, tipW: 14, lens: [38, 28, 20], gripAng: -0.30 },
+    ];
+    for (let i = 0; i < 4; i++) {
+      const sp = fingerSpecs[i];
+      // Peel one by one: i=0 starts first, i=3 last
+      const stagger = clamp01((peelU - i * 0.14) / 0.58);
+      const liftY = -stagger * 18 + freeU * (12 + i * 3);
+      const liftX = stagger * 16 + freeU * 14;
+      // When gripping (stagger=0): hooked inward; when peeled: straightens then curls gently in air
+      const curlAmt = lerp(sp.gripAng, 0.08, stagger) - freeU * (0.28 + i * 0.05);
+      const baseAngle = Math.PI + lerp(-0.18, 0.15, stagger) + freeU * 0.12;
+
+      ctx.save();
+      ctx.translate(-12 + liftX, sp.y + liftY);
+      ctx.rotate(baseAngle);
+      drawArticulatedFinger(
+        ctx,
+        [
+          { len: sp.lens[0], ang: curlAmt * 0.35 },
+          { len: sp.lens[1], ang: curlAmt * 0.85 },
+          { len: sp.lens[2], ang: curlAmt * 1.05 },
+        ],
+        sp.baseW,
+        sp.tipW,
+        serSkin,
+        serShade,
+        hexToRgba(PALETTE.SKIN_SER_SHADOW, 0.7),
+      );
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 3. Val's hand (fingerless glove, SKIN_VAL) covering & peeling Ser's fingers off one by one
+    const valHandX = lerp(290, 445, coverU) - freeU * 145;
+    const valHandY = lerp(800, 855, coverU) - peelU * 48 - freeU * 95;
+    const valAlpha = 1 - freeU * 0.3;
+    ctx.save();
+    ctx.globalAlpha = valAlpha;
+    ctx.translate(valHandX, valHandY);
+    ctx.rotate(lerp(-0.22, -0.06, peelU));
+
+    // Val's bare wrist leading into fingerless glove
+    ctx.beginPath();
+    ctx.moveTo(-290, -48);
+    ctx.lineTo(-140, -56);
+    ctx.lineTo(-132, 102);
+    ctx.lineTo(-285, 114);
+    ctx.closePath();
+    ctx.fillStyle = PALETTE.SKIN_VAL;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = PALETTE.SKIN_VAL_SHADOW;
+    ctx.fillRect(-295, 38, 170, 85);
+    ctx.restore();
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // Fingerless glove body (charcoal dark leather with wrist strap + knuckle guard)
+    const gloveCol = PALETTE.CHARCOAL_DARK || '#232830';
+    const gloveShade = PALETTE.INK_BLACK;
+    ctx.beginPath();
+    ctx.moveTo(-145, -62);
+    ctx.quadraticCurveTo(-30, -72, 42, -52);
+    ctx.lineTo(52, 92);
+    ctx.quadraticCurveTo(-35, 114, -138, 104);
+    ctx.closePath();
+    ctx.fillStyle = gloveCol;
+    ctx.fill();
+
+    // One cel shade on glove
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = hexToRgba(gloveShade, 0.6);
+    ctx.fillRect(-150, 32, 210, 90);
+    ctx.restore();
+
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // Glove knuckle padding & wrist strap detail
+    ctx.strokeStyle = hexToRgba(PALETTE.SLIT_WHITE, 0.35);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-125, -56);
+    ctx.quadraticCurveTo(-35, -64, 32, -48);
+    ctx.stroke();
+
+    ctx.strokeStyle = hexToRgba(PALETTE.SLIT_WHITE, 0.22);
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(-116, -42);
+    ctx.lineTo(-112, 88);
+    ctx.stroke();
+
+    // Val's exposed fingers (SKIN_VAL) lifting/peeling Ser's fingers
+    const valFingers = [
+      { y: -38, baseW: 30, tipW: 20, lens: [48, 38, 28], ang: 0.24 },
+      { y: -4, baseW: 31, tipW: 21, lens: [54, 42, 30], ang: 0.26 },
+      { y: 30, baseW: 29, tipW: 19, lens: [50, 38, 28], ang: 0.25 },
+      { y: 64, baseW: 25, tipW: 17, lens: [40, 30, 22], ang: 0.22 },
+    ];
+    for (let i = 0; i < 4; i++) {
+      const vf = valFingers[i];
+      const liftHook = peelU * 0.18 * (1 - i * 0.1);
+      ctx.save();
+      ctx.translate(42, vf.y);
+      ctx.rotate(-0.08 + liftHook);
+      drawArticulatedFinger(
+        ctx,
+        [
+          { len: vf.lens[0], ang: vf.ang * 0.4 },
+          { len: vf.lens[1], ang: vf.ang * 0.7 },
+          { len: vf.lens[2], ang: vf.ang * 0.8 },
+        ],
+        vf.baseW,
+        vf.tipW,
+        PALETTE.SKIN_VAL,
+        PALETTE.SKIN_VAL_SHADOW,
+        hexToRgba(PALETTE.SKIN_VAL_SHADOW, 0.65),
+      );
+      ctx.restore();
+    }
+
+    // Val's thumb bracing the lower edge of the glove
+    ctx.save();
+    ctx.translate(8, 86);
+    ctx.rotate(0.58);
+    drawArticulatedFinger(
+      ctx,
+      [
+        { len: 42, ang: -0.18 },
+        { len: 34, ang: -0.22 },
+      ],
+      32,
+      22,
+      PALETTE.SKIN_VAL,
+      PALETTE.SKIN_VAL_SHADOW,
+      null,
+    );
+    ctx.restore();
+
+    ctx.restore();
+  });
+}
+
+export function draw(ctx, f, env) {
+  const { t, seed, kit } = env;
+  const { onTwos } = kit.camera_fx;
+
+  // Contract: TU 35mm handheld 1.5 px, slight follow down 8 px
+  const t01 = f / Math.max(1, meta.frames - 1);
+  const hh = handheldShake(t, 1.5, 1.4, seed);
+  const followDown = lerp(0, 8, ease(t01, 'easeInOutQuad'));
+  const cam = { x: hh.x, y: hh.y + followDown, zoom: 1.03, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+
+  const f2 = onTwos(f);
+
+  const sub = env.layer('subject');
+  const sctx = sub.getContext('2d');
+
+  withLogical1080(ctx, env, () => {
+    drawShopScene(ctx, { state: 'shutter_slit_cold', cam, t, seed, skipNear: true, skipFg: true });
+
+    // Soft cold slit backdrop glow
+    withCleanCtx(ctx, () => {
+      ctx.globalCompositeOperation = 'lighter';
+      drawGlow(ctx, 260, 720, 420, PALETTE.SLIT_WHITE, 0.16);
+    });
+
+    sctx.save();
+    if (env.scale && Math.abs(env.scale - 1) > 1e-4) sctx.scale(env.scale, env.scale);
+    withCameraTransform(sctx, W, H, cam, () => {
+      drawSleeveAndHands(sctx, f2);
+    });
+    sctx.restore();
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(sub, 0, 0);
+    ctx.restore();
+  });
+}

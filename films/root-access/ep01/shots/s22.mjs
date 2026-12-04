@@ -1,296 +1,447 @@
 /**
- * S22 (70.0–73.0 s) — MS · low angle
- * Low exterior close-up across flooded asphalt right by the transport ramp:
- * four bulky matte-black armored boots step down into standing water in rigid unison,
- * splashing white spray under blinding floodlights as blue-white stun batons crackle in mist.
+ * S22 · 0:50.9–0:52.5 (48 f) · CU · White Hatch Unseals
+ * Behind the grunts, a sleek sterile white hatch (#F4F7FA) on the transport
+ * unseals; cold white pressurized vapor spills onto black wet asphalt.
+ * Layers: vapor (1.6x), hatch (1.0x), alley (0.4x).
+ * TransitionOut: steamWipe:8f (vapor rolls to fill lower frame).
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
 import {
   clamp01,
   drawGlow,
-  drawSoftShadow,
+  drawSafeText,
+  ensureFontsLoaded,
   hashSeed,
   hexToRgba,
   lerp,
   mulberry32,
   withCleanCtx,
 } from '../../assets/core.mjs';
+import * as rainAlley from '../../assets/envs/rain_alley.mjs';
 import * as hoverTransport from '../../assets/props/hover_transport.mjs';
-import * as grunts from '../../assets/characters/grunts.mjs';
-import { drawRainLayer } from '../../assets/fx/rain_system.mjs';
-import { ease, handheldShake, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import * as rainSystem from '../../assets/fx/rain_system.mjs';
+import * as steamFrost from '../../assets/fx/steam_and_frost.mjs';
+import { ease, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
 
 export const meta = {
   id: 'S22',
-  start: 70.0,
-  dur: 3.0,
-  desc: 'MS low angle: transport ramp drops in steam; 4 grunts boots splash flooded alley in unison.',
+  frames: 48,
+  satsuei: 'alley_rain',
+  satsueiOverrides: {},
   captions: [],
-  sfx: ['heavy synchronized boot stomps in shallow water (THUD-SPLASH)', 'faint electric baton crackle'],
-  vo: [],
 };
 
 const W = 1080;
 const H = 1920;
 
-function drawFloodedAlleyBg(ctx, localT) {
-  // Deep night sky & wet tenement walls
-  const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, PALETTE.RAIN_BG);
-  sky.addColorStop(0.42, PALETTE.RAIN_MID);
-  sky.addColorStop(0.56, PALETTE.INK_BLACK);
-  sky.addColorStop(1, PALETTE.RAIN_BG);
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, W, H);
-
-  // Dark flanking tenement silhouettes for alley depth
-  ctx.fillStyle = PALETTE.INK_BLACK;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(250, 0);
-  ctx.lineTo(140, 1080);
-  ctx.lineTo(0, 1080);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(W, 0);
-  ctx.lineTo(830, 0);
-  ctx.lineTo(940, 1080);
-  ctx.lineTo(W, 1080);
-  ctx.closePath();
-  ctx.fill();
-
-  // Flooded asphalt surface (y = 1040..1920) with cold-white & cyan puddle sheen
-  const road = ctx.createLinearGradient(0, 1040, 0, H);
-  road.addColorStop(0, PALETTE.RAIN_MID);
-  road.addColorStop(0.4, PALETTE.RAIN_LIGHT);
-  road.addColorStop(1, PALETTE.INK_BLACK);
-  ctx.fillStyle = road;
-  ctx.fillRect(0, 1040, W, H - 1040);
-
-  // Distant blurred neon reflections in water
+function drawWarningStripes(ctx, x, y, w, h, stripeW = 28) {
   withCleanCtx(ctx, () => {
-    ctx.globalCompositeOperation = 'lighter';
-    const pulse = 0.8 + 0.2 * Math.sin(localT * 5.0);
-    drawGlow(ctx, 180, 1380, 170, PALETTE.ROOT_CYAN, 0.14 * pulse);
-    drawGlow(ctx, 900, 1320, 160, PALETTE.NEON_MAGENTA, 0.12 * pulse);
-    drawGlow(ctx, 540, 1250, 380, PALETTE.SLIT_WHITE, 0.22 * pulse);
-  });
-}
-
-function drawRampFloodCones(ctx, localT) {
-  withCleanCtx(ctx, () => {
-    ctx.globalCompositeOperation = 'lighter';
-    const pulse = 0.9 + 0.1 * Math.sin(localT * 10.0);
-
-    const cone = ctx.createLinearGradient(540, 520, 540, 1780);
-    cone.addColorStop(0, hexToRgba(PALETTE.PURE_WHITE, 0.42 * pulse));
-    cone.addColorStop(0.5, hexToRgba(PALETTE.SLIT_WHITE, 0.20 * pulse));
-    cone.addColorStop(1, hexToRgba(PALETTE.SLIT_WHITE, 0));
-    ctx.fillStyle = cone;
     ctx.beginPath();
-    ctx.moveTo(310, 520);
-    ctx.lineTo(770, 520);
-    ctx.lineTo(1080, 1780);
-    ctx.lineTo(0, 1780);
-    ctx.closePath();
-    ctx.fill();
-  });
-}
-
-function drawGroundSteam(ctx, localT) {
-  const rng = mulberry32(hashSeed(2201, 's22_steam'));
-  withCleanCtx(ctx, () => {
-    for (let i = 0; i < 18; i++) {
-      const drift = Math.sin(localT * 1.4 + i * 0.9) * 28;
-      const sx = 90 + (i / 17) * 900 + drift;
-      const sy = 1010 + (rng() - 0.5) * 140;
-      const r = 85 + rng() * 95;
-      const a = 0.12 + rng() * 0.12;
-      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
-      g.addColorStop(0, hexToRgba(PALETTE.FROST_ICE, a));
-      g.addColorStop(1, hexToRgba(PALETTE.FROST_ICE, 0));
-      ctx.fillStyle = g;
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.fillStyle = PALETTE.INK_BLACK;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = PALETTE.HEAT_AMBER;
+    for (let sx = -h; sx < w + h; sx += stripeW * 2) {
       ctx.beginPath();
-      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.moveTo(x + sx, y + h);
+      ctx.lineTo(x + sx + stripeW, y + h);
+      ctx.lineTo(x + sx + stripeW + h, y);
+      ctx.lineTo(x + sx + h, y);
+      ctx.closePath();
       ctx.fill();
     }
   });
 }
 
-function drawUnisonSplash(ctx, cx, cy, splashAge, seed) {
-  if (splashAge <= 0) return;
-  const u = clamp01(splashAge / 0.85);
-  const fade = 1 - u;
+function drawWhiteHatchCloseUp(ctx, f, t) {
+  // Pneumatic locks disengage at f6; hatch slides upward f10..f28
+  const lockU = ease(clamp01((f - 6) / 5), 'easeOutCubic');
+  const openU = ease(clamp01((f - 10) / 18), 'easeInOutCubic');
+  const slideY = -openU * 520;
 
+  // Transport hull backing frame (1.0x)
+  ctx.fillStyle = PALETTE.RAIN_BG;
+  ctx.fillRect(0, 260, W, 1140);
+
+  // Deep interior bay revealed behind rising hatch (with ceiling ribs & depth)
+  const bayGrad = ctx.createLinearGradient(0, 360, 0, 1340);
+  bayGrad.addColorStop(0, PALETTE.ECLIPSE_BLACK);
+  bayGrad.addColorStop(0.55, PALETTE.INK_BLACK);
+  bayGrad.addColorStop(1, '#1A2433');
+  ctx.fillStyle = bayGrad;
+  ctx.fillRect(150, 360, 780, 980);
+
+  // Recessed interior ribs/bulkheads for depth
+  ctx.strokeStyle = hexToRgba(PALETTE.SLIT_WHITE, 0.14);
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 4; i++) {
+    const inset = 36 + i * 34;
+    ctx.strokeRect(150 + inset, 360 + inset * 0.7, 780 - inset * 2, 980 - inset * 0.7);
+  }
+
+  // Interior cold sterile backlight glowing as hatch rises
+  if (openU > 0.02) {
+    drawGlow(ctx, 540, 1120, 460, PALETTE.SLIT_WHITE, 0.42 * openU);
+    drawGlow(ctx, 540, 1240, 280, PALETTE.ROOT_CYAN_PALE, 0.22 * openU);
+  }
+
+  // Sliding sterile white hatch door (#F4F7FA) with panel seams & bevels
   withCleanCtx(ctx, () => {
-    // Expanding puddle ripple rings
-    for (let r = 0; r < 3; r++) {
-      const ru = clamp01(u - r * 0.12);
-      if (ru <= 0) continue;
-      const rx = lerp(45, 165 + r * 38, ru);
-      const ry = rx * 0.24;
-      ctx.strokeStyle = hexToRgba(r === 0 ? PALETTE.PURE_WHITE : PALETTE.RAIN_FROZEN, (1 - ru) * 0.72);
-      ctx.lineWidth = 3.5 - r * 0.8;
+    ctx.translate(0, slideY);
+
+    // Main ceramic door body
+    const doorGrad = ctx.createLinearGradient(145, 360, 935, 1340);
+    doorGrad.addColorStop(0, PALETTE.SYSTEM_WHITE);
+    doorGrad.addColorStop(0.65, PALETTE.LAB_WHITE);
+    doorGrad.addColorStop(1, PALETTE.SYSTEM_SILVER);
+    ctx.fillStyle = doorGrad;
+    ctx.beginPath();
+    ctx.roundRect(145, 360, 790, 980, 12);
+    ctx.fill();
+
+    // Panel seams (horizontal & vertical recessed grooves with highlight/shadow)
+    const seamsH = [560, 750, 970, 1170];
+    for (const sy of seamsH) {
+      ctx.strokeStyle = hexToRgba(PALETTE.LAB_SHADOW, 0.65);
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.ellipse(cx, cy + 16, rx, ry, 0, 0, Math.PI * 2);
+      ctx.moveTo(155, sy);
+      ctx.lineTo(925, sy);
+      ctx.stroke();
+      ctx.strokeStyle = hexToRgba(PALETTE.PURE_WHITE, 0.8);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(155, sy + 3);
+      ctx.lineTo(925, sy + 3);
+      ctx.stroke();
+    }
+    for (const sx of [340, 740]) {
+      ctx.strokeStyle = hexToRgba(PALETTE.LAB_SHADOW, 0.5);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(sx, 370);
+      ctx.lineTo(sx, 1330);
       ctx.stroke();
     }
 
-    // Dynamic water crown droplets
-    const rng = mulberry32(hashSeed(seed, 's22_splash'));
-    for (let i = 0; i < 14; i++) {
-      const ang = -Math.PI + (i / 13) * Math.PI;
-      const dist = (38 + rng() * 68) * u;
-      const dx = Math.cos(ang) * dist;
-      const arcH = (65 + rng() * 95) * Math.sin(u * Math.PI);
-      const px = cx + dx;
-      const py = cy - arcH;
-      ctx.fillStyle = hexToRgba(i % 3 === 0 ? PALETTE.BATON_ARC : PALETTE.RAIN_FROZEN, fade * 0.88);
+    // Recessed vent louver panel at top of hatch
+    ctx.fillStyle = hexToRgba(PALETTE.LAB_SHADOW, 0.32);
+    ctx.fillRect(230, 415, 620, 95);
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(230, 415, 620, 95);
+    for (let ly = 432; ly < 500; ly += 16) {
+      ctx.fillStyle = PALETTE.RAIN_MID;
+      ctx.fillRect(248, ly, 584, 6);
+    }
+
+    // Cel shadow band on right & bottom bevel
+    ctx.fillStyle = hexToRgba(PALETTE.LAB_SHADOW, 0.45);
+    ctx.fillRect(865, 360, 70, 980);
+    ctx.fillRect(145, 1270, 790, 70);
+
+    // Cold rim light along bottom edge of rising door
+    ctx.strokeStyle = hexToRgba(PALETTE.SLIT_WHITE, 0.85);
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(152, 1334);
+    ctx.lineTo(928, 1334);
+    ctx.stroke();
+
+    // Ink outline
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.roundRect(145, 360, 790, 980, 12);
+    ctx.stroke();
+
+    // Red Warden stencil markings & hazard stripe
+    ensureFontsLoaded();
+    ctx.fillStyle = PALETTE.WARDEN_CRIMSON;
+    ctx.fillRect(210, 810, 660, 14);
+    drawSafeText(ctx, 'WARDEN // UNIT-04', 210, 785, {
+      s: 1,
+      size: 34,
+      bold: true,
+      color: PALETTE.INK_BLACK,
+      strokeWidth: 0,
+      align: 'left',
+    });
+    drawSafeText(ctx, 'PRESSURIZED SEAL · DO NOT OBSTRUCT', 210, 862, {
+      s: 1,
+      size: 26,
+      bold: true,
+      color: PALETTE.WARDEN_RED,
+      strokeWidth: 0,
+      align: 'left',
+    });
+
+    // Pneumatic side locks (retract outward at f6..f10)
+    const boltRetract = lockU * 46;
+    for (const yBolt of [620, 1060]) {
+      // Left bolt
+      ctx.fillStyle = PALETTE.SHOP_STEEL;
+      ctx.fillRect(115 - boltRetract, yBolt, 85, 34);
+      ctx.strokeStyle = PALETTE.INK_BLACK;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(115 - boltRetract, yBolt, 85, 34);
+      // Right bolt
+      ctx.fillRect(880 + boltRetract, yBolt, 85, 34);
+      ctx.strokeRect(880 + boltRetract, yBolt, 85, 34);
+    }
+
+    // Center seam & status LED (amber -> white-cyan on unseal)
+    ctx.fillStyle = lockU > 0.5 ? PALETTE.SLIT_WHITE : PALETTE.WARDEN_RED;
+    ctx.beginPath();
+    ctx.arc(540, 1210, 12, 0, Math.PI * 2);
+    ctx.fill();
+    drawGlow(ctx, 540, 1210, 48, lockU > 0.5 ? PALETTE.SLIT_WHITE : PALETTE.WARDEN_RED, 0.7);
+  });
+
+  // Outer armored transport bezel framing the hatch (with panel seams & recessed jambs)
+  const hullGrad = ctx.createLinearGradient(0, 0, W, 0);
+  hullGrad.addColorStop(0, PALETTE.SYSTEM_SILVER);
+  hullGrad.addColorStop(0.15, PALETTE.LAB_WHITE);
+  hullGrad.addColorStop(0.85, PALETTE.LAB_WHITE);
+  hullGrad.addColorStop(1, PALETTE.LAB_SHADOW);
+  ctx.fillStyle = hullGrad;
+  ctx.fillRect(0, 0, 120, 1365);
+  ctx.fillRect(960, 0, 120, 1365);
+  ctx.fillRect(0, 0, W, 335);
+
+  // Recessed chamfered inner frame around hatch opening
+  ctx.fillStyle = PALETTE.RAIN_MID;
+  ctx.beginPath();
+  ctx.moveTo(120, 335);
+  ctx.lineTo(148, 360);
+  ctx.lineTo(148, 1345);
+  ctx.lineTo(120, 1365);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = PALETTE.INK_BLACK;
+  ctx.beginPath();
+  ctx.moveTo(960, 335);
+  ctx.lineTo(932, 360);
+  ctx.lineTo(932, 1345);
+  ctx.lineTo(960, 1365);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = PALETTE.SHOP_STEEL;
+  ctx.beginPath();
+  ctx.moveTo(120, 335);
+  ctx.lineTo(960, 335);
+  ctx.lineTo(932, 360);
+  ctx.lineTo(148, 360);
+  ctx.closePath();
+  ctx.fill();
+
+  // Warning stripes along top lintel and side jambs
+  drawWarningStripes(ctx, 148, 340, 784, 20, 26);
+  drawWarningStripes(ctx, 124, 1140, 22, 205, 18);
+  drawWarningStripes(ctx, 934, 1140, 22, 205, 18);
+
+  // Outer hull panel seams & rivets
+  ctx.strokeStyle = hexToRgba(PALETTE.LAB_SHADOW, 0.7);
+  ctx.lineWidth = 3;
+  for (const hy of [165, 540, 880, 1180]) {
+    ctx.beginPath();
+    ctx.moveTo(0, hy);
+    ctx.lineTo(120, hy);
+    ctx.moveTo(960, hy);
+    ctx.lineTo(W, hy);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(360, 0);
+  ctx.lineTo(360, 335);
+  ctx.moveTo(720, 0);
+  ctx.lineTo(720, 335);
+  ctx.stroke();
+
+  // Rim light on recessed frame inner edges
+  ctx.strokeStyle = hexToRgba(PALETTE.SLIT_WHITE, 0.75);
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(148, 360);
+  ctx.lineTo(148, 1345);
+  ctx.moveTo(932, 360);
+  ctx.lineTo(932, 1345);
+  ctx.stroke();
+
+  ctx.strokeStyle = PALETTE.INK_BLACK;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(145, 360, 790, 990);
+  ctx.strokeRect(120, 335, 840, 1030);
+
+  // Specular highlights on wet white ceramic
+  ctx.fillStyle = hexToRgba(PALETTE.PURE_WHITE, 0.36 + 0.08 * Math.sin(t * 5));
+  ctx.fillRect(160, 380, 14, 920);
+}
+
+function drawPressurizedVaporRoll(ctx, f, t, seed) {
+  if (f < 8) return;
+  const spillU = ease(clamp01((f - 8) / 22), 'easeOutCubic');
+  const rollU = ease(clamp01((f - 28) / 19), 'easeInOutCubic');
+
+  // Steam & frost base jet
+  steamFrost.draw(ctx, {
+    x: 540,
+    y: 1350,
+    width: W,
+    height: H,
+    scale: 3.1 * (0.4 + 0.6 * spillU),
+    state: 'boiler_fog',
+    pose: 'idle',
+    t: t * 1.5,
+    seed,
+  });
+
+  // Foreground 1.6x vapor plumes rolling toward camera lens to fill lower frame for steamWipe
+  const rng = mulberry32(hashSeed(seed, 's22_vapor_roll'));
+  withCleanCtx(ctx, () => {
+    const count = 26;
+    for (let i = 0; i < count; i++) {
+      const rx0 = 80 + rng() * 920;
+      const baseY = 1360 + rng() * 240;
+      const py = lerp(baseY, 1080 + rng() * 760, rollU);
+      const px = rx0 + (rx0 - 540) * 0.25 * rollU + Math.sin(t * 2.5 + i) * 18;
+      const rad = (95 + rng() * 140) * (0.5 + 0.7 * spillU + 0.55 * rollU);
+      const alpha = (0.18 + rng() * 0.18) * spillU * (0.6 + 0.4 * rollU);
+
+      const g = ctx.createRadialGradient(px, py, 0, px, py, rad);
+      g.addColorStop(0, hexToRgba(PALETTE.PURE_WHITE, alpha));
+      g.addColorStop(0.55, hexToRgba(PALETTE.SYSTEM_WHITE, alpha * 0.58));
+      g.addColorStop(1, hexToRgba(PALETTE.SYSTEM_WHITE, 0));
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(px, py, 3 + rng() * 3.5, 0, Math.PI * 2);
+      ctx.arc(px, py, rad, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Lower-frame vapor blanket supporting S22->S23 steamWipe:8f
+    if (rollU > 0.05) {
+      const fogGrad = ctx.createLinearGradient(0, 920, 0, H);
+      fogGrad.addColorStop(0, hexToRgba(PALETTE.SYSTEM_WHITE, 0));
+      fogGrad.addColorStop(0.45, hexToRgba(PALETTE.SYSTEM_WHITE, 0.42 * rollU));
+      fogGrad.addColorStop(1, hexToRgba(PALETTE.PURE_WHITE, 0.78 * rollU));
+      ctx.fillStyle = fogGrad;
+      ctx.fillRect(0, 920, W, H - 920);
     }
   });
 }
 
-export function render(ctx, localT, _frameIdx, env) {
-  // Unison boot stomp impact at localT = 0.95s
-  const stompT = 0.95;
-  const stepU = ease(clamp01(localT / stompT), 'easeInCubic');
-  const bootOffsetY = lerp(-240, 0, stepU);
-  const splashAge = localT - stompT;
+export function draw(ctx, f, env) {
+  const t = env.t;
+  const seed = env.seed ?? 2201;
+  const { kit } = env;
 
-  // Brief impact micro-jolt when 4 boots slam puddle
-  const joltAmp = splashAge >= 0 && splashAge < 0.25 ? (1 - splashAge / 0.25) * 9 : 0;
-  const shake = handheldShake(localT, joltAmp, 16, 2204);
+  // Cadence: 1s (vapor/hatch), 2s (puddle)
+  const f2 = kit.camera_fx.onTwos(f, 2);
+
+  // Contract: 85mm locked slow push 1.00 -> 1.03 linear
+  const cam = {
+    x: 0,
+    y: 0,
+    zoom: lerp(1.0, 1.03, clamp01(f / 47)),
+    dutchDeg: 0,
+  };
 
   withLogical1080(ctx, env, () => {
-    withCameraTransform(ctx, W, H, { x: shake.x, y: shake.y, zoom: 1.0 }, () => {
-      drawFloodedAlleyBg(ctx, localT);
+    withCameraTransform(ctx, W, H, cam, () => {
+      // 1. Alley background (0.4x)
+      const alleyOpts = {
+        width: W,
+        height: H,
+        view: 'establish',
+        state: 'neon_rain',
+        pose: 'cam_center',
+        cam: { ...cam, x: cam.x * 0.4, y: cam.y * 0.4 },
+        t,
+        seed,
+      };
+      rainAlley.drawLayer(ctx, 'sky', alleyOpts);
+      rainAlley.drawLayer(ctx, 'far', alleyOpts);
 
-      // Rear ramp of white hover-transport looming in background mist
+      // Subtle parked transport silhouette in background
       hoverTransport.draw(ctx, {
         x: 540,
-        y: 620,
-        heightPx: 640,
+        y: 880,
+        width: W,
+        height: H,
+        scale: 2.2,
         view: 'front',
-        state: 'landing_vapor',
+        state: 'parked_lights_on',
         pose: 'ramp_open',
-        t: localT,
-        seed: 2201,
-        light: {
-          key: PALETTE.SLIT_WHITE,
-          keyDir: [0, -1],
-          keyIntensity: 0.95,
-          rim: PALETTE.ROOT_CYAN,
-          rimSide: 'both',
-          rimIntensity: 0.35,
-          ambient: 0.24,
-        },
+        t,
+        seed,
       });
 
-      drawRainLayer(
-        ctx,
-        'back',
-        { x: -80, y: -80, w: W + 160, h: H + 160 },
-        { state: 'falling_3layer', pose: 'heavy', t: localT, seed: 2202, s: 1, density: 1.2, wind: 0.16 },
-      );
+      // 2. Hatch CU (1.0x)
+      drawWhiteHatchCloseUp(ctx, f, t);
 
-      drawGroundSteam(ctx, localT);
-      drawRampFloodCones(ctx, localT);
+      // Wet black asphalt at bottom of frame + cold light spill from open hatch
+      const asphaltGrad = ctx.createLinearGradient(0, 1340, 0, H);
+      asphaltGrad.addColorStop(0, PALETTE.INK_BLACK);
+      asphaltGrad.addColorStop(1, PALETTE.RAIN_BG);
+      ctx.fillStyle = asphaltGrad;
+      ctx.fillRect(0, 1340, W, H - 1340);
 
-      // Two armored Warden troopers descending the ramp in mist behind the foreground boot line
-      for (const [tx, ty, facing, seed] of [
-        [340, 1085, 1, 221],
-        [740, 1085, -1, 222],
-      ]) {
+      const spillU = ease(clamp01((f - 10) / 18), 'easeInOutCubic');
+      if (spillU > 0.02) {
         withCleanCtx(ctx, () => {
-          ctx.globalAlpha = 0.72;
-          grunts.draw(ctx, {
-            x: tx,
-            y: ty + bootOffsetY * 0.28,
-            heightPx: 500,
-            view: 'front',
-            state: 'patrol',
-            pose: 'charge_baton',
-            expression: 'visored_blank',
-            facing,
-            t: localT,
-            seed,
-            light: {
-              key: PALETTE.SLIT_WHITE,
-              keyDir: [0, -1],
-              keyIntensity: 0.65,
-              rim: PALETTE.BATON_ARC,
-              rimSide: 'both',
-              rimIntensity: 0.55,
-              ambient: 0.14,
-            },
-          });
-          // Subtle blue-white baton arc glow in the mist
-          const arcPulse = 0.65 + 0.35 * Math.sin(localT * 18 + seed);
-          drawGlow(ctx, tx + facing * 42, ty - 420 + bootOffsetY * 0.28, 42, PALETTE.BATON_ARC, 0.38 * arcPulse);
+          const spillGrad = ctx.createLinearGradient(540, 1340, 540, H);
+          spillGrad.addColorStop(0, hexToRgba(PALETTE.SLIT_WHITE, 0.52 * spillU));
+          spillGrad.addColorStop(0.55, hexToRgba(PALETTE.ROOT_CYAN_PALE, 0.24 * spillU));
+          spillGrad.addColorStop(1, hexToRgba(PALETTE.SLIT_WHITE, 0));
+          ctx.fillStyle = spillGrad;
+          ctx.beginPath();
+          ctx.moveTo(150, 1340);
+          ctx.lineTo(930, 1340);
+          ctx.lineTo(1080, H);
+          ctx.lineTo(0, H);
+          ctx.closePath();
+          ctx.fill();
+          drawGlow(ctx, 540, 1460, 340, PALETTE.SLIT_WHITE, 0.25 * spillU);
         });
       }
 
-      // Extra mist band blending mid-ground troopers into foreground puddle plane
-      const midMist = ctx.createLinearGradient(0, 1020, 0, 1180);
-      midMist.addColorStop(0, hexToRgba(PALETTE.FROST_ICE, 0));
-      midMist.addColorStop(0.5, hexToRgba(PALETTE.FROST_ICE, 0.16));
-      midMist.addColorStop(1, hexToRgba(PALETTE.RAIN_MID, 0));
-      ctx.fillStyle = midMist;
-      ctx.fillRect(0, 1020, W, 160);
+      // Puddle ripples on 2s cadence
+      kit.physics.ripples(ctx, {
+        x: 540,
+        y: 1520,
+        frame: f2,
+        at: 10,
+        radius: 220,
+        count: 5,
+        seed: seed + 7,
+        color: PALETTE.SLIT_WHITE,
+      });
 
-      // Four synchronized matte-black armored boots stepping into standing water (>=25% frame height)
-      const bootXs = [165, 410, 670, 915];
-      const groundY = 1525;
-      for (let i = 0; i < bootXs.length; i++) {
-        const bx = bootXs[i];
-        const baseY = groundY + (i === 1 || i === 2 ? 36 : -16);
-        const by = baseY + bootOffsetY;
+      // 3. Rain: f0-f5 dead stillness (quiver_halt), then 1s rain streaks
+      const rainState = f <= 5 ? 'quiver_halt' : 'falling_3layer';
+      rainSystem.drawRainLayer(ctx, 'mid', { x: 0, y: 0, w: W, h: H }, {
+        state: rainState,
+        pose: 'heavy',
+        t: f <= 5 ? 0 : t,
+        seed,
+        cam,
+      });
 
-        drawSoftShadow(ctx, bx, baseY - 38, 95, 24, 0.68, PALETTE.INK_BLACK);
+      // 4. Pressurized vapor (1.6x) rolling toward lens
+      drawPressurizedVaporRoll(ctx, f, t, seed);
 
-        grunts.draw(ctx, {
-          x: bx,
-          y: by,
-          heightPx: 620,
-          view: 'boots_water',
-          state: 'patrol',
-          pose: 'boots_splash',
-          facing: i < 2 ? 1 : -1,
-          t: localT,
-          seed: 2210 + i,
-          light: {
-            key: PALETTE.SLIT_WHITE,
-            keyDir: [0.1, -0.95],
-            keyIntensity: 0.9,
-            rim: PALETTE.BATON_ARC,
-            rimSide: i < 2 ? 'right' : 'left',
-            rimIntensity: 0.45,
-            ambient: 0.18,
-          },
-        });
-
-        drawUnisonSplash(ctx, bx, baseY - 52, splashAge, 2230 + i);
-      }
-
-      // Mid & foreground rain streaks catching floodlight
-      drawRainLayer(
-        ctx,
-        'mid',
-        { x: -80, y: -80, w: W + 160, h: H + 160 },
-        { state: 'falling_3layer', pose: 'heavy', t: localT, seed: 2203, s: 1, density: 1.25, wind: 0.16 },
-      );
-      drawRainLayer(
-        ctx,
-        'fg',
-        { x: -80, y: -80, w: W + 160, h: H + 160 },
-        { state: 'falling_3layer', pose: 'heavy', t: localT, seed: 2204, s: 1, density: 1.0, wind: 0.16 },
-      );
+      // Foreground rain streaks across hatch & steam
+      rainSystem.drawRainLayer(ctx, 'fg', { x: 0, y: 0, w: W, h: H }, {
+        state: rainState,
+        pose: 'heavy',
+        t: f <= 5 ? 0 : t,
+        seed: seed + 13,
+        cam,
+      });
     });
   });
 }

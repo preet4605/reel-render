@@ -1,103 +1,203 @@
 /**
- * S14 (43.0–46.0 s) — MS · handheld
- * Val reaches down to pick up his battered tin mug from the bench, closing off
- * the subject behind routine. He lifts it, feels its lukewarm metal, sets it down.
+ * S14 (0:35.2–0:37.2, 60 f) — WS · Shutter Slit POV
+ * Through the horizontal shutter slit (letterbox 0.42): street crowd splits into
+ * doorways as the matte-black Inquisition armored transport descends over flooded
+ * asphalt, hydraulic legs extend (f18), thrusters blast rain outward (f7-f34),
+ * slams down at f30, rear ramp drops (f36-f49).
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
-import { clamp01, drawGlow, hexToRgba, withCleanCtx } from '../../assets/core.mjs';
-import * as valChar from '../../assets/characters/val.mjs';
-import * as tinMug from '../../assets/props/tin_mug.mjs';
-import { ease, handheldShake, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
 import {
-  drawShopScene,
-  drawSoftVignette,
-  H,
-  LIGHT_WARM_SHOP,
-  W,
-} from './_shop_common.mjs';
+  clamp01,
+  easeInOutQuad,
+  easeOutCubic,
+  hexToRgba,
+  lerp,
+  withCleanCtx,
+} from '../../assets/core.mjs';
+import * as rainAlley from '../../assets/envs/rain_alley.mjs';
+import * as bystanders from '../../assets/characters/bystanders.mjs';
+import * as hoverTransport from '../../assets/props/hover_transport.mjs';
+import * as rainSystem from '../../assets/fx/rain_system.mjs';
+import * as steamAndFrost from '../../assets/fx/steam_and_frost.mjs';
+import {
+  handheldShake,
+  letterbox,
+  withCameraTransform,
+  withLogical1080,
+} from '../lib/camera.mjs';
+
+const W = 1080;
+const H = 1920;
 
 export const meta = {
   id: 'S14',
-  start: 43.0,
-  dur: 3.0,
-  desc: 'MS handheld: Val picks up tin mug from bench, sets it back down after 1.5 s beat.',
-  captions: [
-    { t0: 1.80, t1: 2.95, text: 'Chai thandi ho gayi.' },
-  ],
-  sfx: ['soft hollow clack of tin mug', '1.5 s silence before line'],
-  vo: ['VAL: Chai thandi ho gayi.'],
+  frames: 60,
+  satsuei: 'alley_rain',
+  captions: [],
 };
 
-export function render(ctx, localT, _frameIdx, env) {
-  const shake = handheldShake(localT, 2.5, 0.8, 1401);
-  // Lift mug 0.25s..1.25s, set down 1.25s..1.75s
-  let mugLift = 0;
-  if (localT < 0.85) {
-    mugLift = ease(clamp01((localT - 0.15) / 0.7), 'easeOutCubic') * 42;
-  } else if (localT < 1.65) {
-    mugLift = (1 - ease(clamp01((localT - 0.85) / 0.7), 'easeInOutQuad')) * 42;
-  }
+const ALLEY_LIGHT = Object.freeze({
+  key: PALETTE.SLIT_WHITE,
+  keyDir: [-0.45, -0.85],
+  keyIntensity: 0.78,
+  rim: PALETTE.ROOT_CYAN,
+  rimSide: 'right',
+  rimIntensity: 0.55,
+  ambient: 0.18,
+});
+
+export function draw(ctx, f, env) {
+  const { fps, t, seed, kit } = env;
+  const { onTwos } = kit.camera_fx;
+  const { impactShake } = kit.impact;
+  const { ripples } = kit.physics;
+
+  // Camera: slit POV handheld 2 px + 5-frame vertical impact jolt f30-f35 (decay to f37)
+  const hh = handheldShake(t, 2.0, 1.1, seed);
+  const slam = impactShake(f, { at: 30, ampPx: 6, decayFrames: 8, freqHz: 18, seed });
+  const vertJolt = (f >= 30 && f <= 35) ? Math.sin(((f - 30) / 5) * Math.PI) * 9 : 0;
+  const cam = {
+    x: hh.x + slam.x,
+    y: hh.y + slam.y + vertJolt,
+    zoom: 1.0,
+    shakeX: 0,
+    shakeY: 0,
+    dutchDeg: 0,
+  };
+
+  const f2 = onTwos(f);
+  const t2 = f2 / fps;
+
+  // Transport descent (f0-f30) -> ground slam f30 -> ramp drop f36-f49 -> settle
+  const landU = clamp01(f / 30);
+  const shipX = lerp(740, 540, easeOutCubic(landU));
+  const shipY = lerp(690, 960, easeInOutQuad(landU));
+  const shipScale = lerp(0.86, 1.18, easeOutCubic(landU));
+  const shipPose = f >= 36 ? 'ramp_open' : (f2 >= 18 && f2 < 30 ? 'landing' : 'idle');
+  const shipState = f < 41 ? 'landing_vapor' : 'parked_lights_on';
+
+  // Crowd scatters left/right into alcoves f0-f24
+  const scatterU = clamp01(f / 24);
+  const leftCrowdX = lerp(390, 145, easeOutCubic(scatterU));
+  const rightCrowdX = lerp(690, 935, easeOutCubic(scatterU));
+
+  const sub = env.layer('subject');
+  const subCtx = sub.getContext('2d');
 
   withLogical1080(ctx, env, () => {
-    const cam = { x: 120 + shake.x, y: 70 + shake.y, zoom: 1.12, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+    const envOpts = { width: W, height: H, view: 'perspective', state: 'neon_rain', pose: 'cam_center', cam, t, seed };
+    rainAlley.drawLayer(ctx, 'sky', envOpts);
+    rainAlley.drawLayer(ctx, 'far', envOpts);
+    rainAlley.drawLayer(ctx, 'mid', envOpts);
 
-    drawShopScene(ctx, { state: 'tungsten_warm', cam, t: localT, seed: 1401, skipNear: true }, () => {
-      withCameraTransform(ctx, W, H, { x: shake.x, y: shake.y, zoom: 1.0 }, () => {
-        // Val MS right third facing left toward bench
-        valChar.draw(ctx, {
-          x: 705,
-          y: 1975,
-          scale: 3.4,
-          view: '3/4',
-          state: 'vest',
-          pose: 'stand_idle',
-          expression: 'neutral_tired',
-          facing: -1,
-          t: localT,
-          seed: 1401,
-          light: LIGHT_WARM_SHOP,
-        });
+    // Thruster rain wash ripples on asphalt (f7-f34)
+    if (f >= 7 && f <= 45) {
+      withCameraTransform(ctx, W, H, cam, () => {
+        ripples(ctx, { x: shipX - 110, y: 1170, frame: f, at: 12, count: 4, seed: seed + 1, size: 1.4 });
+        ripples(ctx, { x: shipX + 110, y: 1170, frame: f, at: 18, count: 4, seed: seed + 2, size: 1.4 });
+        ripples(ctx, { x: shipX, y: 1190, frame: f, at: 30, count: 5, seed: seed + 3, size: 1.8 });
+      });
+    }
 
-        // Bench surface edge in lower third
-        withCleanCtx(ctx, () => {
-          const benchGrad = ctx.createLinearGradient(0, 1290, 0, 1520);
-          benchGrad.addColorStop(0, PALETTE.SHOP_STEEL);
-          benchGrad.addColorStop(0.2, PALETTE.SHOP_RUST);
-          benchGrad.addColorStop(1, PALETTE.INK_BLACK);
-          ctx.fillStyle = benchGrad;
-          ctx.fillRect(140, 1295, 760, 260);
-          ctx.strokeStyle = PALETTE.INK_BLACK;
-          ctx.lineWidth = 4;
-          ctx.strokeRect(140, 1295, 760, 260);
-        });
+    // Subject layer: scattering crowd + armored transport
+    subCtx.save();
+    subCtx.scale(env.scale ?? 1, env.scale ?? 1);
+    withCameraTransform(subCtx, W, H, cam, () => {
+      bystanders.draw(subCtx, {
+        x: leftCrowdX,
+        y: 1150,
+        scale: 0.72,
+        view: 'back',
+        state: 'doorway_watchers',
+        pose: 'coat_worker',
+        t,
+        seed: seed + 4,
+        light: ALLEY_LIGHT,
+      });
+      bystanders.draw(subCtx, {
+        x: rightCrowdX,
+        y: 1155,
+        scale: 0.74,
+        view: 'back',
+        state: 'doorway_watchers',
+        pose: 'hooded_youth',
+        t,
+        seed: seed + 5,
+        light: ALLEY_LIGHT,
+      });
 
-        // Battered tin mug on bench edge (cold_still tea)
-        tinMug.draw(ctx, {
-          x: 475,
-          y: 1235 - mugLift,
-          scale: 1.45,
-          view: '3/4',
-          state: 'cold_still',
-          t: localT,
-          seed: 1402,
-          light: LIGHT_WARM_SHOP,
-        });
+      // Hydraulic struts unfolding indicator (2s)
+      if (f2 >= 18) {
+        const strutDrop = clamp01((f2 - 18) / 10) * 34;
+        subCtx.strokeStyle = PALETTE.SHOP_STEEL_LIGHT;
+        subCtx.lineWidth = 6;
+        for (const sx of [-120, 120]) {
+          subCtx.beginPath();
+          subCtx.moveTo(shipX + sx, shipY + 30);
+          subCtx.lineTo(shipX + sx * 1.08, shipY + 55 + strutDrop);
+          subCtx.stroke();
+        }
+      }
 
-        // Warm tungsten pool on knuckles and mug
-        withCleanCtx(ctx, () => {
-          ctx.globalCompositeOperation = 'lighter';
-          drawGlow(ctx, 510, 1240, 260, PALETTE.HEAT_AMBER, 0.24);
-        });
+      hoverTransport.draw(subCtx, {
+        x: shipX,
+        y: shipY,
+        scale: shipScale,
+        view: '3/4',
+        state: shipState,
+        pose: shipPose,
+        t: f >= 18 && f < 36 ? t2 : t,
+        seed: seed + 6,
+        light: ALLEY_LIGHT,
       });
     });
+    subCtx.restore();
 
-    // Blurred foreground tool rack edge on far left
-    withCleanCtx(ctx, () => {
-      ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.85);
-      ctx.fillRect(-10, 0, 68, H);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(sub, 0, 0);
+    ctx.restore();
+
+    // Undercarriage steam billowing after slam (f30-f59)
+    if (f >= 30) {
+      withCameraTransform(ctx, W, H, cam, () => {
+        steamAndFrost.draw(ctx, {
+          x: shipX,
+          y: 1130,
+          scale: 1.45,
+          state: 'boiler_fog',
+          t,
+          seed: seed + 7,
+        });
+      });
+    }
+
+    // Radial thruster rain blast (f7-f34) + 3-layer alley rain
+    rainSystem.drawRainLayer(ctx, 'fg', { x: 0, y: 0, w: W, h: H }, {
+      state: 'falling_3layer',
+      pose: f >= 7 && f <= 34 ? 'wind_gust' : 'heavy',
+      t,
+      seed: seed + 8,
+      cam,
+      wind: f >= 7 && f <= 34 ? 0.35 : 0.16,
     });
 
-    drawSoftVignette(ctx, 0.5);
+    // Horizontal shutter slit letterbox mask (0.42 open ratio) + corrugated slit edge (1.6x)
+    letterbox(ctx, W, H, 0.42, PALETTE.INK_BLACK);
+
+    const openH = H * 0.42;
+    const barH = (H - openH) * 0.5;
+    withCleanCtx(ctx, () => {
+      const edgeY = cam.y * 0.6;
+      ctx.strokeStyle = hexToRgba(PALETTE.SLIT_WHITE, 0.32);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, barH + edgeY);
+      ctx.lineTo(W, barH + edgeY);
+      ctx.moveTo(0, H - barH + edgeY);
+      ctx.lineTo(W, H - barH + edgeY);
+      ctx.stroke();
+    });
   });
 }

@@ -1,20 +1,29 @@
 /**
- * S10 (29.0–32.0 s) — MCU · handheld
- * Ser leans forward slightly on the stool, eyes sharp despite her exhaustion,
- * glancing from Val's steady hands (wiping flux with a grease rag) up to his face.
+ * S10 (0:27.4–0:29.2, 54 f) — MS · The Mug Slide
+ * Val behind the bench; Ser's kids' crayon drawing taped by the shop door (0.4x).
+ * Val's eyes drop to the dead chip, jaw tightens (f10), then flicks the battered
+ * tin mug sliding across the steel bench toward Ser (f18–f34).
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
-import { clamp01, drawGlow, hexToRgba, withCleanCtx } from '../../assets/core.mjs';
-import * as serChar from '../../assets/characters/ser.mjs';
-import * as greaseRag from '../../assets/props/grease_rag.mjs';
 import {
-  ease,
-  handheldShake,
+  clamp01,
+  easeOutCubic,
+  hexToRgba,
+  lerp,
+  withCleanCtx,
+} from '../../assets/core.mjs';
+import * as valsShop from '../../assets/envs/vals_shop.mjs';
+import * as valChar from '../../assets/characters/val.mjs';
+import * as tinMug from '../../assets/props/tin_mug.mjs';
+import {
+  pushIn,
+  sway as camSway,
   withCameraTransform,
   withLogical1080,
 } from '../lib/camera.mjs';
 import {
+  drawLampFlickerOverlay,
   drawShopScene,
   drawSoftVignette,
   H,
@@ -24,74 +33,207 @@ import {
 
 export const meta = {
   id: 'S10',
-  start: 29.0,
-  dur: 3.0,
-  desc: 'MCU handheld: Ser leans forward on stool, watching Val wipe solder flux with grease rag.',
-  captions: [
-    { t0: 0.30, t1: 1.70, text: 'Teen shift… port pe hi\nchalti hai.' },
-    { t0: 1.85, t1: 2.85, text: 'Bada ustaad banta hai…' },
-  ],
-  sfx: ['rag wiping skin', 'soft sigh of steam from bench pipe'],
-  vo: ['SER: Teen shift… port pe hi chalti hai. Bada ustaad banta hai…'],
+  frames: 54,
+  satsuei: 'shop_night',
+  captions: [],
 };
 
-export function render(ctx, localT, _frameIdx, env) {
-  const t01 = clamp01(localT / meta.dur);
-  const shake = handheldShake(localT, 2.2, 0.8, 1010);
-  const leanX = ease(t01, 'easeOutCubic') * 18;
-  const leanY = ease(t01, 'easeOutCubic') * 8;
+function drawCrayonDrawing(ctx, x, y, scale = 1) {
+  withCleanCtx(ctx, () => {
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.rotate(-0.04);
+
+    // Taped paper sheet
+    ctx.fillStyle = PALETTE.SYSTEM_WHITE;
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 2;
+    ctx.fillRect(-38, -48, 76, 96);
+    ctx.strokeRect(-38, -48, 76, 96);
+
+    // Masking tape strips
+    ctx.fillStyle = hexToRgba(PALETTE.HEAT_AMBER, 0.72);
+    ctx.fillRect(-16, -54, 32, 11);
+
+    // Childlike crayon stick figures (mother + 2 kids + sun/heart)
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = PALETTE.ALERT_RED;
+    ctx.beginPath();
+    ctx.arc(0, -14, 9, 0, Math.PI * 2);
+    ctx.moveTo(0, -5);
+    ctx.lineTo(0, 22);
+    ctx.moveTo(-12, 6);
+    ctx.lineTo(12, 6);
+    ctx.moveTo(0, 22);
+    ctx.lineTo(-9, 36);
+    ctx.moveTo(0, 22);
+    ctx.lineTo(9, 36);
+    ctx.stroke();
+
+    ctx.strokeStyle = PALETTE.ROOT_CYAN;
+    ctx.lineWidth = 2.5;
+    for (const dx of [-20, 20]) {
+      ctx.beginPath();
+      ctx.arc(dx, 6, 5.5, 0, Math.PI * 2);
+      ctx.moveTo(dx, 11.5);
+      ctx.lineTo(dx, 28);
+      ctx.moveTo(dx - 6, 17);
+      ctx.lineTo(dx + 6, 17);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = PALETTE.HEAT_AMBER;
+    ctx.beginPath();
+    ctx.arc(22, -30, 7, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+export function draw(ctx, f, env) {
+  const { fps, t, seed, kit, motion } = env;
+  const { onTwos, onThrees } = kit.camera_fx;
+  const t01 = clamp01(f / (meta.frames - 1));
+
+  // Camera: living sway +/-3 px @ 0.35 Hz + 1.00 -> 1.03 micro-push (smooth on 1s)
+  const sw = camSway(t, 3, 2.2, 0.35, seed);
+  const zoom = pushIn(t01, 0.03, 'easeInOutQuad');
+  const cam = { x: sw.x, y: sw.y, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+
+  // Pose cadences: 2s for hand/mug, 3s for posture
+  const f2 = onTwos(f);
+  const t2 = f2 / fps;
+  const f3 = onThrees(f);
+  const t3 = f3 / fps;
+
+  // Val posture slump 3 px from f25 onward (on 3s)
+  const slumpU = f3 >= 25 ? clamp01((f3 - 25) / 10) : 0;
+  const slumpY = slumpU * 3;
+  const valBreath = motion.breath(t3, { rate: 0.22, amp: 0.85 });
+  const valSway = motion.sway(t3, seed + 11, 0.45);
+  const blinkVal = (f >= 40 && f <= 43) ? Math.sin(((f - 40) / 3) * Math.PI) : 0;
+
+  // Mug slide choreography on 2s:
+  // f0-f15 still -> f15-f17 anticipation (+12 px right) -> f18-f34 slide left -> f34-f38 settle
+  let mugX = 685;
+  let mugY = 1320;
+  let mugRot = 0;
+  if (f2 >= 15 && f2 < 18) {
+    const u = (f2 - 15) / 3;
+    mugX = lerp(685, 697, u);
+  } else if (f2 >= 18 && f2 <= 34) {
+    const u = easeOutCubic((f2 - 18) / 16);
+    mugX = lerp(697, 255, u);
+    mugRot = -0.025 * Math.sin(u * Math.PI);
+  } else if (f2 > 34 && f2 <= 40) {
+    const u = (f2 - 34) / 6;
+    mugX = lerp(255, 263, easeOutCubic(u));
+  } else if (f2 > 40) {
+    mugX = 263;
+  }
+
+  // Val's wrist flick offset on 2s
+  const handFlickX = f2 >= 16 && f2 <= 26
+    ? Math.sin(((f2 - 16) / 10) * Math.PI) * -55
+    : 0;
+
+  const anchors = valsShop.getAnchors(W, H);
+  const sub = env.layer('subject');
+  const subCtx = sub.getContext('2d');
 
   withLogical1080(ctx, env, () => {
-    const cam = { x: -140 + shake.x, y: 120 + shake.y, zoom: 1.18, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+    drawShopScene(ctx, { state: 'tungsten_warm', cam, t, seed }, (midCtx) => {
+      // Far layer (0.4x): Ser's kids' crayon drawing taped by the shop door
+      withCameraTransform(midCtx, W, H, { x: cam.x * 0.4, y: cam.y * 0.4, zoom: 1 + (zoom - 1) * 0.4 }, () => {
+        drawCrayonDrawing(midCtx, 235, 760, 0.95);
+      });
 
-    drawShopScene(ctx, { state: 'tungsten_warm', cam, t: localT, seed: 1010 }, () => {
-      withCameraTransform(ctx, W, H, { x: shake.x, y: shake.y, zoom: 1.0 }, () => {
-        // Ser MCU in left third, facing right toward Val's empty negative space
-        serChar.draw(ctx, {
-          x: 345 + leanX,
-          y: 2295 + leanY,
-          scale: 4.5,
+      // Mid layer (1.0x): Val behind the workbench
+      subCtx.save();
+      subCtx.scale(env.scale ?? 1, env.scale ?? 1);
+      withCameraTransform(subCtx, W, H, { x: cam.x, y: cam.y, zoom }, () => {
+        valChar.draw(subCtx, {
+          x: anchors.valSpot.x + 25 + valSway.x,
+          y: anchors.valSpot.y + 45 + valBreath.shoulderY + slumpY,
+          scale: 2.08,
           view: '3/4',
-          state: 'default',
-          pose: 'sit_stool',
-          expression: 'tired_wry',
-          facing: 1,
-          t: localT,
-          seed: 1010,
+          state: 'vest',
+          pose: 'stool_solder',
+          expression: f >= 10 ? 'focused' : 'neutral_tired',
+          facing: -1,
+          blink: blinkVal,
+          headTurn: f >= 10 ? -0.15 : 0,
+          t: t3,
+          seed: seed + 1,
+          physics: { t: t3, vel: { x: valSway.x * 4, y: slumpU * 6 }, wind: { dir: 0, strength: 0.08 }, seed: seed + 1 },
           light: LIGHT_WARM_SHOP,
         });
+      });
+      subCtx.restore();
 
-        // Warm bench tungsten bounce on Ser's face & collar
-        withCleanCtx(ctx, () => {
-          ctx.globalCompositeOperation = 'lighter';
-          drawGlow(ctx, 560, 920, 320, PALETTE.HEAT_AMBER, 0.18);
+      // Composite subject layer
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(sub, 0, 0);
+      ctx.restore();
+
+      // Near layer (1.3x): Steel bench edge, chip tray, Val's flicking wrist, sliding tin mug
+      withCameraTransform(midCtx, W, H, { x: cam.x * 1.3, y: cam.y * 1.3, zoom: 1 + (zoom - 1) * 1.3 }, () => {
+        // Steel workbench surface
+        const benchGrad = midCtx.createLinearGradient(0, 1260, 0, 1620);
+        benchGrad.addColorStop(0, PALETTE.SHOP_STEEL);
+        benchGrad.addColorStop(0.18, PALETTE.RAIN_MID);
+        benchGrad.addColorStop(1, PALETTE.INK_BLACK);
+        midCtx.fillStyle = benchGrad;
+        midCtx.fillRect(-40, 1265, W + 80, 420);
+
+        midCtx.strokeStyle = PALETTE.SHOP_STEEL_LIGHT;
+        midCtx.lineWidth = 4;
+        midCtx.beginPath();
+        midCtx.moveTo(-40, 1265);
+        midCtx.lineTo(W + 40, 1265);
+        midCtx.stroke();
+
+        // Dead chip tray on right
+        midCtx.fillStyle = PALETTE.RAIN_BG;
+        midCtx.strokeStyle = PALETTE.INK_BLACK;
+        midCtx.lineWidth = 3;
+        midCtx.beginPath();
+        midCtx.roundRect(740, 1315, 190, 56, 8);
+        midCtx.fill();
+        midCtx.stroke();
+
+        // Val's wrist/hand flicking the mug
+        midCtx.save();
+        midCtx.translate(770 + handFlickX, 1298);
+        midCtx.fillStyle = PALETTE.SKIN_VAL;
+        midCtx.strokeStyle = PALETTE.INK_BLACK;
+        midCtx.lineWidth = 3;
+        midCtx.beginPath();
+        midCtx.roundRect(-28, -16, 64, 30, 12);
+        midCtx.fill();
+        midCtx.stroke();
+        midCtx.restore();
+
+        // Sliding tin mug
+        midCtx.save();
+        midCtx.translate(mugX, mugY);
+        midCtx.rotate(mugRot);
+        tinMug.draw(midCtx, {
+          x: 0,
+          y: 0,
+          scale: 0.92,
+          view: '3/4',
+          state: 'cold_still',
+          t: t2,
+          seed: seed + 2,
+          light: LIGHT_WARM_SHOP,
         });
+        midCtx.restore();
       });
     });
 
-    // Foreground out-of-focus grease rag in Val's hand on lower-right
-    withCleanCtx(ctx, () => {
-      const wipeX = Math.sin(localT * 5.2) * 14;
-      const wipeY = Math.cos(localT * 4.4) * 6;
-      ctx.globalAlpha = 0.88;
-      greaseRag.draw(ctx, {
-        x: 840 + wipeX + shake.x * 1.4,
-        y: 1290 + wipeY + shake.y * 1.4,
-        scale: 1.75,
-        view: '3/4',
-        state: 'default',
-        t: localT,
-        seed: 1011,
-        dof: 0.55,
-        light: LIGHT_WARM_SHOP,
-      });
-      // Val's dark gloved forearm edge
-      ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.82);
-      ctx.beginPath();
-      ctx.ellipse(995 + wipeX * 0.6, 1480 + wipeY * 0.6, 130, 85, -0.45, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    drawSoftVignette(ctx, 0.48);
+    drawLampFlickerOverlay(ctx, t, 0.08, seed + 3);
+    drawSoftVignette(ctx, 0.42);
   });
 }

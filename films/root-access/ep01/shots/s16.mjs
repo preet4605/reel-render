@@ -1,94 +1,184 @@
 /**
- * S16 (50.0–54.0 s) — MWS · static
- * Both Val and Ser freeze in place across the workshop. Underneath the closed
- * corrugated iron shutter, a stark cold-white beam leaks across the oily floor.
- * Dust motes quiver in the cold white light creeping across the floor.
+ * S16 (0:38.8–0:40.8, 60 f) — CU Low-Angle · Baton Arming
+ * Lead grunt's gauntlet raises magnetic riot baton; cyan-white arcs snap at f30;
+ * helmet snaps 15 deg down-left toward Kael on 4-frame punch-in (f30-f34).
+ * Voice: EP01_L16 GRUNT "Audit hai. Surrender karo." (f8-f50) — pulsing helmet speaker/visor.
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
-import { clamp01 } from '../../assets/core.mjs';
-import * as serChar from '../../assets/characters/ser.mjs';
-import * as valChar from '../../assets/characters/val.mjs';
-import * as valsShop from '../../assets/envs/vals_shop.mjs';
-import { handheldShake, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
 import {
-  drawLampFlickerOverlay,
-  drawShopScene,
-  drawSoftVignette,
-  drawTremorDust,
-  drawUnderShutterBeam,
-  H,
-  LIGHT_WARM_SHOP,
-  W,
-} from './_shop_common.mjs';
+  clamp01,
+  easeInOutQuad,
+  easeOutCubic,
+  hexToRgba,
+  lerp,
+  withCleanCtx,
+} from '../../assets/core.mjs';
+import * as rainAlley from '../../assets/envs/rain_alley.mjs';
+import * as grunts from '../../assets/characters/grunts.mjs';
+import * as stunBaton from '../../assets/props/stun_baton.mjs';
+import * as plasmaAndSparks from '../../assets/fx/plasma_and_sparks.mjs';
+import * as rainSystem from '../../assets/fx/rain_system.mjs';
+import {
+  withCameraTransform,
+  withLogical1080,
+} from '../lib/camera.mjs';
+
+const W = 1080;
+const H = 1920;
 
 export const meta = {
   id: 'S16',
-  start: 50.0,
-  dur: 4.0,
-  desc: 'MWS static: Val and Ser freeze; cold-white beam slices under shutter across oily floor.',
-  captions: [],
-  sfx: ['deep hover-turbine hum whining down', 'hydraulic hiss', 'rain hissing on hot thrusters'],
-  vo: [],
+  frames: 60,
+  satsuei: 'alley_rain',
+  captions: [
+    { t0: 8 / 30, t1: 52 / 30, text: 'Audit hai. Surrender karo.' },
+  ],
 };
 
-export function render(ctx, localT, _frameIdx, env) {
-  const t01 = clamp01(localT / meta.dur);
-  const shake = handheldShake(localT, 1.8 + t01 * 2.5, 1.8, 1601);
-  const anchors = valsShop.getAnchors(W, H);
+const ALLEY_LIGHT = Object.freeze({
+  key: PALETTE.SLIT_WHITE,
+  keyDir: [-0.4, -0.85],
+  keyIntensity: 0.78,
+  rim: PALETTE.ROOT_CYAN,
+  rimSide: 'right',
+  rimIntensity: 0.7,
+  ambient: 0.16,
+});
+
+function sampleGruntSpeechPulse(f, env) {
+  try {
+    const m = env.lipsync.mouthAt(env.globalT, 'GRUNT');
+    if (m && m.talking) return m.open;
+  } catch {
+    // Fallback if WAV missing or empty
+  }
+  if (f >= 8 && f <= 50) {
+    // 2-phrase cadence with 200ms (6f) beat after "Audit hai." (~f24-f30)
+    if (f >= 24 && f <= 29) return 0.08;
+    return 0.35 + 0.65 * Math.abs(Math.sin((f - 8) * 0.75));
+  }
+  return 0;
+}
+
+export function draw(ctx, f, env) {
+  const { fps, t, seed, kit } = env;
+  const { onTwos } = kit.camera_fx;
+
+  // Camera: slow push 1.00->1.04 f0-f29, 4-frame punch-in 1.04->1.14 f30-f34, hold 1.14->1.16
+  let zoom = 1.0;
+  if (f < 30) {
+    zoom = lerp(1.0, 1.04, f / 29);
+  } else if (f <= 34) {
+    zoom = lerp(1.04, 1.14, easeOutCubic((f - 30) / 4));
+  } else {
+    zoom = lerp(1.14, 1.16, (f - 34) / 25);
+  }
+  const cam = { x: 0, y: 0, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+
+  const f2 = onTwos(f);
+  const t2 = f2 / fps;
+
+  // Baton swing up into vertical lock (f0-f24), arcs active from f30
+  const raiseU = clamp01(f2 / 24);
+  const batonAngle = lerp(0.85, -0.18, easeInOutQuad(raiseU));
+  const batonX = lerp(700, 650, easeInOutQuad(raiseU));
+  const batonY = lerp(1240, 880, easeInOutQuad(raiseU));
+  const arcsOn = f >= 30;
+
+  // Helmet snaps 15 deg down-left toward Kael at f30 (on 2s)
+  const headSnapU = f2 >= 30 ? clamp01((f2 - 30) / 6) : 0;
+  const headTilt = lerp(0, -0.18, easeOutCubic(headSnapU));
+
+  const speakerPulse = sampleGruntSpeechPulse(f, env);
+  const squelchFlicker = (f === 7 || f === 51) ? 1 : 0;
+
+  const sub = env.layer('subject');
+  const subCtx = sub.getContext('2d');
 
   withLogical1080(ctx, env, () => {
-    const cam = { x: shake.x, y: shake.y, zoom: 1.0, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+    const envOpts = { width: W, height: H, view: 'perspective', state: 'neon_rain', pose: 'cam_center', cam, t, seed };
+    rainAlley.drawLayer(ctx, 'sky', envOpts);
+    rainAlley.drawLayer(ctx, 'far', envOpts);
+    rainAlley.drawLayer(ctx, 'mid', envOpts);
 
-    drawShopScene(ctx, { state: 'tungsten_warm', cam, t: localT, seed: 1601 }, () => {
-      withCameraTransform(ctx, W, H, { x: shake.x, y: shake.y, zoom: 1.0 }, () => {
-        // Cold-white under-shutter beam creeping across floor between them
-        drawUnderShutterBeam(ctx, localT, 0.95, 0.25 + t01 * 0.75);
+    // Subject layer (1.0x): Lead grunt CU low-angle + pulsing helmet speaker/visor
+    subCtx.save();
+    subCtx.scale(env.scale ?? 1, env.scale ?? 1);
+    withCameraTransform(subCtx, W, H, cam, () => {
+      subCtx.save();
+      subCtx.translate(470, 950);
+      subCtx.rotate(headTilt);
+      grunts.draw(subCtx, {
+        x: 0,
+        y: 0,
+        scale: 1.55,
+        view: 'cu',
+        state: 'patrol',
+        pose: 'charge_baton',
+        expression: 'visored_blank',
+        t: t2,
+        seed: seed + 1,
+        light: ALLEY_LIGHT,
+      });
 
-        // Ser frozen on left
-        serChar.draw(ctx, {
-          x: anchors.serSpot.x,
-          y: anchors.serSpot.y + 30,
-          scale: 2.05,
-          view: '3/4',
-          state: 'default',
-          pose: 'stand_idle',
-          expression: 'alarmed',
-          facing: 1,
-          t: 0.2,
-          seed: 1601,
-          light: {
-            ...LIGHT_WARM_SHOP,
-            rim: PALETTE.SLIT_WHITE,
-            rimSide: 'left',
-            rimIntensity: 0.55,
-          },
+      // Pulsing helmet PA speaker grille + amber visor dots for EP01_L16
+      if (speakerPulse > 0.05 || squelchFlicker) {
+        withCleanCtx(subCtx, () => {
+          subCtx.globalCompositeOperation = 'lighter';
+          const a = squelchFlicker ? 0.9 : speakerPulse * 0.78;
+          const col = squelchFlicker ? PALETTE.ROOT_CYAN_PALE : PALETTE.HEAT_AMBER;
+          subCtx.fillStyle = hexToRgba(col, a);
+          for (let bar = -1; bar <= 1; bar++) {
+            subCtx.fillRect(-22, -62 + bar * 9, 44 * (0.5 + 0.5 * speakerPulse), 4);
+          }
         });
+      }
+      subCtx.restore();
+    });
+    subCtx.restore();
 
-        // Val frozen on right
-        valChar.draw(ctx, {
-          x: anchors.valSpot.x + 15,
-          y: anchors.valSpot.y + 25,
-          scale: 1.98,
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(sub, 0, 0);
+    ctx.restore();
+
+    // Near layer (1.3x): Gauntlet + magnetic riot baton + jagged cyan-white arcs (1s)
+    withCameraTransform(ctx, W, H, { x: cam.x * 1.3, y: cam.y * 1.3, zoom: 1 + (zoom - 1) * 1.3 }, () => {
+      withCleanCtx(ctx, () => {
+        ctx.translate(batonX, batonY);
+        ctx.rotate(batonAngle);
+        stunBaton.draw(ctx, {
+          x: 0,
+          y: 0,
+          scale: 2.1,
           view: '3/4',
-          state: 'vest',
-          pose: 'stand_idle',
-          expression: 'focused',
-          facing: -1,
-          t: 0.2,
-          seed: 1602,
-          light: {
-            ...LIGHT_WARM_SHOP,
-            rim: PALETTE.SLIT_WHITE,
-            rimSide: 'left',
-            rimIntensity: 0.5,
-          },
+          state: arcsOn ? 'arcing' : 'idle',
+          t,
+          seed: seed + 2,
+          light: ALLEY_LIGHT,
         });
       });
+
+      if (arcsOn) {
+        plasmaAndSparks.draw(ctx, {
+          x: batonX - 35,
+          y: batonY - 220,
+          scale: 0.55,
+          state: 'baton_arc',
+          t,
+          seed: seed + 3 + f,
+        });
+      }
     });
 
-    drawTremorDust(ctx, localT, { count: 36, tremor: 0.72, color: PALETTE.SLIT_WHITE, seed: 1603 });
-    drawLampFlickerOverlay(ctx, localT, 0.25, 1604);
-    drawSoftVignette(ctx, 0.5);
+    // Rain (0.4x / fg)
+    rainSystem.drawRainLayer(ctx, 'fg', { x: 0, y: 0, w: W, h: H }, {
+      state: 'falling_3layer',
+      pose: 'heavy',
+      t,
+      seed: seed + 4,
+      cam,
+    });
   });
 }
