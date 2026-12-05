@@ -353,6 +353,13 @@ const SFX_RECIPES = {
     filter: () =>
       `aevalsrc=exprs=(0.9*sin(2*PI*(78-46*t)*t)+0.35*sin(2*PI*36*t))*exp(-3.2*t):d=0.75:s=${SAMPLE_RATE},lowpass=f=120,afade=t=in:st=0:d=0.015`,
   },
+  // EP01 outro: one deep physical logo impact (sub sweep + low noise thump + short
+  // lowpassed echo tail). No tonal/high partials — the user asked to remove "ting ting".
+  outro_logo_boom: {
+    dur: 1.6,
+    filter: () =>
+      `aevalsrc=exprs='(0.85*sin(2*PI*(72-42*t)*t)+0.30*sin(2*PI*34*t))*exp(-2.6*t)*(1-exp(-28*t))':d=1.6:s=${SAMPLE_RATE}[sub];anoisesrc=d=0.28:c=brown:r=${SAMPLE_RATE}:a=0.7,lowpass=f=300,afade=t=out:st=0.02:d=0.26[hit];[sub][hit]amix=inputs=2:duration=first:normalize=0,lowpass=f=160,aecho=0.8:0.85:85|170:0.30|0.18,afade=t=in:st=0:d=0.01,afade=t=out:st=1.15:d=0.45`,
+  },
   puddles_press_flat: {
     dur: 0.55,
     filter: () =>

@@ -1,6 +1,6 @@
 /**
  * shots/index.mjs — Ordered shot registry for ROOT ACCESS – EP01 v11
- * (105.7 s = 3,171 frames @ 30 fps: 37 shots S01–S34 + S09b, S26a, S28a = 3,132 f, plus 39 f End Card).
+ * (113.4 s = 3,402 frames @ 30 fps: 37 shots S01–S34 + S09b, S26a, S28a = 3,162 f, plus 240 f Outro).
  *
  * Auto-discovers s01.mjs..s34.mjs (including s09b.mjs, s26a.mjs and s28a.mjs) via dynamic import()
  * so parallel builders never edit this file.
@@ -16,15 +16,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export const EP01_FPS = 30;
 export const EP01_SHOT_TOTAL_FRAMES = 3162;
-export const EP01_END_CARD_FRAMES = 39;
-export const EP01_STATED_TOTAL_FRAMES = 3201;
+export const EP01_END_CARD_FRAMES = 240;
+export const EP01_STATED_TOTAL_FRAMES = 3402;
 export const EP01_SHOT_TOTAL_SEC = EP01_SHOT_TOTAL_FRAMES / EP01_FPS; // 105.4 s
-export const EP01_END_CARD_SEC = EP01_END_CARD_FRAMES / EP01_FPS;   // 1.3 s
-export const EP01_TOTAL_SEC = EP01_STATED_TOTAL_FRAMES / EP01_FPS;  // 106.7 s
+export const EP01_END_CARD_SEC = EP01_END_CARD_FRAMES / EP01_FPS;   // 8.0 s
+export const EP01_TOTAL_SEC = EP01_STATED_TOTAL_FRAMES / EP01_FPS;  // 113.4 s
 
 /**
  * Authoritative 37-shot schedule from notes/ep01_retime_plan.md (v11).
- * Total shot frames = 3,132 f; End Card = 39 f; Episode total = 3,171 f (105.7 s @ 30 fps).
+ * Total shot frames = 3,162 f; Outro = 240 f; Episode total = 3,402 f (113.4 s @ 30 fps).
  */
 export const EP01_SHOT_TABLE = Object.freeze([
   // SCENE 1 — Hook & The World (0:00.0–0:10.0 · S01–S04)

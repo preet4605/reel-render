@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createCanvas, loadImage } from '../../../skill/film-studio/engine/lib/canvas.mjs';
 import { PALETTE } from '../assets/palette.mjs';
-import { clamp01, drawSafeText, ensureFontsLoaded, hexToRgba } from '../assets/core.mjs';
+import { drawSafeText, ensureFontsLoaded, hexToRgba } from '../assets/core.mjs';
 import { drawShotCaptions } from './lib/captions.mjs';
 import { applyGrade } from './lib/grade.mjs';
 import * as motion from './lib/motion.mjs';
@@ -33,6 +33,7 @@ import {
   EP01_STATED_TOTAL_FRAMES,
   loadShots,
 } from './shots/index.mjs';
+import { drawOutro } from './shots/outro.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_ACCESS_DIR = path.resolve(__dirname, '..');
@@ -54,32 +55,11 @@ function shotSeed(shotId) {
 }
 
 /**
- * Draw the EP01 v4.1 END CARD (39 f / 1.3 s):
- * Hold #000000 for 6 f (f0..f5), fade in `EP02: Delete` (f6..f20), hold (f21..f38).
+ * Draw the EP01 OUTRO (240 f / 8.0 s, outro frames 0..239 after S34).
+ * Delegates to shots/outro.mjs; name kept for existing callers/tests.
  */
-export function drawEndCard(ctx, width, height, localF = 38) {
-  ensureFontsLoaded();
-  const s = width / 1080;
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(0, 0, width, height);
-
-  if (localF < 6) return;
-  const alpha = localF <= 20 ? clamp01((localF - 6) / 14) : 1;
-  if (alpha <= 0.01) return;
-
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  drawSafeText(ctx, 'EP02: Delete', width * 0.5, height * 0.5, {
-    s,
-    size: 62,
-    bold: true,
-    color: PALETTE.SYSTEM_WHITE,
-    strokeColor: PALETTE.INK_BLACK,
-    strokeWidth: 8,
-    align: 'center',
-    baseline: 'middle',
-  });
-  ctx.restore();
+export function drawEndCard(ctx, width, height, localF = 239) {
+  drawOutro(ctx, width, height, localF);
 }
 
 /**
@@ -206,7 +186,7 @@ export function createFrameCompositor({ allShots, width, height, draft = false }
         const endF = Math.max(0, Math.min(EP01_END_CARD_FRAMES - 1, globalFrameIdx - EP01_SHOT_TOTAL_FRAMES));
         ctxB.setTransform(1, 0, 0, 1, 0, 0);
         ctxB.clearRect(0, 0, width, height);
-        drawEndCard(ctxB, width, height, endF);
+        drawOutro(ctxB, width, height, endF);
       }
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -242,7 +222,7 @@ export function createFrameCompositor({ allShots, width, height, draft = false }
     if (isEndCard) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      drawEndCard(ctx, width, height, globalFrameIdx - EP01_SHOT_TOTAL_FRAMES);
+      drawOutro(ctx, width, height, globalFrameIdx - EP01_SHOT_TOTAL_FRAMES);
       return { shot: null, isEndCard: true, transition: null };
     }
 
@@ -320,25 +300,23 @@ const LEGACY_MATRIX_LABELS = Object.freeze([
 ]);
 
 /**
- * Map the six legacy 24-shot cloud matrix labels to six contiguous, roughly equal
- * frame chunks of the 2,772-frame v4.1 timeline on shot boundaries.
+ * Map the six legacy 24-shot cloud matrix labels to six contiguous frame
+ * chunks on shot boundaries. Cut shot IDs are PINNED (not derived from the
+ * stated total) so lengthening the outro to 240 f only extends the last
+ * chunk (label S21-S24) to frame 3401; the first five keep exactly:
+ *   S01-S04 f0-521 · S05-S08 f522-1061 · S09-S12 f1062-1547 ·
+ *   S13-S16 f1548-2132 · S17-S20 f2133-2684 · S21-S24 f2685-3401
  */
 export function resolveLegacyMatrixChunks(allShots) {
   const n = LEGACY_MATRIX_LABELS.length;
-  const chunkSize = EP01_STATED_TOTAL_FRAMES / n;
-  const cuts = [0];
-  for (let c = 1; c < n; c++) {
-    const target = c * chunkSize;
-    let bestIdx = cuts[c - 1] + 1;
-    let bestDist = Infinity;
-    for (let i = cuts[c - 1] + 1; i <= allShots.length - (n - c); i++) {
-      const dist = Math.abs(allShots[i].startFrame - target);
-      if (dist < bestDist) {
-        bestDist = dist;
-        bestIdx = i;
-      }
-    }
-    cuts.push(bestIdx);
+  const cutShotIds = ['S01', 'S07', 'S11', 'S17', 'S25', 'S31'];
+  const cuts = cutShotIds.map((id) => {
+    const idx = allShots.findIndex((s) => s.id === id);
+    if (idx === -1) throw new Error(`resolveLegacyMatrixChunks: shot ${id} not found`);
+    return idx;
+  });
+  for (let c = 1; c < cuts.length; c++) {
+    if (cuts[c] <= cuts[c - 1]) throw new Error('resolveLegacyMatrixChunks: pinned cuts not increasing');
   }
   cuts.push(allShots.length);
 
@@ -573,7 +551,7 @@ async function assembleSegments(assembleDir, allShots) {
       const endCanvas = createCanvas(width, height);
       const endCtx = endCanvas.getContext('2d');
       for (let f = 0; f < EP01_END_CARD_FRAMES; f++) {
-        drawEndCard(endCtx, width, height, f);
+        drawOutro(endCtx, width, height, f);
         fs.writeFileSync(
           path.join(endFramesDir, `${String(f).padStart(5, '0')}.png`),
           endCanvas.toBuffer('image/png'),
@@ -596,7 +574,7 @@ async function assembleSegments(assembleDir, allShots) {
         { stdio: 'inherit' },
       );
       concatFiles.push(endCardMp4);
-      console.log(`END_CARD ('EP02: Delete'): ${EP01_END_CARD_FRAMES} frames`);
+      console.log(`OUTRO: ${EP01_END_CARD_FRAMES} frames`);
     }
 
     const concatListPath = path.join(tmpDir, 'concat.txt');
