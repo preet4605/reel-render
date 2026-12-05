@@ -91,6 +91,15 @@ function drawMacroTabletScreen(ctx, f, f2, t) {
     data: { progress: 0.88 },
   });
 
+  drawSafeText(ctx, 'SCOPE: BLOCK 7 · ALL LINKED PORTS', 132, 825, {
+    s: 1,
+    size: 24,
+    bold: true,
+    color: PALETTE.SYSTEM_SILVER,
+    strokeWidth: 0,
+    align: 'left',
+  });
+
   // Crimson pulse on 2s cadence
   const pulse2s = 0.72 + 0.28 * Math.sin((f2 / 30) * 6.5);
   const bx = 132;

@@ -28,7 +28,7 @@ import { ease, handheldShake, withCameraTransform, withLogical1080 } from '../li
 
 export const meta = {
   id: 'S22',
-  frames: 48,
+  frames: 66,
   satsuei: 'alley_rain',
   satsueiOverrides: {},
   captions: [],
@@ -58,14 +58,14 @@ function drawWarningStripes(ctx, x, y, w, h, stripeW = 28) {
 }
 
 function hatchSlideOffset(f) {
-  if (f < 10) return 0;
-  if (f < 14) {
-    // Short mechanical jolt downward as hydraulic latches release (f10..f13)
+  if (f < 22) return 0;
+  if (f < 26) {
+    // Short mechanical jolt downward as hydraulic latches release (f22..f25)
     const joltSeq = [10, 15, 7, 11];
-    return joltSeq[f - 10] ?? 10;
+    return joltSeq[f - 22] ?? 10;
   }
-  // Heavy ease-in lift (f14..f42)
-  const u = clamp01((f - 14) / 28);
+  // Heavy ease-in lift (f26..f60)
+  const u = clamp01((f - 26) / 34);
   const heavyEase = 0.72 * ease(u, 'easeInCubic') + 0.28 * ease(u, 'easeInQuad');
   return lerp(11, -560, heavyEase);
 }
@@ -99,9 +99,9 @@ function drawWarningLightStrips(ctx, t) {
 }
 
 function drawSealBurstJets(ctx, f, t, seed) {
-  if (f < 5 || f > 24) return;
-  const burstIn = clamp01((f - 5) / 3);
-  const burstOut = 1 - clamp01((f - 14) / 10);
+  if (f < 18 || f > 42) return;
+  const burstIn = clamp01((f - 18) / 4);
+  const burstOut = 1 - clamp01((f - 28) / 14);
   const strength = burstIn * burstOut;
   if (strength <= 0.01) return;
 
@@ -113,7 +113,7 @@ function drawSealBurstJets(ctx, f, t, seed) {
     const jetYs = [520, 740, 960, 1180];
     for (let i = 0; i < jetYs.length; i++) {
       const jy = jetYs[i];
-      const reach = (110 + 180 * burstIn + (f - 5) * 14) * (0.85 + rng() * 0.3);
+      const reach = (110 + 180 * burstIn + (f - 18) * 12) * (0.85 + rng() * 0.3);
 
       // Left jet
       const gL = ctx.createLinearGradient(148, jy, 148 - reach, jy);
@@ -148,7 +148,7 @@ function drawSealBurstJets(ctx, f, t, seed) {
     for (let k = 0; k < 10; k++) {
       const bx = 200 + k * 75 + (rng() - 0.5) * 24;
       const spread = (bx - 540) * 0.45 * burstIn;
-      const by = 1340 + (45 + rng() * 110) * burstIn + (f - 5) * 8;
+      const by = 1340 + (45 + rng() * 110) * burstIn + (f - 18) * 7;
       const rad = (52 + rng() * 58) * (0.5 + 0.7 * burstIn);
       const gB = ctx.createRadialGradient(bx + spread, by, 0, bx + spread, by, rad);
       gB.addColorStop(0, hexToRgba(PALETTE.PURE_WHITE, 0.58 * strength));
@@ -163,8 +163,8 @@ function drawSealBurstJets(ctx, f, t, seed) {
 }
 
 function drawWhiteHatchCloseUp(ctx, f, t) {
-  // Pneumatic locks disengage at f6..f10; jolt at f10..f13; heavy ease-in lift at f14..f42
-  const lockU = ease(clamp01((f - 6) / 4), 'easeOutCubic');
+  // Pneumatic locks disengage at f18..f22; jolt at f22..f25; heavy ease-in lift at f26..f60
+  const lockU = ease(clamp01((f - 18) / 5), 'easeOutCubic');
   const slideY = hatchSlideOffset(f);
   const openU = clamp01(-slideY / 560);
 
@@ -392,9 +392,9 @@ function drawWhiteHatchCloseUp(ctx, f, t) {
 }
 
 function drawPressurizedVaporRoll(ctx, f, t, seed) {
-  if (f < 5) return;
-  const spillU = ease(clamp01((f - 5) / 24), 'easeOutCubic');
-  const rollU = ease(clamp01((f - 26) / 21), 'easeInOutCubic');
+  if (f < 18) return;
+  const spillU = ease(clamp01((f - 18) / 26), 'easeOutCubic');
+  const rollU = ease(clamp01((f - 40) / 25), 'easeInOutCubic');
 
   // Steam & frost base jet
   steamFrost.draw(ctx, {
@@ -451,11 +451,13 @@ export function draw(ctx, f, env) {
   // Cadence: 1s (vapor/hatch), 2s (puddle)
   const f2 = kit.camera_fx.onTwos(f, 2);
 
-  // Low-angle slow push-in (12% zoom) + upward tilt + seal-break rumble shake (f6..f18)
-  const uCam = ease(clamp01(f / 47), 'easeInOutQuad');
-  let rumbleAmp = 0;
-  if (f >= 6 && f <= 18) {
-    rumbleAmp = 6.5 * (1 - (f - 6) / 12);
+  // Low-angle slow push-in (12% zoom) + upward tilt + held tense beat rumble (f0..f19) -> seal-break rumble (f20..f34)
+  const uCam = ease(clamp01(f / (meta.frames - 1)), 'easeInOutQuad');
+  let rumbleAmp = 2.4;
+  if (f >= 20 && f <= 34) {
+    rumbleAmp = 6.5 * (1 - (f - 20) / 14);
+  } else if (f > 34) {
+    rumbleAmp = 1.6;
   }
   const rumble = handheldShake(t, rumbleAmp, 14.0, seed + 31);
 

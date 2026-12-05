@@ -96,17 +96,18 @@ function drawTabletWaveOverlay(ctx, x, y, w, h, t, f) {
     ctx.stroke();
     ctx.restore();
 
-    // Diegetic PORT 88% readout
+    // Diegetic PORT DAMAGE 88% readout
     const warnPulse = f >= 50 ? (0.85 + 0.15 * Math.sin(t * 10)) : 1;
-    drawSafeText(ctx, 'PORT 88%', x + w * 0.5, y + h * 0.78, {
+    drawSafeText(ctx, 'PORT DAMAGE 88%', x + w * 0.5, y + h * 0.78, {
       s: 1,
-      size: 32,
+      size: 24,
       bold: true,
       color: PALETTE.HEAT_ORANGE,
       strokeColor: PALETTE.INK_BLACK,
       strokeWidth: 4,
       align: 'center',
       baseline: 'middle',
+      maxWidth: w - 16,
     });
     drawGlow(ctx, x + w * 0.5, y + h * 0.5, 110, PALETTE.ROOT_CYAN, 0.26 * warnPulse);
   });

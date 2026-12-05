@@ -31,7 +31,7 @@ const H = 1920;
 
 export const meta = {
   id: 'S20',
-  frames: 33,
+  frames: 42,
   satsuei: 'alley_rain',
   captions: [],
 };
@@ -59,11 +59,12 @@ export function draw(ctx, f, env) {
   const f2 = onTwos(f);
   const t2 = f2 / fps;
 
-  // Fractal burn tendrils crawl upward on 1s (f0-f18 -> 18 px branch upward)
-  const crawlProgress = clamp01(0.35 + 0.65 * (f / 26));
-  const tendrilLiftY = -18 * clamp01(f / 18);
-  const tempVal = f >= 22 ? 41.6 : lerp(41.2, 41.5, clamp01(f / 21));
-  const tickFlash = f >= 22 ? Math.exp(-Math.pow((f - 22) / 3.5, 2)) : 0;
+  // Fractal burn tendrils crawl upward on 1s (f0-f34 -> 18 px branch upward)
+  const crawlProgress = clamp01(0.35 + 0.65 * (f / 34));
+  const tendrilLiftY = -18 * clamp01(f / 26);
+  // Hits 41.6°C at f26 so it remains readable for >= 0.5 s (f26..f41 = 16 f = 0.53 s)
+  const tempVal = f >= 26 ? 41.6 : lerp(41.2, 41.5, clamp01(f / 25));
+  const tickFlash = f >= 26 ? Math.exp(-Math.pow((f - 26) / 4.0, 2)) : 0;
 
   const sub = env.layer('subject');
   const subCtx = sub.getContext('2d');
@@ -99,10 +100,10 @@ export function draw(ctx, f, env) {
         seed: seed + 2,
       });
 
-      // Port metal glowing dull cherry-orange -> sharp spike at f22
+      // Port metal glowing dull cherry-orange -> sharp spike at f26
       withCleanCtx(subCtx, () => {
         subCtx.globalCompositeOperation = 'lighter';
-        drawGlow(subCtx, W * 0.5, H * 0.48, 140 + tickFlash * 70, PALETTE.ALERT_RED, (f >= 22 ? 0.62 : 0.30) + tickFlash * 0.35);
+        drawGlow(subCtx, W * 0.5, H * 0.48, 140 + tickFlash * 70, PALETTE.ALERT_RED, (f >= 26 ? 0.62 : 0.30) + tickFlash * 0.35);
       });
     });
     subCtx.restore();
@@ -124,25 +125,66 @@ export function draw(ctx, f, env) {
       });
     });
 
-    // Top-left HUD: NQ-217 · HEAT 41.6°C (#FF2A2A)
+    // Top-left HUD: NQ-217 · CLOCK 188% · HEAT 41.6°C + 100% clock marker
     heatHud.draw(ctx, {
       width: W,
       height: H,
-      state: f >= 22 ? 'red_blink_42' : 'red_threshold',
+      state: f >= 26 ? 'red_blink_42' : 'red_threshold',
       value: tempVal,
       t,
       seed: seed + 4,
     });
 
     ensureFontsLoaded();
-    drawSafeText(ctx, `NQ-217 · HEAT ${tempVal.toFixed(1)}°C`, 64, 266, {
-      s: 1,
-      size: 24,
-      bold: true,
-      color: PALETTE.ALERT_RED,
-      strokeColor: PALETTE.INK_BLACK,
-      strokeWidth: 4,
-      align: 'left',
+    withCleanCtx(ctx, () => {
+      const hx = 60;
+      const hy = 252;
+      const hw = 640;
+      const hh = 82;
+      ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.84);
+      ctx.fillRect(hx, hy, hw, hh);
+      ctx.fillStyle = PALETTE.ALERT_RED;
+      ctx.fillRect(hx, hy, 8, hh);
+
+      drawSafeText(ctx, `NQ-217 · CLOCK 188% · HEAT ${tempVal.toFixed(1)}°C`, hx + 24, hy + 34, {
+        s: 1,
+        size: 25,
+        bold: true,
+        color: f >= 26 ? PALETTE.SYSTEM_WHITE : PALETTE.HEAT_AMBER,
+        strokeColor: PALETTE.INK_BLACK,
+        strokeWidth: 4,
+        align: 'left',
+        baseline: 'alphabetic',
+      });
+
+      // Clock bar (0..200%) with thin 100% marker line
+      const bx = hx + 24;
+      const by = hy + 48;
+      const bw = 540;
+      const bh = 14;
+      const x100 = bx + bw * 0.5;
+      const fillW = bw * (188 / 200);
+
+      ctx.fillStyle = hexToRgba(PALETTE.RAIN_LIGHT, 0.42);
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = PALETTE.HEAT_ORANGE;
+      ctx.fillRect(bx, by, bw * 0.5, bh);
+      ctx.fillStyle = PALETTE.ALERT_RED;
+      ctx.fillRect(x100, by, fillW - bw * 0.5, bh);
+
+      // Thin 100% marker line + label
+      ctx.fillStyle = PALETTE.SYSTEM_WHITE;
+      ctx.fillRect(x100 - 1, by - 5, 2, bh + 10);
+      drawSafeText(ctx, '100%', x100 + 6, by + 12, {
+        s: 1,
+        size: 16,
+        bold: true,
+        color: PALETTE.SYSTEM_SILVER,
+        strokeColor: PALETTE.INK_BLACK,
+        strokeWidth: 3,
+        align: 'left',
+        baseline: 'alphabetic',
+      });
     });
   });
 }

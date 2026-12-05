@@ -1,12 +1,12 @@
 /**
- * S09 (f732..f821, 90 f / 3.0 s) — CU (Front-On) · Ser's Stakes
+ * S09 (f732..f905, 174 f / 5.8 s) — CU (Front-On) · Ser's Stakes
  * Ser tighter, front-on eye-level, hollowed-out pragmatism; warm bench lamp bokeh
  * in fg, dark shelf behind.
- * Camera: TU slow push-in scale 1.00 -> 1.06 easeInOutQuad.
- * Choreo: f0-35 steady gaze; f36-48 tight swallow (f40), shift to quiet dread;
- * f49-62 blink (f50-53), eye catchlight dims 35% on "ration" (f58); f63-89 gaze
- * flicks 5° down-left away from Val, jaw sets quietly.
- * VO: EP01_L04 ("Tez nahi chali, toh shift gayi… bachchon ka ration.") f8-f84.
+ * Camera: TU slow push-in scale 1.00 -> 1.16 easeInOutQuad.
+ * Choreo: f8-35 "Target nahi hua"; f40-45 swallow + "toh shift gayi" (f40-66);
+ * f75-100 "Shift gayi…"; f121-160 "toh bachchon ka ration" with eye catchlight glint (~f121);
+ * f140-173 0.3 s reaction and gaze/head look-away down-left from Val.
+ * VO: EP01_L04 f8-f160.
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
@@ -30,10 +30,11 @@ import {
 
 export const meta = {
   id: 'S09',
-  frames: 90,
+  frames: 174,
   satsuei: 'shop_night',
   captions: [
-    { t0: 8 / 30, t1: 84 / 30, text: 'Target nahi hua, toh shift gayi.\nShift gayi… toh bachchon ka ration.' },
+    { t0: 8 / 30, t1: 68 / 30, text: 'Target nahi hua, toh shift gayi.' },
+    { t0: 75 / 30, t1: 162 / 30, text: 'Shift gayi… toh bachchon ka ration.' },
   ],
 };
 
@@ -47,8 +48,15 @@ function sampleSerMouth(f, env) {
   } catch (_) {
     // Fall back to syllable-rate mouth flap if WAV is missing
   }
-  // EP01_L04 spans f8..f84 with 400ms (~12f) pause at f40..f51 (swallow)
-  if (f < 8 || f > 84 || (f >= 40 && f <= 51)) {
+  // EP01_L04 spans f8..f160: "Target nahi hua" (f8-35), swallow/pause, "toh shift gayi" (f40-66),
+  // pause (f67-74), "Shift gayi..." (f75-100), pause (f101-120), "toh bachchon ka ration" (f121-160)
+  if (
+    f < 8 ||
+    f > 160 ||
+    (f >= 36 && f <= 41) ||
+    (f >= 67 && f <= 74) ||
+    (f >= 101 && f <= 120)
+  ) {
     return { open: 0, shape: 'closed', talking: false };
   }
   const f2 = env.kit.camera_fx.onTwos(f, 2);
@@ -75,19 +83,21 @@ export function draw(ctx, f, env) {
   // Tight swallow at f40-f45
   const swallowY = f >= 40 && f <= 45 ? Math.sin(((f - 40) / 5) * Math.PI) * 5.0 : 0;
 
-  // Blink at f50-f53
-  const blinkAmt = f >= 50 && f <= 53 ? Math.sin(((f - 50) / 3) * Math.PI) : 0;
+  // Blinks at f50-53 and f112-115
+  const blink1 = f >= 50 && f <= 53 ? Math.sin(((f - 50) / 3) * Math.PI) : 0;
+  const blink2 = f >= 112 && f <= 115 ? Math.sin(((f - 112) / 3) * Math.PI) : 0;
+  const blinkAmt = Math.max(blink1, blink2);
   const mouth = sampleSerMouth(f, env);
 
-  // Emotion shift: earnest (f0-36) -> hollow/dread tired_wry (f36-89)
-  const exprMix = f >= 36 ? clamp01((f - 36) / 20) : 0;
+  // Emotion shift: earnest (f0-36) -> hollow/dread tired_wry (f36+)
+  const exprMix = f >= 36 ? clamp01((f - 36) / 32) : 0;
 
-  // Gaze & head flick 12° down-left away from Val at f60-f89 with overshoot
-  const lookAwayU = f >= 60 ? env.motion.overshoot(clamp01((f - 60) / 18), 1.35) : 0;
+  // Gaze & head flick down-left away from Val from ~f140 with overshoot
+  const lookAwayU = f >= 140 ? env.motion.overshoot(clamp01((f - 140) / 22), 1.35) : 0;
   const headTurn = lerp(0.04, -0.36, lookAwayU);
   const headTilt = lerp(0.05, -0.18, lookAwayU);
-  const gazeX = f >= 58 ? lerp(0, -0.68, clamp01((f - 58) / 14)) : 0;
-  const gazeY = f >= 58 ? lerp(0, 0.55, clamp01((f - 58) / 14)) : 0;
+  const gazeX = f >= 138 ? lerp(0, -0.68, clamp01((f - 138) / 16)) : 0;
+  const gazeY = f >= 138 ? lerp(0, 0.55, clamp01((f - 138) / 16)) : 0;
   const headShiftX = lerp(0, -14, lookAwayU);
   const headShiftY = lerp(0, 10, lookAwayU);
 
@@ -133,14 +143,22 @@ export function draw(ctx, f, env) {
         t: t3,
         seed: 910,
         light: LIGHT_WARM_SHOP,
-        physics: { t: t3, vel: { x: f >= 60 && f <= 80 ? -90 : sw.x * 8, y: br.shoulderY * 6 }, wind: { dir: 0, strength: 0.14 }, seed: 910 },
+        physics: { t: t3, vel: { x: f >= 140 && f <= 165 ? -90 : sw.x * 8, y: br.shoulderY * 6 }, wind: { dir: 0, strength: 0.14 }, seed: 910 },
       });
 
       sctx.restore();
       ctx.drawImage(sub, 0, 0, W, H);
 
-      // Dim eye catchlight 35% on "ration" (f58+) via subtle upper-eye shadow veil
-      if (f >= 58) {
+      // Catchlight / eye glint on "ration" around f121 (f118..f136), then dim upper-eye shadow veil
+      if (f >= 118 && f <= 136) {
+        const glintA = Math.sin(clamp01((f - 118) / 18) * Math.PI) * 0.72;
+        withCleanCtx(ctx, () => {
+          ctx.globalCompositeOperation = 'lighter';
+          drawGlow(ctx, 482 + headShiftX, 868 + br.headY + headShiftY, 26, PALETTE.HEAT_WHITE_HOT, glintA);
+          drawGlow(ctx, 598 + headShiftX, 868 + br.headY + headShiftY, 26, PALETTE.HEAT_WHITE_HOT, glintA);
+        });
+      }
+      if (f >= 126) {
         withCleanCtx(ctx, () => {
           ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.22);
           ctx.beginPath();

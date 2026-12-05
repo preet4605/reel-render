@@ -1,9 +1,9 @@
 /**
- * S12 (0:30.5–0:33.0, 75 f) — CU Low-Angle · Val Freezes
- * Val freezes mid-breath and turns 35 deg toward the front shutter; hanging lamp
- * throws razor shadows across his jaw; orange eye-rings narrow 15%.
- * Camera: slow push-in 1.00->1.05 + 2-frame tilt jolt (2 deg dutch) at f32–f34.
- * Voice: EP01_L05 SER (O.S.) "Ye thaane ki gaadi nahi…"
+ * S12 (f1095..f1202, 108 f / 3.6 s) — CU Low-Angle · Val Freezes
+ * 1.6 s listening beat first (f0–f47: Val freezes mid-breath, eyes move to shutter, slow breath),
+ * then at ~f48 he turns 35 deg toward the front shutter; hanging lamp throws razor shadows
+ * across his jaw; orange eye-rings narrow.
+ * Voice: EP01_L05 SER (O.S.) "Ye police ki gaadi nahi…" (starts ~f48).
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
@@ -38,10 +38,10 @@ import {
 
 export const meta = {
   id: 'S12',
-  frames: 75,
+  frames: 108,
   satsuei: 'shop_night',
   captions: [
-    { t0: 16 / 30, t1: 70 / 30, text: 'Ye police ki gaadi nahi…' },
+    { t0: 48 / 30, t1: 102 / 30, text: 'Ye police ki gaadi nahi…' },
   ],
 };
 
@@ -52,37 +52,46 @@ export function draw(ctx, f, env) {
   const { dustFall } = kit.physics;
   const t01 = clamp01(f / (meta.frames - 1));
 
-  // Camera: push-in 1.00->1.16 + low-angle vertical/side drift + 2 deg tilt jolt at f32-f35 + decay shake
+  // Camera: push-in 1.00->1.16 + low-angle vertical/side drift + 2 deg tilt jolt at f64-f67 + decay shake
   const zoom = pushIn(t01, 0.16, 'easeInOutQuad');
   const driftX = lerp(-24, 28, ease(t01, 'easeInOutQuad'));
   const driftY = lerp(22, -24, ease(t01, 'easeInOutQuad'));
-  const dutchDeg = (f >= 32 && f <= 34) ? 2.4 : (f === 35 ? 1.0 : 0);
-  const shk = impactShake(f, { at: 32, ampPx: 5, decayFrames: 10, freqHz: 14, seed });
+  const dutchDeg = (f >= 64 && f <= 66) ? 2.4 : (f === 67 ? 1.0 : 0);
+  const shk = impactShake(f, { at: 64, ampPx: 5, decayFrames: 10, freqHz: 14, seed });
   const cam = { x: driftX + shk.x, y: driftY + shk.y, zoom, shakeX: 0, shakeY: 0, dutchDeg };
 
-  // Head turn on 2s: f0-f14 frozen -> f15-f42 turns 35 deg toward shutter with overshoot -> f43-f74 settled
+  // Listening beat f0-f47 (eyes move toward shutter f16-f40 while head holds still),
+  // then head turn on 2s at f48-f78 toward shutter with overshoot -> f79-f107 settled
   const f2 = onTwos(f);
   const t2 = f2 / fps;
   const headCurve = (tf) => {
     const ff = tf * fps;
-    if (ff < 15) return -0.18;
-    if (ff < 42) return lerp(-0.18, 0.56, motion.overshoot((ff - 15) / 27, 1.35));
+    if (ff < 48) return -0.18;
+    if (ff < 78) return lerp(-0.18, 0.56, motion.overshoot((ff - 48) / 30, 1.35));
     return 0.56;
   };
   const headTurn = headCurve(t2);
-  const headTilt = f2 < 15 ? 0.11 : f2 < 42 ? lerp(0.11, -0.15, ease((f2 - 15) / 27, 'easeOutCubic')) : -0.15;
-  const gazeX = f2 < 15 ? -0.25 : lerp(-0.25, 0.65, clamp01((f2 - 15) / 20));
-  const gazeY = f2 < 15 ? 0.25 : lerp(0.25, -0.12, clamp01((f2 - 15) / 20));
+  const headTilt = f2 < 48 ? 0.11 : f2 < 78 ? lerp(0.11, -0.15, ease((f2 - 48) / 30, 'easeOutCubic')) : -0.15;
+  const gazeX = f2 < 16
+    ? -0.25
+    : f2 < 48
+      ? lerp(-0.25, 0.45, clamp01((f2 - 16) / 24))
+      : lerp(0.45, 0.65, clamp01((f2 - 48) / 20));
+  const gazeY = f2 < 16
+    ? 0.25
+    : f2 < 48
+      ? lerp(0.25, -0.05, clamp01((f2 - 16) / 24))
+      : lerp(-0.05, -0.12, clamp01((f2 - 48) / 20));
   const hairLag = motion.secondaryFromMotion(t2, headCurve, 'hair');
 
-  // Val freezes mid-breath on f14 (EP01_SFX_B04 sharp inhale)
-  const breathAmp = f < 14 ? 1.35 : 0.4;
+  // Val freezes mid-breath early, slow controlled breath during listening beat
+  const breathAmp = f < 14 ? 1.35 : 0.45;
   const valBreath = organicBreath(motion, t2, { rate: 0.22, amp: breathAmp, lagFrames: 3 });
-  const drift = microHeadDrift(t, seed + 5, f < 14 ? 0.9 : 0.45);
-  const exprMix = f >= 18 ? clamp01((f - 18) / 22) : 0;
+  const drift = microHeadDrift(t, seed + 5, f < 48 ? 0.45 : 0.65);
+  const exprMix = f >= 48 ? clamp01((f - 48) / 24) : 0;
 
-  // Orange eye-rings narrow 15% from f43 onward (1s)
-  const ringNarrowU = f >= 43 ? clamp01((f - 43) / 14) : 0;
+  // Orange eye-rings narrow 15% from f78 onward (1s)
+  const ringNarrowU = f >= 78 ? clamp01((f - 78) / 16) : 0;
 
   const sub = env.layer('subject');
   const subCtx = sub.getContext('2d');
@@ -151,13 +160,13 @@ export function draw(ctx, f, env) {
     drawBlurredForeground(ctx, 'bench', { cam, blur: 0.68 });
     drawBlurredForeground(ctx, 'cable', { cam, t, blur: 0.62 });
 
-    // Dust drifting past lamp beam + tremor dust from f32
-    drawTremorDust(ctx, t, { count: 24, tremor: f >= 32 ? 0.65 : 0.2, color: PALETTE.HEAT_WHITE_HOT, seed: seed + 2 });
-    if (f >= 32) {
-      dustFall(ctx, W, H, { frame: f, at: 32, intensity: 0.75, seed: seed + 3, sourceY: 0 });
+    // Dust drifting past lamp beam + tremor dust from f64
+    drawTremorDust(ctx, t, { count: 24, tremor: f >= 64 ? 0.65 : 0.2, color: PALETTE.HEAT_WHITE_HOT, seed: seed + 2 });
+    if (f >= 64) {
+      dustFall(ctx, W, H, { frame: f, at: 64, intensity: 0.75, seed: seed + 3, sourceY: 0 });
     }
 
-    drawLampFlickerOverlay(ctx, t, f >= 32 ? 0.25 : 0.1, seed + 4);
+    drawLampFlickerOverlay(ctx, t, f >= 64 ? 0.25 : 0.1, seed + 4);
     drawSoftVignette(ctx, 0.56);
   });
 }

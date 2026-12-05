@@ -1,8 +1,8 @@
 /**
- * S11 (0:29.2–0:30.5, 39 f) — Macro Insert · The Bench Tremor
+ * S11 (f1032..f1094, 63 f / 2.1 s) — Macro Insert · The Bench Tremor
  * Top-down on scarred steel bench: hex wrench, tiny copper screws, tin mug of cold coffee.
- * Static f0–f11, then 35mm tremor shake 1->5 px @ 14 Hz (f12–f38).
- * Coffee ripples (1s), wrench chatters (2s), ceiling dust falls (f18), copper screw drops off edge (f34).
+ * Static f0–f11, then 35mm tremor builds f12–f50 (small rattles grow; screws walk),
+ * copper screw drops off edge at f50–f62.
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
@@ -31,7 +31,7 @@ import {
 
 export const meta = {
   id: 'S11',
-  frames: 39,
+  frames: 63,
   satsuei: 'shop_night',
   captions: [],
 };
@@ -104,36 +104,37 @@ export function draw(ctx, f, env) {
   const { dustFall } = kit.physics;
 
   const tremorActive = f >= 12;
-  const tremorU = tremorActive ? clamp01((f - 12) / 26) : 0;
+  const tremorU = tremorActive ? clamp01((f - 12) / 38) : 0;
   const t01 = clamp01(f / (meta.frames - 1));
 
-  // Camera: slow tense push-in 1.00->1.32 + 35mm tremor shake 4->11 px @ 14 Hz f12-f38 + impact jolts
+  // Camera: slow tense push-in 1.00->1.32 + 35mm tremor shake 4->11 px @ 14 Hz f12-f62 + impact jolts
   const zoom = pushIn(t01, 0.32, 'easeInOutQuad');
   const panY = lerp(-36, 72, ease(t01, 'easeInOutQuad'));
   const baseShake = tremorActive ? handheldShake(t, lerp(4, 11, tremorU), 14, seed) : { x: 0, y: 0 };
-  const hit12 = impactShake(f, { at: 12, ampPx: 12, decayFrames: 8, freqHz: 14, seed });
-  const hit20 = impactShake(f, { at: 20, ampPx: 8, decayFrames: 6, freqHz: 16, seed: seed + 5 });
-  const camX = baseShake.x + hit12.x + hit20.x;
-  const camY = panY + baseShake.y + hit12.y + hit20.y;
-  const dutchDeg = tremorActive ? Math.sin(f * 2.4) * lerp(1.0, 2.2, tremorU) : 0;
+  const hit12 = impactShake(f, { at: 12, ampPx: 10, decayFrames: 8, freqHz: 14, seed });
+  const hit28 = impactShake(f, { at: 28, ampPx: 8, decayFrames: 7, freqHz: 15, seed: seed + 5 });
+  const hit44 = impactShake(f, { at: 44, ampPx: 10, decayFrames: 8, freqHz: 16, seed: seed + 7 });
+  const camX = baseShake.x + hit12.x + hit28.x + hit44.x;
+  const camY = panY + baseShake.y + hit12.y + hit28.y + hit44.y;
+  const dutchDeg = tremorActive ? Math.sin(f * 2.4) * lerp(0.8, 2.2, tremorU) : 0;
 
-  // Wrench chatters & slides 12 px on 2s
+  // Wrench chatters & slides on 2s as tremor builds f12-f50
   const f2 = onTwos(f);
-  const wrenchJitX = f2 >= 12 ? Math.sin(f2 * 19.7) * 5.5 + tremorU * 14 : 0;
-  const wrenchJitY = f2 >= 12 ? Math.cos(f2 * 23.3) * 4.5 + tremorU * 8 : 0;
-  const wrenchRot = -0.22 + (f2 >= 12 ? Math.sin(f2 * 11.3) * 0.045 : 0);
+  const wrenchJitX = f2 >= 12 ? Math.sin(f2 * 19.7) * lerp(2.5, 6.5, tremorU) + tremorU * 14 : 0;
+  const wrenchJitY = f2 >= 12 ? Math.cos(f2 * 23.3) * lerp(2.0, 5.0, tremorU) + tremorU * 8 : 0;
+  const wrenchRot = -0.22 + (f2 >= 12 ? Math.sin(f2 * 11.3) * lerp(0.02, 0.055, tremorU) : 0);
 
-  // Copper screw vibrates toward bench edge (f12-f31) and drops out of frame at f32-f38
+  // Copper screw vibrates & walks toward bench edge (f12-f50) and drops out of frame at f50-f62
   let screwX = 330;
   let screwY = 1280;
   let screwScale = 1;
   let screwAlpha = 1;
-  if (f >= 12 && f < 32) {
-    const u = (f - 12) / 20;
-    screwX = lerp(330, 415, u) + Math.sin(f * 2.7) * 5;
-    screwY = lerp(1280, 1485, easeOutCubic(u)) + Math.cos(f * 3.1) * 4;
-  } else if (f >= 32) {
-    const u = (f - 32) / 6;
+  if (f >= 12 && f < 50) {
+    const u = (f - 12) / 38;
+    screwX = lerp(330, 415, u) + Math.sin(f * 2.7) * lerp(2, 6, tremorU);
+    screwY = lerp(1280, 1485, easeOutCubic(u)) + Math.cos(f * 3.1) * lerp(1.5, 5, tremorU);
+  } else if (f >= 50) {
+    const u = (f - 50) / 12;
     screwX = 415 + u * 28;
     screwY = 1485 + u * u * 520;
     screwScale = 1 - u * 0.25;

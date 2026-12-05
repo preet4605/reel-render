@@ -9,7 +9,9 @@ import { PALETTE } from '../../assets/palette.mjs';
 import {
   clamp01,
   drawGlow,
+  drawSafeText,
   drawSoftShadow,
+  ensureFontsLoaded,
   hexToRgba,
   lerp,
   withCleanCtx,
@@ -26,11 +28,11 @@ import {
 
 export const meta = {
   id: 'S21',
-  frames: 84,
+  frames: 99,
   satsuei: 'alley_rain',
   satsueiOverrides: {},
   captions: [
-    { t0: 12 / 30, t1: 80 / 30, text: 'Fuse kheencho! Wipe mat karo!' },
+    { t0: 12 / 30, t1: 68 / 30, text: 'Fuse kheencho! Wipe mat karo!' },
   ],
 };
 
@@ -48,8 +50,8 @@ const LIGHT_ALLEY_HOIST = Object.freeze({
 });
 
 function getKaelMouth(env, f) {
-  // Voice EP01_L09: f12..f80, choked sob break f42..f48
-  if (f < 12 || f > 80) return 'closed';
+  // Voice EP01_L09: f12..f68, choked sob break f42..f48
+  if (f < 12 || f > 68) return 'closed';
   if (f >= 42 && f <= 48) return 'O';
   try {
     const res = env.lipsync?.mouthAt?.(env.globalT, 'KAEL');
@@ -549,6 +551,32 @@ function drawKaelHoisted(ctx, collarPos, wristPos, swayAngle, kickL, kickR, head
   });
 }
 
+function drawRuleCard(ctx, f) {
+  if (f < 60 || f > 98) return;
+  ensureFontsLoaded();
+  const alpha = clamp01((f - 60) / 6);
+  if (alpha <= 0.01) return;
+
+  withCleanCtx(ctx, () => {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.84);
+    ctx.fillRect(54, 152, 870, 62);
+    ctx.fillStyle = PALETTE.ALERT_RED;
+    ctx.fillRect(54, 152, 8, 62);
+
+    drawSafeText(ctx, 'WIPE = PORT DELETED · REMOTELY', 80, 194, {
+      s: 1,
+      size: 27,
+      bold: true,
+      color: PALETTE.SYSTEM_WHITE,
+      strokeColor: PALETTE.INK_BLACK,
+      strokeWidth: 4,
+      align: 'left',
+      baseline: 'alphabetic',
+    });
+  });
+}
+
 export function draw(ctx, f, env) {
   const t = env.t;
   const seed = env.seed ?? 2101;
@@ -557,9 +585,9 @@ export function draw(ctx, f, env) {
   // Continuous 10% camera push-in + subtle handheld + hoist tilt-up (no frozen frames)
   const shake = handheldShake(t, 4.0, 1.35, seed);
   const drift = sway(t, 4.5, 3.5, 0.35, seed + 7);
-  const hoistU = ease(clamp01(f / 22), 'easeOutCubic');
+  const hoistU = ease(clamp01(f / 26), 'easeOutCubic');
   const tiltUpY = lerp(-90, -155, hoistU);
-  const camZoom = lerp(1.16, 1.28, ease(clamp01(f / 83), 'easeInOutSine'));
+  const camZoom = lerp(1.16, 1.28, ease(clamp01(f / 98), 'easeInOutSine'));
 
   const cam = {
     x: shake.x + drift.x,
@@ -571,16 +599,16 @@ export function draw(ctx, f, env) {
   // Hoist & pendulum sway:
   // Kael's feet lift clearly (30%+ of his height) off the flooded street,
   // with overshoot & damped pendulum settle + continuous tension micro-sway.
-  const liftRaw = ease(clamp01(f / 20), 'easeOutBack');
+  const liftRaw = ease(clamp01(f / 24), 'easeOutBack');
   const kaelLiftY = lerp(135, 255, liftRaw) + Math.sin(t * 2.6) * 5;
   const swayAngle =
-    Math.sin(Math.max(0, f - 6) * 0.17) * 0.13 * Math.exp(-Math.max(0, f - 6) * 0.025) +
+    Math.sin(Math.max(0, f - 6) * 0.17) * 0.13 * Math.exp(-Math.max(0, f - 6) * 0.022) +
     Math.sin(t * 2.4) * 0.022;
 
-  // 3 weak kicks with follow-through (f10..f28, f32..f52, f56..f76)
-  const kick1 = Math.sin(clamp01((f - 8) / 22) * Math.PI * 2) * 0.42;
-  const kick2 = Math.sin(clamp01((f - 30) / 22) * Math.PI * 2) * 0.34;
-  const kick3 = Math.sin(clamp01((f - 54) / 24) * Math.PI * 2) * 0.24;
+  // 3 weak kicks with follow-through across 99 frames (f8..f34, f36..f62, f64..f92)
+  const kick1 = Math.sin(clamp01((f - 8) / 26) * Math.PI * 2) * 0.42;
+  const kick2 = Math.sin(clamp01((f - 36) / 26) * Math.PI * 2) * 0.34;
+  const kick3 = Math.sin(clamp01((f - 64) / 28) * Math.PI * 2) * 0.24;
   const kickAmp = kick1 + kick2 + kick3;
   const kickL = {
     hip: 0.18 + kickAmp * 0.85 + Math.sin(t * 4.5) * 0.04,
@@ -592,7 +620,7 @@ export function draw(ctx, f, env) {
   };
 
   // Head tilts back as he gasps/struggles
-  const headTiltBack = lerp(0.08, 0.28, ease(clamp01(f / 26), 'easeOutCubic')) + Math.sin(t * 3.1) * 0.03;
+  const headTiltBack = lerp(0.08, 0.28, ease(clamp01(f / 30), 'easeOutCubic')) + Math.sin(t * 3.1) * 0.03;
 
   const br = motion.breath(t, { rate: 0.85, amp: 2.0 });
   const blk = motion.blink(t, seed + 19);
@@ -651,7 +679,7 @@ export function draw(ctx, f, env) {
         groundY,
       });
 
-      if (f < 26) {
+      if (f < 30) {
         kit.physics.splash(ctx, {
           x: collarPos.x + 10,
           y: groundY + 8,
@@ -715,5 +743,7 @@ export function draw(ctx, f, env) {
       });
       rainAlley.drawLayer(ctx, 'fg', alleyOpts);
     });
+
+    drawRuleCard(ctx, f);
   });
 }

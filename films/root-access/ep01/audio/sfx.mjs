@@ -13,9 +13,14 @@ export const SAMPLE_RATE = 48000;
 function runLavfi(filterGraph, outPath) {
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   execFileSync(
-    'ffmpeg',
+    'timeout',
     [
+      '300',
+      'ffmpeg',
       '-y',
+      '-nostdin',
+      '-threads',
+      '1',
       '-hide_banner',
       '-loglevel',
       'error',
@@ -62,6 +67,9 @@ const AMBIENCE_RECIPES = {
 
   hover_turbine_hum: (d) =>
     `aevalsrc=exprs=(0.45*sin(2*PI*(95-12*t/4)*t)+0.25*sin(2*PI*(190-24*t/4)*t))*0.6:d=${d}:s=${SAMPLE_RATE},lowpass=f=420`,
+
+  inquisition_transport_approach: (d) =>
+    `aevalsrc=exprs='(0.50*sin(2*PI*(40+18*pow(t/${d},1.3))*t)+0.28*sin(2*PI*(40.7+18.3*pow(t/${d},1.3))*t)+0.24*sin(2*PI*2*(40+18*pow(t/${d},1.3))*t)+0.14*sin(2*PI*3*(40+18*pow(t/${d},1.3))*t)+0.22*sin(2*PI*(135+95*pow(t/${d},1.4))*t)+0.12*sin(2*PI*2*(135+95*pow(t/${d},1.4))*t))*(0.12+0.48*min(1,pow(t/5.6,1.3))+0.40*max(0,(t-9.8)/0.6))':d=${d}:s=${SAMPLE_RATE}[eng];anoisesrc=d=${d}:c=brown:r=${SAMPLE_RATE}:a=0.65,lowpass=f=520,tremolo=f=18:d=0.28,volume='0.14+0.46*min(1,pow(t/5.6,1.3))+0.40*max(0,(t-9.8)/0.6)':eval=frame[rum];[eng][rum]amix=inputs=2:duration=first:normalize=0,lowpass=f=650,equalizer=f=440:t=q:w=1.8:g=3.5,afade=t=in:st=0:d=0.15`,
 
   mechanical_ramp_down: (d) =>
     `aevalsrc=exprs=(0.5*sin(2*PI*(180-38*t)*t)+0.25*sin(2*PI*68*t))*exp(-0.25*t):d=${d}:s=${SAMPLE_RATE},lowpass=f=500`,

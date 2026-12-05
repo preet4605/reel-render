@@ -1,8 +1,8 @@
 /**
- * S13 (0:33.0–0:35.2, 66 f) — MCU (Front-On) · Kill the Light
- * Val front-on, rim-lit by the shutter slit; whispers "Andar reh. Batti bujha." (f4–f40).
- * Hand slaps brass bench lamp toggle at f42 -> room snaps from warm tungsten to cold
- * slit-light (#E6F0FA) + glowing orange eye-rings. Ser ducks into shadow (f44–f62).
+ * S13 (f1203..f1286, 84 f / 2.8 s) — MCU (Front-On) · Kill the Light
+ * Val front-on, rim-lit by the shutter slit; whispers "Andar reh. Light band kar." (L06, f6–f66).
+ * Hand slaps brass bench lamp toggle at f72 (after L06 ends) -> room snaps from warm tungsten
+ * to cold slit-light (#E6F0FA) + glowing orange eye-rings. Ser ducks into shadow (f66–f83).
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
@@ -41,10 +41,10 @@ import {
 
 export const meta = {
   id: 'S13',
-  frames: 66,
+  frames: 84,
   satsuei: 'shop_night',
   captions: [
-    { t0: 4 / 30, t1: 40 / 30, text: 'Andar reh. Light band kar.' },
+    { t0: 6 / 30, t1: 66 / 30, text: 'Andar reh. Light band kar.' },
   ],
 };
 
@@ -55,10 +55,10 @@ function sampleValMouth(f, env) {
   } catch {
     // Fallback if WAV missing or empty
   }
-  if (f >= 4 && f <= 40) {
+  if (f >= 6 && f <= 66) {
     const shapes = ['E', 'A', 'M', 'O'];
-    const idx = Math.floor((f - 4) / 3) % shapes.length;
-    const open = 0.28 + 0.32 * Math.abs(Math.sin((f - 4) * 0.55));
+    const idx = Math.floor((f - 6) / 3) % shapes.length;
+    const open = 0.28 + 0.32 * Math.abs(Math.sin((f - 6) * 0.55));
     return { open, shape: shapes[idx], talking: true };
   }
   return { open: 0, shape: 'closed', talking: false };
@@ -69,13 +69,13 @@ export function draw(ctx, f, env) {
   const { onTwos } = kit.camera_fx;
   const { impactShake } = kit.impact;
 
-  const lampOff = f >= 42;
+  const lampOff = f >= 72;
   const t01 = clamp01(f / (meta.frames - 1));
   const hh = handheldShake(t, 4.5, 0.85, seed);
-  const slapJolt = impactShake(f, { at: 42, ampPx: 6, decayFrames: 5, freqHz: 18, seed });
+  const slapJolt = impactShake(f, { at: 72, ampPx: 6, decayFrames: 5, freqHz: 18, seed });
   const zoom = pushIn(t01, 0.16, 'easeInOutQuad');
   const camY = lerp(24, -22, ease(t01, 'easeInOutQuad'));
-  const dutchDeg = (f >= 42 && f <= 45) ? -1.8 * (1 - (f - 42) / 4) : 0;
+  const dutchDeg = (f >= 72 && f <= 75) ? -1.8 * (1 - (f - 72) / 4) : 0;
   const cam = {
     x: hh.x + slapJolt.x,
     y: camY + hh.y + slapJolt.y,
@@ -92,33 +92,33 @@ export function draw(ctx, f, env) {
   const drift = microHeadDrift(t, seed + 7, 0.85);
   const mouth = sampleValMouth(f2, env);
 
-  // Acting: urgent turn toward Ser ("Andar reh") f0-f20 -> snap toward switch ("Batti bujha") f20-f44 -> lock on shutter f45-f65
+  // Acting: urgent turn toward Ser ("Andar reh") f0-f28 -> snap toward switch ("Light band kar") f28-f71 -> lock on shutter f72-f83
   const headCurve = (tf) => {
     const ff = tf * fps;
-    if (ff < 20) return lerp(0.14, -0.24, ease(clamp01(ff / 18), 'easeOutCubic'));
-    if (ff < 44) return lerp(-0.24, 0.26, motion.overshoot(clamp01((ff - 20) / 22), 1.35));
-    return lerp(0.26, 0.0, ease(clamp01((ff - 44) / 14), 'easeOutCubic'));
+    if (ff < 28) return lerp(0.14, -0.24, ease(clamp01(ff / 24), 'easeOutCubic'));
+    if (ff < 72) return lerp(-0.24, 0.26, motion.overshoot(clamp01((ff - 28) / 36), 1.35));
+    return lerp(0.26, 0.0, ease(clamp01((ff - 72) / 10), 'easeOutCubic'));
   };
   const headTurn = headCurve(t2);
-  const headTilt = f2 < 20 ? lerp(0.08, -0.11, clamp01(f2 / 18))
-    : f2 < 44 ? lerp(-0.11, 0.10, clamp01((f2 - 20) / 22))
-    : lerp(0.10, -0.06, clamp01((f2 - 44) / 14));
-  const gazeX = f2 < 20 ? -0.35 : f2 < 44 ? 0.50 : 0.0;
-  const gazeY = f2 < 20 ? 0.05 : f2 < 44 ? 0.25 : -0.12;
+  const headTilt = f2 < 28 ? lerp(0.08, -0.11, clamp01(f2 / 24))
+    : f2 < 72 ? lerp(-0.11, 0.10, clamp01((f2 - 28) / 36))
+    : lerp(0.10, -0.06, clamp01((f2 - 72) / 10));
+  const gazeX = f2 < 28 ? -0.35 : f2 < 72 ? 0.50 : 0.0;
+  const gazeY = f2 < 28 ? 0.05 : f2 < 72 ? 0.25 : -0.12;
 
-  // Ser ducks out of frame toward back corner (f44-f62)
-  const serDuckU = f2 >= 44 ? clamp01((f2 - 44) / 18) : 0;
+  // Ser ducks out of frame toward back corner (f66-f83)
+  const serDuckU = f2 >= 66 ? clamp01((f2 - 66) / 16) : 0;
   const serDuckY = easeOutCubic(serDuckU) * 260;
   const serDuckX = easeInOutQuad(serDuckU) * -85;
 
-  // Hand slap toward brass toggle switch (rises f20-f41, slaps at f42)
+  // Hand slap toward brass toggle switch (rises f48-f71, slaps at f72)
   let handY = 1480;
-  if (f2 >= 20 && f2 < 42) {
-    handY = lerp(1480, 1295, easeOutCubic((f2 - 20) / 21));
-  } else if (f2 >= 42 && f2 <= 50) {
-    handY = lerp(1295, 1345, (f2 - 42) / 8);
-  } else if (f2 > 50) {
-    handY = lerp(1345, 1490, clamp01((f2 - 50) / 12));
+  if (f2 >= 48 && f2 < 72) {
+    handY = lerp(1480, 1295, easeOutCubic((f2 - 48) / 23));
+  } else if (f2 >= 72 && f2 <= 78) {
+    handY = lerp(1295, 1345, (f2 - 72) / 6);
+  } else if (f2 > 78) {
+    handY = lerp(1345, 1490, clamp01((f2 - 78) / 5));
   }
 
   const activeLight = lampOff ? LIGHT_COLD_SHUTTER : LIGHT_WARM_SHOP;
@@ -210,7 +210,7 @@ export function draw(ctx, f, env) {
         light: activeLight,
       });
 
-      if (f2 >= 20) {
+      if (f2 >= 48) {
         withCleanCtx(subCtx, () => {
           subCtx.fillStyle = PALETTE.SKIN_VAL;
           subCtx.strokeStyle = PALETTE.INK_BLACK;

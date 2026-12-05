@@ -1,9 +1,9 @@
 /**
- * S17 (0:40.8–0:43.8, 90 f) — HA WS -> Front-On MCU · Kael Cornered
+ * S17 (0:50.6–0:54.2, 108 f) — HA WS -> Front-On MCU · Kael Cornered
  * Opens high-angle looking down into the ring of grunts: Kael pressed against
- * corroded steel bulkhead; boot slips in puddle (f8), slides into crouch (f19-f45),
- * camera pushes 1.00->1.45 easeOutCubic settling on front-on MCU (f40-f90).
- * Voice: EP01_L07 KAEL "Bhai, sacchi… maine kuch nahi churaya—" (f28-f86).
+ * corroded steel bulkhead; boot slips in puddle (f8), slides into crouch (f20-f50),
+ * camera pushes 1.10->1.38 settling on front-on MCU across 108 frames.
+ * Voice: EP01_L07 KAEL "Bhai, sacchi… maine kuch nahi churaya—" (f28-f98).
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
@@ -34,10 +34,10 @@ const H = 1920;
 
 export const meta = {
   id: 'S17',
-  frames: 90,
+  frames: 108,
   satsuei: 'alley_rain',
   captions: [
-    { t0: 28 / 30, t1: 86 / 30, text: 'Bhai, kasam se… maine kuch nahi churaya—' },
+    { t0: 28 / 30, t1: 98 / 30, text: 'Bhai, kasam se… maine kuch nahi churaya—' },
   ],
 };
 
@@ -58,19 +58,19 @@ function sampleKaelMouth(f, env) {
   } catch {
     // Fallback if WAV missing or empty
   }
-  if (f >= 28 && f <= 86) {
-    // Stammer pause ~f48-f56 after "sacchi..."
-    if (f >= 48 && f <= 56) return { open: 0.12, shape: 'M', talking: false };
+  if (f >= 28 && f <= 98) {
+    // Stammer pause ~f50-f60 after "kasam se..."
+    if (f >= 50 && f <= 60) return { open: 0.12, shape: 'M', talking: false };
     const shapes = ['A', 'E', 'O', 'A', 'M'];
     const idx = Math.floor((f - 28) / 3) % shapes.length;
-    return { open: 0.35 + 0.45 * Math.abs(Math.sin((f - 28) * 0.6)), shape: shapes[idx], talking: true };
+    return { open: 0.35 + 0.45 * Math.abs(Math.sin((f - 28) * 0.56)), shape: shapes[idx], talking: true };
   }
   return { open: 0, shape: 'closed', talking: false };
 }
 
 function drawNameCard(ctx, f) {
-  if (f < 42 || f > 85) return;
-  const alpha = f < 47 ? (f - 42) / 5 : (f > 80 ? (85 - f) / 5 : 1);
+  if (f < 44 || f > 98) return;
+  const alpha = f < 50 ? (f - 44) / 6 : (f > 92 ? (98 - f) / 6 : 1);
   if (alpha <= 0.01) return;
   ensureFontsLoaded();
   withCleanCtx(ctx, () => {
@@ -105,28 +105,28 @@ export function draw(ctx, f, env) {
   const { splash, ripples } = kit.physics;
   const t01 = clamp01(f / (meta.frames - 1));
 
-  // Eye-level / low camera push-in 1.10->1.34 across shot + handheld 4.5 px so Kael fills 50-65% of frame height
-  const pushU = clamp01(f / 55);
-  const latePush = f > 55 ? ease((f - 55) / 34, 'easeInOutQuad') * 0.08 : 0;
+  // Eye-level / low camera push-in 1.10->1.38 across 108f + handheld 4.5 px so Kael fills 50-65% of frame height
+  const pushU = clamp01(f / 68);
+  const latePush = f > 68 ? ease((f - 68) / 39, 'easeInOutQuad') * 0.10 : 0;
   const zoom = lerp(1.10, 1.28, easeOutCubic(pushU)) + latePush;
   const hh = handheldShake(t, 4.5, 0.9, seed);
-  const camY = lerp(30, -18, easeOutCubic(pushU));
+  const camY = lerp(30, -22, easeOutCubic(pushU));
   const cam = { x: hh.x, y: camY + hh.y, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   const f2 = onTwos(f);
   const t2 = f2 / fps;
 
-  // Kael slip f4-f18, hit bulkhead f16, slide down into crouch f19-f45, pleading tremble + gesture f46-f89
+  // Kael slip f4-f18, hit bulkhead f16, slide down into crouch f20-f50, pleading tremble + gesture f48-f107
   // Eye-level/low framing: Kael fills 55-70% of frame height throughout (scale 3.85 -> 7.6 MCU)
-  const mcuU = ease(clamp01((f - 18) / 38), 'easeInOutCubic');
+  const mcuU = ease(clamp01((f - 20) / 46), 'easeInOutCubic');
   const kaelScale = lerp(3.85, 7.6, mcuU);
   const slipX = f2 >= 4 && f2 <= 18 ? Math.sin(((f2 - 4) / 14) * Math.PI) * -72 : 0;
   const slipTilt = f2 >= 4 && f2 <= 18 ? Math.sin(((f2 - 4) / 14) * Math.PI) * -0.16
-    : f2 >= 26 && f2 <= 74 ? Math.sin((f2 - 26) * 0.25) * 0.04 : 0;
-  const crouchU = f2 >= 19 ? motion.overshoot(clamp01((f2 - 19) / 26), 1.25) : 0;
+    : f2 >= 28 && f2 <= 102 ? Math.sin((f2 - 28) * 0.22) * 0.045 : 0;
+  const crouchU = f2 >= 20 ? motion.overshoot(clamp01((f2 - 20) / 30), 1.25) : 0;
   const baseKaelY = lerp(1640, 1740, crouchU);
   const kaelY = lerp(baseKaelY, 2660, mcuU);
-  const trembleX = f2 >= 46 ? Math.sin(f2 * 1.9) * 6.5 : 0;
+  const trembleX = f2 >= 48 ? Math.sin(f2 * 1.9) * 6.5 : 0;
   const kaelBreath = organicBreath(motion, t2, { rate: 0.55, amp: 2.0, lagFrames: 3 });
   const mouth = sampleKaelMouth(f2, env);
 
@@ -195,7 +195,7 @@ export function draw(ctx, f, env) {
         view: 'front',
         state: 'burning_orange',
         pose: crouchU > 0.25 ? 'corner_cower' : 'kneel_splash_water',
-        expression: f2 >= 46 ? 'fear' : 'terrified',
+        expression: f2 >= 48 ? 'fear' : 'terrified',
         viseme: mouth.shape,
         mouthOpen: mouth.open,
         t: t2,

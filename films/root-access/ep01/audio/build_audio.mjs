@@ -32,6 +32,14 @@ const TARGET_LUFS = -14.0;
 const TRUE_PEAK_LIMIT = 0.78; // ensures inter-sample true peak <= -1.0 dBTP
 const VO_TARGET_LUFS = -18.0;
 const VO_TRUE_PEAK_LIMIT = 0.891; // -1.0 dBTP per-line ceiling
+const EXTERNAL_MUSIC_BASE_GAIN_DB = -7.0;
+const EXTERNAL_MUSIC_RESTORE_GAIN_DB = 6.0;
+const BEDS_DUCK_SIDECHAIN_FILTER = 'sidechaincompress=threshold=0.020:ratio=3.5:attack=20:release=350:mix=0.25';
+const MUSIC_DUCK_SIDECHAIN_FILTER = 'sidechaincompress=threshold=0.0015:ratio=18:attack=20:release=440:level_sc=2.2';
+const SFX_DUCK_SIDECHAIN_FILTER = 'sidechaincompress=threshold=0.012:ratio=5:attack=15:release=300:level_sc=1.4';
+const SHOP_WET_GAIN = '0.035'; // ~ -29.1 dB
+const ALLEY_WET_GAIN = '1.0';
+const ALLEY_CLOSE_WET_GAIN = '0.50';
 
 function parseArgs(argv) {
   let from = null;
@@ -166,17 +174,16 @@ function writeStereoWav24(outPath, sampleRate, left, right) {
 function generateSpaceIr(space, outPath) {
   const sr = SAMPLE_RATE;
   if (space === 'shop') {
-    const dur = 0.35;
+    // Early reflections only (< 0.2 s), no long diffuse tail
+    const dur = 0.18;
     const n = Math.round(dur * sr);
     const left = new Float64Array(n);
     const right = new Float64Array(n);
-    const rand = mulberry32(0x524f4f54);
-    // Early reflections: 15-25 ms
     const taps = [
-      [0.015, 0.72, 0.0165, 0.65],
-      [0.0185, 0.58, 0.0195, 0.62],
-      [0.0215, 0.50, 0.023, 0.48],
-      [0.0245, 0.42, 0.025, 0.44],
+      [0.011, 0.55, 0.013, 0.50],
+      [0.016, 0.38, 0.0175, 0.40],
+      [0.022, 0.24, 0.024, 0.22],
+      [0.031, 0.12, 0.034, 0.11],
     ];
     for (const [tl, gl, tr, gr] of taps) {
       const il = Math.round(tl * sr);
@@ -184,46 +191,33 @@ function generateSpaceIr(space, outPath) {
       if (il < n) left[il] += gl;
       if (ir < n) right[ir] += gr;
     }
-    // Diffuse RT ~0.30s tail with gentle HF damping
-    let lpL = 0;
-    let lpR = 0;
-    const startIdx = Math.round(0.020 * sr);
-    for (let i = startIdx; i < n; i++) {
-      const t = i / sr;
-      const env = Math.exp((-6.907755 * t) / 0.30);
-      const nL = (rand() * 2 - 1) * env * 0.14;
-      const nR = (rand() * 2 - 1) * env * 0.14;
-      lpL = lpL * 0.65 + nL * 0.35;
-      lpR = lpR * 0.65 + nR * 0.35;
-      left[i] += lpL;
-      right[i] += lpR;
-    }
     writeStereoWav24(outPath, sr, left, right);
     return outPath;
   }
 
   if (space === 'alley') {
-    const dur = 0.45;
+    const dur = 0.24;
     const n = Math.round(dur * sr);
     const left = new Float64Array(n);
     const right = new Float64Array(n);
     const rand = mulberry32(0x414c4c45);
-    // Concrete wall slapback echo: 70-110 ms at ~-18 dB (0.126 linear)
-    const slapL = Math.round(0.082 * sr);
-    const slapR = Math.round(0.094 * sr);
-    left[slapL] += 0.126;
-    right[slapL] += 0.075;
-    left[slapR] += 0.075;
-    right[slapR] += 0.126;
-    // Short diffuse concrete tail
+    // Single soft concrete wall slapback at ~-28 dB (0.040 linear)
+    const slap = Math.round(0.085 * sr);
+    if (slap < n) {
+      left[slap] += 0.040;
+      right[slap] += 0.035;
+    }
+    // Short diffuse concrete tail at ~-32 dB (0.025 linear), fading out before 0.24 s
     let lpL = 0;
     let lpR = 0;
-    const startIdx = Math.round(0.025 * sr);
+    const startIdx = Math.round(0.020 * sr);
+    const fadeStart = Math.round(0.19 * sr);
     for (let i = startIdx; i < n; i++) {
       const t = i / sr;
-      const env = Math.exp((-6.907755 * t) / 0.25);
-      const nL = (rand() * 2 - 1) * env * 0.028;
-      const nR = (rand() * 2 - 1) * env * 0.028;
+      const env = Math.exp((-6.907755 * t) / 0.16);
+      const fade = i > fadeStart ? Math.max(0, (n - i) / (n - fadeStart)) : 1.0;
+      const nL = (rand() * 2 - 1) * env * fade * 0.025;
+      const nR = (rand() * 2 - 1) * env * fade * 0.025;
       lpL = lpL * 0.55 + nL * 0.45;
       lpR = lpR * 0.55 + nR * 0.45;
       left[i] += lpL;
@@ -278,9 +272,14 @@ function prepareLeveledVoEntry(cue, wavPath, tmpDir, from, spaceAssets) {
   const spaceWavPath = path.join(tmpDir, `vo_space_${cue.lineId}.wav`);
   const irPath = spaceAssets.irs[space] || null;
   if (irPath) {
-    const wetGain = space === 'shop' ? '0.10' : '1.0';
+    const wetGain =
+      space === 'shop'
+        ? SHOP_WET_GAIN
+        : cue.distance === 'close'
+          ? ALLEY_CLOSE_WET_GAIN
+          : ALLEY_WET_GAIN;
     const preChain = fxFilters.length > 0 ? `${fxFilters.join(',')},` : '';
-    const fc = `[0:a]aformat=channel_layouts=stereo,${preChain}anull[dry];[dry][1:a]afir=dry=1.0:wet=${wetGain}:irnorm=-1:irgain=1.0[out]`;
+    const fc = `[0:a]aformat=channel_layouts=stereo,${preChain}asplit=2[dry][wet_in];[wet_in][1:a]afir=dry=1.0:wet=1.0:gtype=none:irnorm=-1:irgain=1.0,volume=${wetGain}[wet];[dry][wet]amix=inputs=2:duration=first:normalize=0[out]`;
     runFfmpeg([
       '-i',
       wavPath,
@@ -427,14 +426,14 @@ function getVoFxFilters(fx) {
         'highpass=f=220',
         'lowpass=f=3600',
         'equalizer=f=1100:t=q:w=1.4:g=3',
-        'aecho=0.8:0.85:12:0.12',
+        'aecho=0.8:0.85:12:0.08',
       ];
     case 'pa-vocoder':
       return [
         'highpass=f=300',
         'lowpass=f=2800',
         'tremolo=f=30:d=0.45',
-        'aecho=0.8:0.6:18:0.2',
+        'aecho=0.8:0.6:18:0.09',
       ];
     default:
       return [];
@@ -595,7 +594,7 @@ function main() {
         '-i',
         opts.musicFile,
         '-af',
-        `aresample=${SAMPLE_RATE},apad=whole_dur=${dur.toFixed(4)},atrim=0:${dur.toFixed(4)}`,
+        `aresample=${SAMPLE_RATE},volume=${EXTERNAL_MUSIC_BASE_GAIN_DB}dB,apad=whole_dur=${dur.toFixed(4)},atrim=0:${dur.toFixed(4)}`,
         '-ar',
         String(SAMPLE_RATE),
         '-ac',
@@ -673,7 +672,7 @@ function main() {
       buildVoReel(voEntries, opts.voReel);
     }
 
-    // Combine stems with VO ducking (-8 dB on beds & music when VO is active)
+    // Combine stems with VO ducking (-10 to -12 dB on beds & music when VO is active)
     const args = [];
     const filterParts = [];
     const mixInputs = [];
@@ -736,35 +735,72 @@ function main() {
       let sfxLabel = hasSfx ? `[${sfxIdx}:a]` : null;
       let voLabel = hasVo ? `[${voIdx}:a]` : null;
 
-      if (hasVo && (hasBeds || hasMusic)) {
-        const duckTargets = (hasBeds ? 1 : 0) + (hasMusic ? 1 : 0);
-        if (duckTargets === 2) {
-          filterParts.push(`[${voIdx}:a]asplit=3[vo_out][vo_sc_b][vo_sc_m]`);
-          filterParts.push(
-            `[${bedsIdx}:a][vo_sc_b]sidechaincompress=threshold=0.025:ratio=4:attack=45:release=200[beds_d]`,
-          );
-          filterParts.push(
-            `[${musicIdx}:a][vo_sc_m]sidechaincompress=threshold=0.025:ratio=4:attack=45:release=200[music_d]`,
-          );
-          bedsLabel = '[beds_d]';
-          musicLabel = '[music_d]';
-          voLabel = '[vo_out]';
-        } else {
-          filterParts.push(`[${voIdx}:a]asplit=2[vo_out][vo_sc]`);
-          if (hasBeds) {
-            filterParts.push(
-              `[${bedsIdx}:a][vo_sc]sidechaincompress=threshold=0.025:ratio=4:attack=45:release=200[beds_d]`,
-            );
-            bedsLabel = '[beds_d]';
+      if (hasMusic && opts.musicFile && voEntries.length > 0) {
+        // Restore external music level only in non-dialogue gaps >= 1.0 s (e.g. intro, drops, ignition)
+        const voSpans = voEntries
+          .map((e) => {
+            const d = getWavDuration(e.wavPath);
+            return [Math.max(0, e.offsetSec - 0.25), Math.min(dur, e.offsetSec + d + 0.25)];
+          })
+          .sort((a, b) => a[0] - b[0]);
+        const merged = [];
+        for (const [s, e] of voSpans) {
+          if (merged.length && s <= merged[merged.length - 1][1]) {
+            merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], e);
+          } else {
+            merged.push([s, e]);
           }
-          if (hasMusic) {
-            filterParts.push(
-              `[${musicIdx}:a][vo_sc]sidechaincompress=threshold=0.025:ratio=4:attack=45:release=200[music_d]`,
-            );
-            musicLabel = '[music_d]';
-          }
-          voLabel = '[vo_out]';
         }
+        const restoreWindows = [];
+        let cursor = 0;
+        for (const [s, e] of merged) {
+          if (s - cursor >= 1.0) {
+            restoreWindows.push({
+              s0: cursor + (cursor > 0 ? 0.2 : 0),
+              s1: s - 0.2,
+              fadeIn: cursor > 0 ? 0.2 : 0,
+              fadeOut: 0.2,
+              dipDb: EXTERNAL_MUSIC_RESTORE_GAIN_DB,
+            });
+          }
+          cursor = Math.max(cursor, e);
+        }
+        if (dur - cursor >= 1.0) {
+          restoreWindows.push({
+            s0: cursor + 0.2,
+            s1: dur,
+            fadeIn: 0.2,
+            fadeOut: 0,
+            dipDb: EXTERNAL_MUSIC_RESTORE_GAIN_DB,
+          });
+        }
+        if (restoreWindows.length > 0) {
+          const restoreChain = buildEnvelopeFilters(restoreWindows, dur, false).join(',');
+          filterParts.push(`${musicLabel}${restoreChain}[music_restored]`);
+          musicLabel = '[music_restored]';
+        }
+      }
+
+      if (hasVo && (hasBeds || hasMusic || hasSfx)) {
+        const scTargets = [];
+        if (hasBeds) scTargets.push('beds');
+        if (hasMusic) scTargets.push('music');
+        if (hasSfx) scTargets.push('sfx');
+        const splitLabels = ['[vo_out]', ...scTargets.map((t) => `[vo_sc_${t}]`)];
+        filterParts.push(`[${voIdx}:a]asplit=${splitLabels.length}${splitLabels.join('')}`);
+        if (hasBeds) {
+          filterParts.push(`${bedsLabel}[vo_sc_beds]${BEDS_DUCK_SIDECHAIN_FILTER}[beds_d]`);
+          bedsLabel = '[beds_d]';
+        }
+        if (hasMusic) {
+          filterParts.push(`${musicLabel}[vo_sc_music]${MUSIC_DUCK_SIDECHAIN_FILTER}[music_d]`);
+          musicLabel = '[music_d]';
+        }
+        if (hasSfx) {
+          filterParts.push(`${sfxLabel}[vo_sc_sfx]${SFX_DUCK_SIDECHAIN_FILTER}[sfx_d]`);
+          sfxLabel = '[sfx_d]';
+        }
+        voLabel = '[vo_out]';
       }
 
       if (dipWindows.length > 0) {

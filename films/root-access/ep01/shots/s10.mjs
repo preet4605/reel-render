@@ -1,8 +1,8 @@
 /**
- * S10 (0:27.4–0:29.2, 54 f) — MS · The Mug Slide
+ * S10 (f960..f1031, 72 f / 2.4 s) — MS · The Mug Slide
  * Val behind the bench; Ser's kids' crayon drawing taped by the shop door (0.4x).
- * Val's eyes drop to the dead chip, jaw tightens (f10), then flicks the battered
- * tin mug sliding across the steel bench toward Ser (f18–f34).
+ * Val's eyes drop to the dead chip, jaw tightens (f12), then flicks the battered
+ * tin mug sliding across the steel bench toward Ser (slide starts ~f24).
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
@@ -34,7 +34,7 @@ import {
 
 export const meta = {
   id: 'S10',
-  frames: 54,
+  frames: 72,
   satsuei: 'shop_night',
   captions: [],
 };
@@ -108,43 +108,43 @@ export function draw(ctx, f, env) {
   const f3 = onThrees(f);
   const t3 = f3 / fps;
 
-  // Val posture slump 12 px from f20 onward (on 3s) with overshoot settle
-  const slumpU = f3 >= 20 ? motion.overshoot(clamp01((f3 - 20) / 14), 1.2) : 0;
+  // Val posture slump 12 px from f24 onward (on 3s) with overshoot settle
+  const slumpU = f3 >= 24 ? motion.overshoot(clamp01((f3 - 24) / 18), 1.2) : 0;
   const slumpY = slumpU * 12;
   const valBreath = motion.breath(t3, { rate: 0.24, amp: 1.35 });
   const valSway = motion.sway(t3, seed + 11, 1.15);
-  const blinkVal = (f >= 40 && f <= 43) ? Math.sin(((f - 40) / 3) * Math.PI) : 0;
+  const blinkVal = (f >= 52 && f <= 55) ? Math.sin(((f - 52) / 3) * Math.PI) : 0;
 
   // Head turn/tilt down to dead chip then toward mug slide
-  const headTurn = f3 < 14 ? lerp(-0.06, -0.30, ease(clamp01(f3 / 14), 'easeOutCubic'))
-    : lerp(-0.30, -0.45, ease(clamp01((f3 - 14) / 22), 'easeInOutQuad'));
-  const headTilt = f3 < 14 ? lerp(0.04, 0.16, ease(clamp01(f3 / 14), 'easeOutCubic'))
-    : lerp(0.16, 0.10, clamp01((f3 - 14) / 22));
-  const gazeX = f >= 16 ? -0.45 : -0.15;
-  const gazeY = f >= 16 ? 0.35 : 0.45;
+  const headTurn = f3 < 18 ? lerp(-0.06, -0.30, ease(clamp01(f3 / 18), 'easeOutCubic'))
+    : lerp(-0.30, -0.45, ease(clamp01((f3 - 18) / 28), 'easeInOutQuad'));
+  const headTilt = f3 < 18 ? lerp(0.04, 0.16, ease(clamp01(f3 / 18), 'easeOutCubic'))
+    : lerp(0.16, 0.10, clamp01((f3 - 18) / 28));
+  const gazeX = f >= 22 ? -0.45 : -0.15;
+  const gazeY = f >= 22 ? 0.35 : 0.45;
 
   // Mug slide choreography on 2s:
-  // f0-f15 still -> f15-f17 anticipation (+12 px right) -> f18-f34 slide left -> f34-f38 settle
+  // f0-f19 still -> f20-f23 anticipation (+12 px right) -> f24-f46 slide left -> f46-f54 settle
   let mugX = 685;
   let mugY = 1320;
   let mugRot = 0;
-  if (f2 >= 15 && f2 < 18) {
-    const u = (f2 - 15) / 3;
+  if (f2 >= 20 && f2 < 24) {
+    const u = (f2 - 20) / 4;
     mugX = lerp(685, 697, u);
-  } else if (f2 >= 18 && f2 <= 34) {
-    const u = easeOutCubic((f2 - 18) / 16);
+  } else if (f2 >= 24 && f2 <= 46) {
+    const u = easeOutCubic((f2 - 24) / 22);
     mugX = lerp(697, 255, u);
     mugRot = -0.025 * Math.sin(u * Math.PI);
-  } else if (f2 > 34 && f2 <= 40) {
-    const u = (f2 - 34) / 6;
+  } else if (f2 > 46 && f2 <= 54) {
+    const u = (f2 - 46) / 8;
     mugX = lerp(255, 263, easeOutCubic(u));
-  } else if (f2 > 40) {
+  } else if (f2 > 54) {
     mugX = 263;
   }
 
   // Val's wrist flick offset on 2s
-  const handFlickX = f2 >= 16 && f2 <= 28
-    ? Math.sin(((f2 - 16) / 12) * Math.PI) * -90
+  const handFlickX = f2 >= 22 && f2 <= 38
+    ? Math.sin(((f2 - 22) / 16) * Math.PI) * -90
     : 0;
 
   const anchors = valsShop.getAnchors(W, H);
@@ -171,7 +171,7 @@ export function draw(ctx, f, env) {
           pose: 'stool_solder',
           expression: 'neutral_tired',
           expressionTo: 'focused',
-          expressionMix: clamp01(f / 16),
+          expressionMix: clamp01(f / 22),
           browEmphasis: 0.55,
           breath: valBreath,
           facing: -1,
@@ -182,7 +182,7 @@ export function draw(ctx, f, env) {
           gazeY,
           t: t3,
           seed: seed + 1,
-          physics: { t: t3, vel: { x: valSway.x * 8 + (f >= 16 && f <= 28 ? -120 : 0), y: slumpU * 35 }, wind: { dir: 0, strength: 0.14 }, seed: seed + 1 },
+          physics: { t: t3, vel: { x: valSway.x * 8 + (f >= 22 && f <= 38 ? -120 : 0), y: slumpU * 35 }, wind: { dir: 0, strength: 0.14 }, seed: seed + 1 },
           light: LIGHT_WARM_SHOP,
         });
       });

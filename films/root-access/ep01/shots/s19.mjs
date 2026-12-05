@@ -30,10 +30,10 @@ const H = 1920;
 
 export const meta = {
   id: 'S19',
-  frames: 66,
+  frames: 84,
   satsuei: 'alley_rain',
   captions: [
-    { t0: 16 / 30, t1: 62 / 30, text: 'Jal raha hai… stop hi nahi ho raha!' },
+    { t0: 16 / 30, t1: 76 / 30, text: 'Jal raha hai… stop hi nahi ho raha!' },
   ],
 };
 
@@ -44,8 +44,8 @@ function sampleKaelMouth(f, env) {
   } catch {
     // Fallback if WAV missing or empty
   }
-  if (f >= 16 && f <= 62) {
-    if (f >= 32 && f <= 37) return { open: 0.15, shape: 'M', talking: false };
+  if (f >= 16 && f <= 76) {
+    if (f >= 38 && f <= 45) return { open: 0.15, shape: 'M', talking: false };
     const shapes = ['A', 'O', 'A', 'E'];
     const idx = Math.floor((f - 16) / 3) % shapes.length;
     return { open: 0.55 + 0.4 * Math.abs(Math.sin((f - 16) * 0.7)), shape: shapes[idx], talking: true };
@@ -59,10 +59,10 @@ export function draw(ctx, f, env) {
   const { impactShake } = kit.impact;
   const t01 = clamp01(f / (meta.frames - 1));
 
-  // Camera: visible 14% push-in + 35mm handheld 5 px @ 1.8 Hz + pulse jolts (f18, f30, f42) + head slam jolt f48
+  // Camera: visible 14% push-in + 35mm handheld 5 px @ 1.8 Hz + pulse jolts (f22, f38, f54) + head slam jolt f62
   const hh = handheldShake(t, 5.0, 1.8, seed);
-  const pulseJolt = impactShake(f, { at: 18, ampPx: 6, decayFrames: 5, freqHz: 16, seed: seed + 10 });
-  const slam = impactShake(f, { at: 48, ampPx: 10, decayFrames: 8, freqHz: 18, seed });
+  const pulseJolt = impactShake(f, { at: 22, ampPx: 6, decayFrames: 5, freqHz: 16, seed: seed + 10 });
+  const slam = impactShake(f, { at: 62, ampPx: 10, decayFrames: 8, freqHz: 18, seed });
   const pushZoom = lerp(1.0, 1.14, motion.easeInOut(t01));
   const cam = {
     x: hh.x + pulseJolt.x + slam.x + lerp(-18, 16, t01),
@@ -76,22 +76,22 @@ export function draw(ctx, f, env) {
   const f2 = onTwos(f);
   const t2 = f2 / fps;
 
-  // Orange burn pulse peaks at f18, f30, f42 (1s)
-  let glowPulse = f >= 12 ? 0.35 : 0.1;
+  // Orange burn pulse peaks at f22, f38, f54 (1s)
+  let glowPulse = f >= 14 ? 0.35 : 0.1;
   let recoilAngle = 0;
-  for (const peak of [18, 30, 42]) {
+  for (const peak of [22, 38, 54]) {
     const d = Math.abs(f - peak);
-    if (d < 8) {
-      glowPulse = Math.max(glowPulse, lerp(1.0, 0.35, d / 8));
-      recoilAngle += ((peak === 30 ? -1 : 1) * 0.055) * (1 - d / 8);
+    if (d < 9) {
+      glowPulse = Math.max(glowPulse, lerp(1.0, 0.35, d / 9));
+      recoilAngle += ((peak === 38 ? -1 : 1) * 0.055) * (1 - d / 9);
     }
   }
 
-  // Acting: f0-f14 hunch forward; f15-f44 writhe on flares; f48 head throws back against bulkhead with overshoot
-  const hunchU = clamp01(f2 / 14);
-  const headSlamU = f2 >= 48 ? clamp01((f2 - 48) / 10) : 0;
-  const slamCurve = f2 >= 48 ? motion.overshoot(headSlamU, 1.8) : 0;
-  const bodyLeanRad = lerp(0, 0.075, hunchU) * (1 - clamp01((f2 - 44) / 6)) - slamCurve * 0.14 + recoilAngle;
+  // Acting: f0-f18 hunch forward; f19-f56 writhe on flares; f62 head throws back against bulkhead with overshoot
+  const hunchU = clamp01(f2 / 18);
+  const headSlamU = f2 >= 62 ? clamp01((f2 - 62) / 12) : 0;
+  const slamCurve = f2 >= 62 ? motion.overshoot(headSlamU, 1.8) : 0;
+  const bodyLeanRad = lerp(0, 0.075, hunchU) * (1 - clamp01((f2 - 56) / 8)) - slamCurve * 0.14 + recoilAngle;
   const headSlamY = slamCurve * -28;
   const kaelBreath = motion.breath(t2, { rate: 0.72, amp: 2.3 });
   const bodySway = motion.sway(t2, seed + 5, 1.6);
@@ -173,7 +173,7 @@ export function draw(ctx, f, env) {
           view: 'front',
           state: 'burning_orange',
           pose: 'corner_cower',
-          expression: f2 < 8 ? 'fear' : f2 < 26 ? 'pain_convulse' : 'terrified',
+          expression: f2 < 10 ? 'fear' : f2 < 34 ? 'pain_convulse' : 'terrified',
           viseme: mouth.shape,
           mouthOpen: mouth.open,
           t: t2,
@@ -183,7 +183,7 @@ export function draw(ctx, f, env) {
       });
 
       // Violent ember-orange flare from right shoulder beneath fingers
-      if (f >= 12) {
+      if (f >= 14) {
         withCleanCtx(subCtx, () => {
           subCtx.globalCompositeOperation = 'lighter';
           drawGlow(subCtx, kx - 360, ky - 1480, 290 + glowPulse * 150, PALETTE.HEAT_ORANGE, 0.82 * glowPulse);
@@ -198,12 +198,12 @@ export function draw(ctx, f, env) {
     ctx.drawImage(sub, 0, 0);
     ctx.restore();
 
-    // Foreground (1.6x): Hissing steam off shoulder (f18+) + heavy rain
-    if (f >= 18) {
+    // Foreground (1.6x): Hissing steam off shoulder (f22+) + heavy rain
+    if (f >= 22) {
       withCameraTransform(ctx, W, H, { x: cam.x * 1.6, y: cam.y * 1.6, zoom: 1 + (cam.zoom - 1) * 1.6 }, () => {
         steamAndFrost.draw(ctx, {
           x: 240,
-          y: 420 - (f - 18) * 2.2,
+          y: 420 - (f - 22) * 2.0,
           scale: 1.9,
           state: 'collar_steam',
           t,

@@ -1,10 +1,10 @@
 /**
- * S07 (f522..f647, 126 f / 4.2 s) — OTS Macro · Ser's Neck Port
+ * S07 (f522..f677, 156 f / 5.2 s) — OTS Macro · Ser's Neck Port
  * Over Val's calloused hands: insulated tweezers and probe at the nape of Ser's neck,
  * circular port scar red at edges. NO cyan veins on Val's wrist (LOOK.md §2.5).
- * Warm tungsten key + oscilloscope behind bench: SER · CLOCK 142% · HEAT 39.4°C -> 38.9°C (f74).
- * Rack focus nape -> scope f64–f76; chip lifted free (f34), dropped onto metal tray (f86).
- * Camera: TU push-in scale 1.00 -> 1.05 + rack focus f64–f76.
+ * Warm tungsten key + oscilloscope behind bench: SER · CLOCK 142% · HEAT 39.4°C -> 38.9°C (f90).
+ * Rack focus nape -> scope f78–f92; chip lifted free (f34), dropped onto metal tray (f106).
+ * Camera: TU push-in scale 1.00 -> 1.05 + rack focus f78–f92.
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
@@ -27,10 +27,10 @@ import { LIGHT_WARM_SHOP } from './_shop_common.mjs';
 
 export const meta = {
   id: 'S07',
-  frames: 126,
+  frames: 156,
   satsuei: 'shop_night',
   captions: [
-    { t0: 10 / 30, t1: 116 / 30, text: 'Kis kabaadi se liya?\nPaanch second aur… spine heater ban jaati.' },
+    { t0: 10 / 30, t1: 152 / 30, text: 'Kis kabaadi se liya?\nPaanch second aur… spine heater ban jaati.' },
   ],
 };
 
@@ -39,8 +39,8 @@ const H = 1920;
 
 function drawOscilloscopeBg(ctx, f, t, blurAmt) {
   ensureFontsLoaded();
-  const tempStr = f >= 74 ? '38.9°C' : '39.4°C';
-  const tempCol = f >= 74 ? PALETTE.HEAT_AMBER : PALETTE.HEAT_ORANGE;
+  const tempStr = f >= 90 ? '38.9°C' : '39.4°C';
+  const tempCol = f >= 90 ? PALETTE.HEAT_AMBER : PALETTE.HEAT_ORANGE;
 
   withDofBlur(ctx, W, H, blurAmt, (c) => {
     withCleanCtx(c, () => {
@@ -85,7 +85,7 @@ function drawOscilloscopeBg(ctx, f, t, blurAmt) {
       c.beginPath();
       for (let x = 0; x <= sw - 70; x += 12) {
         const px = sx + 35 + x;
-        const amp = f >= 74 ? 14 : 26;
+        const amp = f >= 90 ? 14 : 26;
         const py = sy + 185 + Math.sin(x * 0.06 + t * 9) * amp;
         if (x === 0) c.moveTo(px, py);
         else c.lineTo(px, py);
@@ -811,9 +811,9 @@ function drawValHandAndTweezers(ctx, tipX, tipY, angleRad, gripping) {
 }
 
 function drawRuleCard(ctx, f) {
-  if (f < 55 || f > 118) return;
+  if (f < 52 || f > 152) return;
   ensureFontsLoaded();
-  const alpha = Math.min(clamp01((f - 55) / 8), clamp01((118 - f) / 8));
+  const alpha = Math.min(clamp01((f - 52) / 8), clamp01((152 - f) / 8));
   if (alpha <= 0.01) return;
 
   withCleanCtx(ctx, () => {
@@ -841,8 +841,8 @@ export function draw(ctx, f, env) {
   const t01 = f / Math.max(1, meta.frames - 1);
   const zoom = pushIn(t01, 0.14, 'easeInOutQuad');
 
-  // Rack focus nape -> scope at f64-f76
-  const rackU = f < 64 ? 0 : f > 76 ? 1 : ease((f - 64) / 12, 'easeInOutQuad');
+  // Rack focus nape -> scope at f78-f92
+  const rackU = f < 78 ? 0 : f > 92 ? 1 : ease((f - 78) / 14, 'easeInOutQuad');
   const scopeBlur = lerp(0.55, 0.0, rackU);
   const napeBlur = lerp(0.0, 0.55, rackU);
   const camX = lerp(24, -36, ease(t01, 'easeInOutQuad'));
@@ -851,8 +851,8 @@ export function draw(ctx, f, env) {
   const tenseY = f <= 24 ? lerp(0, -8, ease(f / 24, 'easeOutCubic'))
     : f <= 58 ? lerp(-8, 10, ease((f - 24) / 34, 'easeInOutQuad')) : 10;
 
-  // Chip lift at f34 -> drop onto metal tray at f86
-  const trayTremble = f >= 86 ? env.motion.spring(t - 86 / 30, [{ t0: 0, amp: 5 }], { freq: 5.5, damping: 0.28 }) : 0;
+  // Chip lift at f34 -> drop onto metal tray at f106
+  const trayTremble = f >= 106 ? env.motion.spring(t - 106 / 30, [{ t0: 0, amp: 5 }], { freq: 5.5, damping: 0.28 }) : 0;
 
   withLogical1080(ctx, env, () => {
     // Base fill outside camera transform so camX pan never exposes an edge strip
@@ -867,8 +867,8 @@ export function draw(ctx, f, env) {
       drawSerNapeAndPort(ctx, f, t, tenseY, napeBlur);
 
       // Steam wisp curling off port after f34
-      if (f >= 34 && f <= 115) {
-        const steamA = f < 44 ? (f - 34) / 10 : f > 95 ? (115 - f) / 20 : 1;
+      if (f >= 34 && f <= 145) {
+        const steamA = f < 44 ? (f - 34) / 10 : f > 125 ? (145 - f) / 20 : 1;
         drawSteamOrFrost(ctx, { x: 215, y: 520, w: 250, h: 300 }, {
           state: 'solder_wisp',
           t,
@@ -895,7 +895,7 @@ export function draw(ctx, f, env) {
       const t2 = f2 / env.fps;
       const tremorX = f < 34 ? Math.sin(t * 28) * 1.8 : 0;
       const tremorY = f < 34 ? Math.cos(t * 34) * 1.4 : 0;
-      const settleY = f >= 86 ? env.motion.spring(t - 86 / 30, [{ t0: 0, amp: -12 }], { freq: 3.2, damping: 0.42 }) : 0;
+      const settleY = f >= 106 ? env.motion.spring(t - 106 / 30, [{ t0: 0, amp: -12 }], { freq: 3.2, damping: 0.42 }) : 0;
 
       let twX = 365 + tremorX;
       let twY = 745 + tenseY + tremorY;
@@ -904,23 +904,23 @@ export function draw(ctx, f, env) {
       let chipY = 745 + tenseY + tremorY * 0.6;
       let gripping = true;
 
-      if (f >= 25 && f < 64) {
-        const u = ease((f2 - 25) / 38, 'easeOutCubic');
+      if (f >= 25 && f < 78) {
+        const u = ease((f2 - 25) / 52, 'easeOutCubic');
         twX = lerp(365, 560, u) + tremorX;
         twY = lerp(745 + tenseY, 960, u) + tremorY;
         twAngle = lerp(0.78, 0.72, u);
         chipX = lerp(365, 560, u);
         chipY = lerp(745 + tenseY, 960, u);
-      } else if (f >= 64 && f < 86) {
-        const u = ease((f2 - 64) / 22, 'easeInOutQuad');
+      } else if (f >= 78 && f < 106) {
+        const u = ease((f2 - 78) / 28, 'easeInOutQuad');
         twX = lerp(560, 775, u);
         twY = lerp(960, 1255, u);
         twAngle = lerp(0.72, 0.82, u);
         chipX = lerp(560, 775, u);
         chipY = lerp(960, 1255, u);
-      } else if (f >= 86) {
+      } else if (f >= 106) {
         gripping = false;
-        const dropU = clamp01((f - 86) / 6);
+        const dropU = clamp01((f - 106) / 6);
         twX = 785;
         twY = 1228 + settleY;
         twAngle = 0.84;
@@ -934,7 +934,7 @@ export function draw(ctx, f, env) {
         y: chipY,
         scale: 0.52,
         view: '3/4',
-        state: f < 86 ? 'smoking' : 'charred',
+        state: f < 106 ? 'smoking' : 'charred',
         t: t2,
         seed: 709,
         light: LIGHT_WARM_SHOP,

@@ -1,16 +1,18 @@
 /**
- * S14 (0:35.2–0:37.2, 60 f) — WS · Shutter Slit POV
- * Through the horizontal shutter slit (letterbox 0.42): street crowd splits into
- * doorways as the matte-black Inquisition armored transport descends over flooded
- * asphalt, hydraulic legs extend (f18), thrusters blast rain outward (f7-f34),
- * slams down at f30, rear ramp drops (f36-f49).
+ * S14 (0:42.9–0:46.2, 99 f) — WS · Shutter Slit POV
+ * Through the horizontal shutter slit: street crowd splits into doorways as the
+ * matte-black/ceramic Inquisition armored transport ("INQUISITION · AUDIT UNIT")
+ * descends over flooded asphalt (f0-f55), slams down with heavy jolt + splash at f55,
+ * rear ramp drops (f64-f78), then settles with steam, thruster hiss & sweeping floodlights (f55-f98).
  */
 
 import { PALETTE } from '../../assets/palette.mjs';
 import {
   clamp01,
+  drawSafeText,
   easeInOutQuad,
   easeOutCubic,
+  ensureFontsLoaded,
   hexToRgba,
   lerp,
   withCleanCtx,
@@ -34,7 +36,7 @@ const H = 1920;
 
 export const meta = {
   id: 'S14',
-  frames: 60,
+  frames: 99,
   satsuei: 'alley_rain',
   captions: [],
 };
@@ -56,14 +58,14 @@ export function draw(ctx, f, env) {
   const { ripples } = kit.physics;
   const t01 = clamp01(f / (meta.frames - 1));
 
-  // Camera: slit POV handheld 4 px + push-in 1.00->1.14 + 5-frame vertical impact jolt f30-f35
+  // Camera: slit POV handheld 4 px + push-in 1.04->1.20 + heavy vertical impact jolt f55-f61
   const hh = handheldShake(t, 4.0, 1.1, seed);
-  const slam = impactShake(f, { at: 30, ampPx: 9, decayFrames: 8, freqHz: 18, seed });
-  const vertJolt = (f >= 30 && f <= 35) ? Math.sin(((f - 30) / 5) * Math.PI) * 14 : 0;
-  const zoom = lerp(1.04, 1.18, ease(t01, 'easeInOutQuad'));
+  const slam = impactShake(f, { at: 55, ampPx: 11, decayFrames: 10, freqHz: 18, seed });
+  const vertJolt = (f >= 55 && f <= 61) ? Math.sin(((f - 55) / 6) * Math.PI) * 16 : 0;
+  const zoom = lerp(1.04, 1.20, ease(t01, 'easeInOutQuad'));
   const cam = {
     x: hh.x + slam.x,
-    y: hh.y + slam.y + vertJolt + lerp(-40, 0, easeOutCubic(t01)),
+    y: hh.y + slam.y + vertJolt + lerp(-44, 0, easeOutCubic(t01)),
     zoom,
     shakeX: 0,
     shakeY: 0,
@@ -73,18 +75,18 @@ export function draw(ctx, f, env) {
   const f2 = onTwos(f);
   const t2 = f2 / fps;
 
-  // Transport descent (f0-f30) -> heavy settle bounce at f30 -> ramp drop f36-f49 -> settle
+  // Transport descent (f0-f55) -> heavy settle bounce at f55 -> ramp drop f64 -> settle w/ sweeping lights
   // Full-frame 9:16 composition (no dead black letterbox bands)
-  const landU = clamp01(f / 30);
-  const settleBounce = f >= 30 ? motion.spring(t - 30 / fps, [{ t0: 0, amp: 46 }], { freq: 3.6, damping: 0.28 }) : 0;
-  const shipX = lerp(780, 540, easeOutCubic(landU));
-  const shipY = lerp(520, 1020, easeInOutQuad(landU)) + settleBounce;
-  const shipScale = lerp(0.95, 1.78, easeOutCubic(landU));
-  const shipPose = f >= 36 ? 'ramp_open' : (f2 >= 18 && f2 < 30 ? 'landing' : 'idle');
-  const shipState = f < 41 ? 'landing_vapor' : 'parked_lights_on';
+  const landU = clamp01(f / 55);
+  const settleBounce = f >= 55 ? motion.spring(t - 55 / fps, [{ t0: 0, amp: 52 }], { freq: 3.4, damping: 0.26 }) : 0;
+  const shipX = lerp(790, 540, easeOutCubic(landU));
+  const shipY = lerp(490, 1020, easeInOutQuad(landU)) + settleBounce;
+  const shipScale = lerp(0.92, 1.78, easeOutCubic(landU));
+  const shipPose = f >= 64 ? 'ramp_open' : (f2 >= 32 && f2 < 55 ? 'landing' : 'idle');
+  const shipState = f < 68 ? 'landing_vapor' : 'parked_lights_on';
 
-  // Crowd scatters left/right into alcoves f0-f24
-  const scatterU = clamp01(f / 24);
+  // Crowd scatters left/right into alcoves f0-f42
+  const scatterU = clamp01(f / 42);
   const leftCrowdX = lerp(380, 130, easeOutCubic(scatterU));
   const rightCrowdX = lerp(700, 950, easeOutCubic(scatterU));
 
@@ -97,12 +99,14 @@ export function draw(ctx, f, env) {
     rainAlley.drawLayer(ctx, 'far', envOpts);
     rainAlley.drawLayer(ctx, 'mid', envOpts);
 
-    // Thruster rain wash ripples on asphalt (f7-f34)
-    if (f >= 7 && f <= 45) {
+    // Thruster rain wash ripples & heavy touchdown splash on asphalt
+    if (f >= 10 && f <= 82) {
       withCameraTransform(ctx, W, H, cam, () => {
-        ripples(ctx, { x: shipX - 125, y: 1245, frame: f, at: 12, count: 4, seed: seed + 1, size: 1.5 });
-        ripples(ctx, { x: shipX + 125, y: 1245, frame: f, at: 18, count: 4, seed: seed + 2, size: 1.5 });
-        ripples(ctx, { x: shipX, y: 1270, frame: f, at: 30, count: 5, seed: seed + 3, size: 1.9 });
+        ripples(ctx, { x: shipX - 125, y: 1245, frame: f, at: 20, count: 4, seed: seed + 1, size: 1.5 });
+        ripples(ctx, { x: shipX + 125, y: 1245, frame: f, at: 36, count: 4, seed: seed + 2, size: 1.5 });
+        ripples(ctx, { x: shipX, y: 1270, frame: f, at: 55, count: 6, seed: seed + 3, size: 2.2 });
+        kit.physics.splash(ctx, { x: shipX - 95, y: 1265, frame: f, at: 55, size: 1.85, seed: seed + 31 });
+        kit.physics.splash(ctx, { x: shipX + 95, y: 1265, frame: f, at: 55, size: 1.85, seed: seed + 32 });
       });
     }
 
@@ -134,8 +138,8 @@ export function draw(ctx, f, env) {
       });
 
       // Hydraulic struts unfolding indicator (2s)
-      if (f2 >= 18) {
-        const strutDrop = clamp01((f2 - 18) / 10) * 34;
+      if (f2 >= 32) {
+        const strutDrop = clamp01((f2 - 32) / 14) * 36;
         subCtx.strokeStyle = PALETTE.SHOP_STEEL_LIGHT;
         subCtx.lineWidth = 6;
         for (const sx of [-120, 120]) {
@@ -153,9 +157,46 @@ export function draw(ctx, f, env) {
         view: '3/4',
         state: shipState,
         pose: shipPose,
-        t: f >= 18 && f < 36 ? t2 : t,
+        t: f >= 32 && f < 64 ? t2 : t,
         seed: seed + 6,
         light: ALLEY_LIGHT,
+      });
+
+      // Stencil hull label "INQUISITION · AUDIT UNIT" lit by the ship's own lights
+      ensureFontsLoaded();
+      withCleanCtx(subCtx, () => {
+        subCtx.translate(shipX, shipY);
+        subCtx.scale(shipScale, shipScale);
+        if (shipPose === 'landing' || shipState === 'landing_vapor') {
+          subCtx.rotate(-0.045);
+        }
+        // Dark stencil plate on upper-rear hull above the crimson stripe, lit by hull floodlights
+        subCtx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.8);
+        subCtx.beginPath();
+        subCtx.roundRect(-146, -46, 206, 24, 3);
+        subCtx.fill();
+        subCtx.strokeStyle = hexToRgba(PALETTE.SLIT_WHITE, 0.55);
+        subCtx.lineWidth = 1.2;
+        subCtx.stroke();
+
+        // Subtle self-illuminated sheen over the stencil plate
+        const litGrad = subCtx.createLinearGradient(-146, -46, 60, -22);
+        litGrad.addColorStop(0, hexToRgba(PALETTE.SLIT_WHITE, 0.16));
+        litGrad.addColorStop(0.5, hexToRgba(PALETTE.SYSTEM_WHITE, 0.24));
+        litGrad.addColorStop(1, hexToRgba(PALETTE.SLIT_WHITE, 0.08));
+        subCtx.fillStyle = litGrad;
+        subCtx.fillRect(-144, -45, 202, 22);
+
+        drawSafeText(subCtx, 'INQUISITION · AUDIT UNIT', -43, -34, {
+          s: 1,
+          size: 13,
+          bold: true,
+          color: PALETTE.PURE_WHITE,
+          strokeColor: PALETTE.INK_BLACK,
+          strokeWidth: 2.4,
+          align: 'center',
+          baseline: 'middle',
+        });
       });
     });
     subCtx.restore();
@@ -165,9 +206,40 @@ export function draw(ctx, f, env) {
     ctx.drawImage(sub, 0, 0);
     ctx.restore();
 
-    // Undercarriage steam billowing after slam (f30-f59)
-    if (f >= 30) {
-      const steamSlide = lerp(0, 140, clamp01((f - 30) / 29));
+    // Sweeping floodlight cones during settle (f56-f98)
+    if (f >= 56) {
+      const sweepU = clamp01((f - 56) / 42);
+      const sweepAngle = Math.sin(sweepU * Math.PI * 2.2) * 0.38;
+      withCameraTransform(ctx, W, H, cam, () => {
+        withCleanCtx(ctx, () => {
+          ctx.globalCompositeOperation = 'lighter';
+          for (const side of [-1, 1]) {
+            const ox = shipX + side * 120 * shipScale * 0.45;
+            const oy = shipY + 25 * shipScale * 0.45;
+            ctx.save();
+            ctx.translate(ox, oy);
+            ctx.rotate(sweepAngle + side * 0.14);
+            const beam = ctx.createLinearGradient(0, 0, 0, 620);
+            beam.addColorStop(0, hexToRgba(PALETTE.PURE_WHITE, 0.34));
+            beam.addColorStop(0.5, hexToRgba(PALETTE.SLIT_WHITE, 0.15));
+            beam.addColorStop(1, hexToRgba(PALETTE.SLIT_WHITE, 0));
+            ctx.fillStyle = beam;
+            ctx.beginPath();
+            ctx.moveTo(-24, 0);
+            ctx.lineTo(24, 0);
+            ctx.lineTo(190, 620);
+            ctx.lineTo(-190, 620);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+        });
+      });
+    }
+
+    // Undercarriage steam billowing after slam (f55-f98)
+    if (f >= 55) {
+      const steamSlide = lerp(0, 180, clamp01((f - 55) / 43));
       withCameraTransform(ctx, W, H, cam, () => {
         steamAndFrost.draw(ctx, {
           x: shipX - steamSlide,
@@ -188,14 +260,14 @@ export function draw(ctx, f, env) {
       });
     }
 
-    // Radial thruster rain blast (f7-f34) + 3-layer alley rain filling full 1080x1920 frame
+    // Radial thruster rain blast (f10-f60) + 3-layer alley rain filling full 1080x1920 frame
     rainSystem.drawRainLayer(ctx, 'fg', { x: 0, y: 0, w: W, h: H }, {
       state: 'falling_3layer',
-      pose: f >= 7 && f <= 34 ? 'wind_gust' : 'heavy',
+      pose: f >= 10 && f <= 60 ? 'wind_gust' : 'heavy',
       t,
       seed: seed + 8,
       cam,
-      wind: f >= 7 && f <= 34 ? 0.35 : 0.16,
+      wind: f >= 10 && f <= 60 ? 0.35 : 0.16,
     });
   });
 }
