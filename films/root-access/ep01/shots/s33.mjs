@@ -82,19 +82,26 @@ export function draw(ctx, f, env) {
   const isMCU = f >= 90;
   const f2 = onTwos(f);
   const t2 = f2 / fps;
-  const br = motion.breath(t2, { rate: 0.28, amp: 1.0 });
+  const br = motion.breath(t2, { rate: 0.3, amp: isMCU ? 1.45 : 1.1 });
+  const blk = motion.blink(t, seed + 11);
 
-  // Camera: f0-f89 low-angle LA full-body push-in 1.00 -> 1.08; f90-f173 punch to front-on MCU 35mm handheld 2 px
+  // Camera: f0-f89 low-angle LA full-body push-in 1.00 -> 1.12; f90-f173 punch to front-on MCU 35mm handheld 4.5 px + push 1.00 -> 1.14
   let cam;
   if (!isMCU) {
     const pushU = clamp01(f / 89);
-    const zoom = lerp(1.0, 1.08, ease(pushU, 'easeInOutQuad'));
-    cam = { x: 0, y: lerp(60, 8, pushU), zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+    const zoom = lerp(1.0, 1.12, ease(pushU, 'easeInOutQuad'));
+    cam = { x: 0, y: lerp(64, 4, pushU), zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
   } else {
-    const hh = handheldShake(t, 2.0, 1.3, seed + 33);
+    const hh = handheldShake(t, 4.5, 1.35, seed + 33);
     const punchU = clamp01((f - 90) / 83);
-    cam = { x: hh.x, y: hh.y, zoom: lerp(1.0, 1.04, punchU), shakeX: 0, shakeY: 0, dutchDeg: 0 };
+    cam = { x: hh.x, y: hh.y, zoom: lerp(1.0, 1.14, ease(punchU, 'easeInOutQuad')), shakeX: 0, shakeY: 0, dutchDeg: 0 };
   }
+
+  // MCU acting (f90-f173): head turns from slight 3/4 (-0.24) to dead-on (0.0) with overshoot settle, chin lifts on "main jodta hoon"
+  const mcuTurnU = isMCU ? motion.overshoot(clamp01((f2 - 90) / 22), 1.3) : 0;
+  const mcuHeadTurn = isMCU ? lerp(-0.24, 0.0, mcuTurnU) : 0;
+  const mcuHeadTilt = isMCU ? lerp(-0.05, 0.04, ease(clamp01((f2 - 125) / 24), 'easeInOutQuad')) : 0;
+  const mcuGazeX = isMCU ? lerp(-0.25, 0.0, clamp01((f2 - 90) / 18)) : 0;
 
   // Hero walk stride f0-f47: steps out of doorway into rain (f18 puddle splash)
   const walkU = clamp01(f2 / 47);
@@ -193,7 +200,7 @@ export function draw(ctx, f, env) {
           });
         }
       } else {
-        // Front-on MCU (f90-f173)
+        // Front-on MCU (f90-f173) with head turn, chin tilt, blink & breath
         valChar.draw(sctx, {
           x: 540,
           y: 1640 + br.shoulderY,
@@ -203,6 +210,10 @@ export function draw(ctx, f, env) {
           state: 'root_active',
           pose: 'stand_idle',
           expression: expr,
+          blink: blk,
+          headTurn: mcuHeadTurn,
+          headTilt: mcuHeadTilt,
+          gazeX: mcuGazeX,
           viseme: mouth.shape,
           mouthOpen: mouth.open,
           t: t2,

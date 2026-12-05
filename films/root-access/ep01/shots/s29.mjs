@@ -57,28 +57,40 @@ export function draw(ctx, f, env) {
   const { fps, t, seed, kit, motion } = env;
   const { onTwos, onThrees } = kit.camera_fx;
 
-  // Contract: TU 35mm push-in 1.00 -> 1.06 easeInOutQuad
+  // Contract: TU 35mm push-in 1.00 -> 1.14 easeInOutQuad + subtle handheld breath
   const t01 = f / Math.max(1, meta.frames - 1);
-  const zoom = pushIn(t01, 0.06, 'easeInOutQuad');
-  const cam = { x: 0, y: 0, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  const zoom = pushIn(t01, 0.14, 'easeInOutQuad');
+  const cam = { x: Math.sin(t * 1.1) * 3, y: Math.cos(t * 0.9) * 2.5, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   const f2 = onTwos(f);
   const f3 = onThrees(f);
   const t2 = f2 / fps;
   const t3 = f3 / fps;
-  const br = motion.breath(t3, { rate: 0.24, amp: 1.0 });
+  const br = motion.breath(t3, { rate: 0.28, amp: 1.35 });
 
   // Blink at f30-f33
   const blinkAmt = f >= 30 && f <= 33 ? Math.sin(((f - 30) / 3) * Math.PI) : 0;
 
-  // Eye-line & subtle head turn: f0-17 doorway (-X), f18-38 crayon drawing (+X), f39+ return to Ser (0)
-  let headShiftX = -6;
+  // Eye-line & head turn: f0-17 doorway (-X), f18-38 crayon drawing (+X, overshoot), f39+ return to Ser (0)
+  let headShiftX = -14;
+  let headTurn = -0.26;
+  let headTilt = -0.05;
+  let gazeX = -0.55;
+  let gazeY = 0.08;
   if (f2 >= 18 && f2 <= 38) {
-    const u = clamp01((f2 - 18) / 8);
-    headShiftX = lerp(-6, 12, ease(u, 'easeOutCubic'));
+    const u = motion.overshoot(clamp01((f2 - 18) / 9), 1.3);
+    headShiftX = lerp(-14, 22, u);
+    headTurn = lerp(-0.26, 0.24, u);
+    headTilt = lerp(-0.05, 0.06, u);
+    gazeX = lerp(-0.55, 0.78, clamp01((f2 - 18) / 6));
+    gazeY = lerp(0.08, -0.14, clamp01((f2 - 18) / 6));
   } else if (f2 > 38) {
-    const u = clamp01((f2 - 38) / 10);
-    headShiftX = lerp(12, 0, ease(u, 'easeInOutQuad'));
+    const u = ease(clamp01((f2 - 38) / 12), 'easeInOutQuad');
+    headShiftX = lerp(22, 0, u);
+    headTurn = lerp(0.24, 0.0, u);
+    headTilt = lerp(0.06, f >= 65 ? 0.04 : -0.01, u);
+    gazeX = lerp(0.78, 0.0, u);
+    gazeY = lerp(-0.14, 0.0, u);
   }
 
   // f65+: pupils tighten, orange eye-ring brightens a notch
@@ -125,6 +137,10 @@ export function draw(ctx, f, env) {
         pose: 'stand_idle',
         expression: expr,
         blink: blinkAmt,
+        gazeX,
+        gazeY,
+        headTurn,
+        headTilt,
         viseme: mouth.shape,
         mouthOpen: mouth.open,
         t: t2,

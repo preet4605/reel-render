@@ -21,6 +21,7 @@ import * as burnFractals from '../../assets/fx/burn_fractals.mjs';
 import * as steamAndFrost from '../../assets/fx/steam_and_frost.mjs';
 import * as heatHud from '../../assets/hud/heat_hud.mjs';
 import {
+  handheldShake,
   withCameraTransform,
   withLogical1080,
 } from '../lib/camera.mjs';
@@ -46,21 +47,23 @@ const MACRO_LIGHT = Object.freeze({
 });
 
 export function draw(ctx, f, env) {
-  const { fps, t, seed, kit } = env;
+  const { fps, t, seed, kit, motion } = env;
   const { onTwos } = kit.camera_fx;
   const t01 = clamp01(f / (meta.frames - 1));
 
-  // Camera: macro push-in 1.00->1.08 linear
-  const zoom = lerp(1.0, 1.08, t01);
-  const cam = { x: 0, y: 0, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  // Camera: visible 16% macro push-in 1.00->1.16 + subtle heat-spike micro-tremor
+  const hh = handheldShake(t, 2.5, 10, seed);
+  const zoom = lerp(1.0, 1.16, motion.easeInOut(t01));
+  const cam = { x: hh.x + lerp(-12, 10, t01), y: hh.y + lerp(16, -24, t01), zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   const f2 = onTwos(f);
   const t2 = f2 / fps;
 
-  // Fractal burn tendrils crawl upward on 1s (f0-f18 -> 12 px branch upward)
-  const crawlProgress = clamp01(0.45 + 0.55 * (f / 28));
-  const tendrilLiftY = -12 * clamp01(f / 18);
+  // Fractal burn tendrils crawl upward on 1s (f0-f18 -> 18 px branch upward)
+  const crawlProgress = clamp01(0.35 + 0.65 * (f / 26));
+  const tendrilLiftY = -18 * clamp01(f / 18);
   const tempVal = f >= 22 ? 41.6 : lerp(41.2, 41.5, clamp01(f / 21));
+  const tickFlash = f >= 22 ? Math.exp(-Math.pow((f - 22) / 3.5, 2)) : 0;
 
   const sub = env.layer('subject');
   const subCtx = sub.getContext('2d');
@@ -89,17 +92,17 @@ export function draw(ctx, f, env) {
       burnFractals.draw(subCtx, {
         x: W * 0.48,
         y: H * 0.62 + tendrilLiftY,
-        scale: 0.95,
+        scale: 1.05,
         state: 'pulsing_orange',
         data: { progress: crawlProgress },
         t,
         seed: seed + 2,
       });
 
-      // Port metal glowing dull cherry-orange
+      // Port metal glowing dull cherry-orange -> sharp spike at f22
       withCleanCtx(subCtx, () => {
         subCtx.globalCompositeOperation = 'lighter';
-        drawGlow(subCtx, W * 0.5, H * 0.48, 120, PALETTE.ALERT_RED, f >= 22 ? 0.52 : 0.28);
+        drawGlow(subCtx, W * 0.5, H * 0.48, 140 + tickFlash * 70, PALETTE.ALERT_RED, (f >= 22 ? 0.62 : 0.30) + tickFlash * 0.35);
       });
     });
     subCtx.restore();
@@ -109,12 +112,12 @@ export function draw(ctx, f, env) {
     ctx.drawImage(sub, 0, 0);
     ctx.restore();
 
-    // Foreground (1.6x): Grey smoke curling from occipital socket (2s)
-    withCameraTransform(ctx, W, H, { x: 0, y: 0, zoom: 1 + (zoom - 1) * 1.6 }, () => {
+    // Foreground (1.6x): Grey smoke curling & rising from occipital socket (2s)
+    withCameraTransform(ctx, W, H, { x: cam.x * 1.6, y: cam.y * 1.6, zoom: 1 + (zoom - 1) * 1.6 }, () => {
       steamAndFrost.draw(ctx, {
         x: W * 0.52,
-        y: H * 0.34,
-        scale: 1.25,
+        y: H * 0.36 - f * 2.2,
+        scale: 1.4,
         state: 'solder_wisp',
         t: t2,
         seed: seed + 3,

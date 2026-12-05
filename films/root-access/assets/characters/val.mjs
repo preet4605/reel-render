@@ -582,16 +582,17 @@ function drawVentSteam(c, R, rig) {
 }
 
 const EXPR = {
-  neutral: { open: 0.84, pupil: 0.94, browIn: 0.18, browLift: -1.0, mouth: 'flat', lidTilt: 0.14, lookX: -0.18, lookY: 0.05 },
-  neutral_tired: { open: 0.68, pupil: 0.94, browIn: -0.05, browLift: -1.5, mouth: 'tired', lidTilt: -0.06, eyeBag: true },
-  focused: { open: 0.66, pupil: 0.88, browIn: 0.35, browLift: -3.2, mouth: 'tight', lidTilt: 0.18, lookX: -0.26, lookY: 0.18, lowerLidRaise: 0.2 },
-  smirk: { open: 0.76, pupil: 0.92, browIn: 0.2, browLift: -1.0, mouth: 'smirk', lidTilt: 0.14, asymBrow: true },
+  neutral: { open: 1.0, pupil: 0.94, browIn: 0.18, browLift: -1.0, mouth: 'flat', lidTilt: 0.08, lookX: -0.18, lookY: 0.05 },
+  neutral_tired: { open: 0.84, pupil: 0.94, browIn: -0.05, browLift: -1.5, mouth: 'tired', lidTilt: -0.04, eyeBag: true },
+  tired: { open: 0.78, pupil: 0.94, browIn: -0.05, browLift: -1.5, mouth: 'tired', lidTilt: -0.06, eyeBag: true },
+  focused: { open: 0.90, pupil: 0.88, browIn: 0.35, browLift: -3.2, mouth: 'tight', lidTilt: 0.12, lookX: -0.26, lookY: 0.18, lowerLidRaise: 0.15 },
+  smirk: { open: 0.94, pupil: 0.92, browIn: 0.2, browLift: -1.0, mouth: 'smirk', lidTilt: 0.10, asymBrow: true },
   shock: { open: 1.34, pupil: 0.48, irisScale: 0.62, roundEye: true, browIn: -0.35, browLift: 9.0, mouth: 'open', lidTilt: -0.05, sweat: true },
-  anger: { open: 0.76, pupil: 0.78, irisScale: 0.86, browIn: 1.0, browLift: -5.2, mouth: 'snarl', lidTilt: 0.38, lowerLidRaise: 0.55, furrow: true, blush: 0.28 },
+  anger: { open: 0.88, pupil: 0.78, irisScale: 0.86, browIn: 1.0, browLift: -5.2, mouth: 'snarl', lidTilt: 0.32, lowerLidRaise: 0.45, furrow: true, blush: 0.28 },
   pain: { open: 0.46, pupil: 0.76, browIn: 0.9, browLift: -4.2, mouth: 'clench', lidTilt: 0.28, lowerLidRaise: 0.45, squeezeEye: 'left', furrow: true, sweat: true, lipBlood: true },
   strained: { open: 0.48, pupil: 0.82, browIn: 0.65, browLift: -3.2, mouth: 'clench', lidTilt: 0.2, lowerLidRaise: 0.35, furrow: true },
   grief: { open: 0.84, pupil: 1.06, browIn: -0.95, browLift: 4.5, mouth: 'grief', lidTilt: -0.28, tears: 'stream' },
-  determined: { open: 0.68, pupil: 0.88, irisScale: 0.92, browIn: 0.22, browLift: -4.8, mouth: 'determined', lidTilt: 0.12, lowerLidRaise: 0.35, flatUpperLid: true, furrow: true },
+  determined: { open: 0.88, pupil: 0.88, irisScale: 0.92, browIn: 0.22, browLift: -4.8, mouth: 'determined', lidTilt: 0.10, lowerLidRaise: 0.28, flatUpperLid: true, furrow: true },
   awed: { open: 1.24, pupil: 1.08, irisScale: 1.02, roundEye: true, browIn: -0.18, browLift: 5.5, mouth: 'awed', lidTilt: 0.0, sparkle: true },
   fear: { open: 1.12, pupil: 0.48, irisScale: 0.66, roundEye: true, browIn: -0.45, browLift: 6.5, mouth: 'small_open', lidTilt: -0.1, sweat: true },
   dazed: { open: 0.54, pupil: 1.16, browIn: -0.18, browLift: 1.0, mouth: 'slack', lidTilt: -0.12, defocus: true },
@@ -2297,7 +2298,7 @@ function drawEye2(c, R, ex, ey, k, E, wK, side, detail) {
     }
     return;
   }
-  const baseTopY = ey - h * 1.32;
+  const baseTopY = ey - h * 1.42;
   const closedMidY = ey + h * 0.36;
   const topCtrlY = lerp(baseTopY + tilt - (E.flatUpperLid ? -1.1 : 0), closedMidY + tilt * 0.45, blink);
   const inY = lerp(ey + 0.6, ey + 0.3, blink);

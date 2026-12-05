@@ -62,19 +62,20 @@ function sampleGruntSpeechPulse(f, env) {
 }
 
 export function draw(ctx, f, env) {
-  const { fps, t, seed, kit } = env;
+  const { fps, t, seed, kit, motion } = env;
   const { onTwos } = kit.camera_fx;
 
-  // Camera: slow push 1.00->1.04 f0-f29, 4-frame punch-in 1.04->1.14 f30-f34, hold 1.14->1.16
+  // Camera: slow push 1.00->1.06 f0-f29, 4-frame punch-in 1.06->1.20 f30-f34, settle 1.20->1.24
   let zoom = 1.0;
   if (f < 30) {
-    zoom = lerp(1.0, 1.04, f / 29);
+    zoom = lerp(1.0, 1.06, f / 29);
   } else if (f <= 34) {
-    zoom = lerp(1.04, 1.14, easeOutCubic((f - 30) / 4));
+    zoom = lerp(1.06, 1.20, easeOutCubic((f - 30) / 4));
   } else {
-    zoom = lerp(1.14, 1.16, (f - 34) / 25);
+    zoom = lerp(1.20, 1.24, (f - 34) / 25);
   }
-  const cam = { x: 0, y: 0, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  const dutchDeg = f >= 30 && f <= 36 ? lerp(-2.2, -0.6, (f - 30) / 6) : (f > 36 ? -0.6 : 0);
+  const cam = { x: 0, y: 0, zoom, shakeX: 0, shakeY: 0, dutchDeg };
 
   const f2 = onTwos(f);
   const t2 = f2 / fps;
@@ -86,9 +87,9 @@ export function draw(ctx, f, env) {
   const batonY = lerp(1240, 880, easeInOutQuad(raiseU));
   const arcsOn = f >= 30;
 
-  // Helmet snaps 15 deg down-left toward Kael at f30 (on 2s)
-  const headSnapU = f2 >= 30 ? clamp01((f2 - 30) / 6) : 0;
-  const headTilt = lerp(0, -0.18, easeOutCubic(headSnapU));
+  // Helmet snaps 15 deg down-left toward Kael at f30 with overshoot settle (on 2s)
+  const headSnapU = f2 >= 30 ? motion.overshoot(clamp01((f2 - 30) / 10), 1.45) : 0;
+  const headTilt = lerp(0.06, -0.22, headSnapU);
 
   const speakerPulse = sampleGruntSpeechPulse(f, env);
   const squelchFlicker = (f === 7 || f === 51) ? 1 : 0;

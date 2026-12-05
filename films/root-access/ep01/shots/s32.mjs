@@ -67,27 +67,35 @@ export function draw(ctx, f, env) {
   const { onTwos } = kit.camera_fx;
   const { smear } = kit.impact;
 
-  // Camera: 1-frame horizontal smear at f12, then 85mm locked push 1.00 -> 1.04
+  // Camera: 1-frame horizontal smear at f12, then 85mm locked push 1.00 -> 1.15 + slow truck
   const pushU = f >= 12 ? clamp01((f - 12) / (meta.frames - 13)) : 0;
-  const zoom = lerp(1.0, 1.04, ease(pushU, 'easeOutCubic'));
-  const panX = f === 12 ? -18 : f > 12 ? lerp(-6, 0, clamp01((f - 12) / 6)) : 0;
-  const cam = { x: panX, y: 0, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  const zoom = lerp(1.0, 1.15, ease(pushU, 'easeOutCubic'));
+  const panX = f === 12 ? -22 : f > 12 ? lerp(-10, 26, ease(pushU, 'easeInOutQuad')) : 0;
+  const cam = { x: panX, y: lerp(0, -16, pushU), zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   const f2 = onTwos(f);
   const t2 = f2 / fps;
-  const br = motion.breath(t2, { rate: 0.24, amp: 0.8 });
+  const br = motion.breath(t2, { rate: 0.25, amp: 1.0 });
+  const idenSway = motion.sway(t2, seed + 4, 1.1);
 
   // Head/view snap at f12: front/3/4 -> profile (90 deg toward Val's doorway)
   const idenView = f < 12 ? '3/4' : 'profile';
   // Servo settle micro-overshoot f12..f40 on 2s
   const servoRecoil =
     f >= 12 && f <= 40
-      ? Math.sin(((f2 - 12) / 28) * Math.PI * 2.5) * Math.exp(-(f2 - 12) * 0.12) * 5
+      ? Math.sin(((f2 - 12) / 28) * Math.PI * 2.5) * Math.exp(-(f2 - 12) * 0.12) * 8
       : 0;
 
-  // Tablet lowers 6 cm (approx 36 px in MS) f22..f38 on 2s
+  // Tablet lowers 6 cm (approx 44 px in MS) f22..f38 on 2s
   const tabletLowerU = f2 >= 22 ? ease(clamp01((f2 - 22) / 16), 'easeInOutQuad') : 0;
-  const tabletDropY = lerp(0, 38, tabletLowerU);
+  const tabletDropY = lerp(0, 46, tabletLowerU);
+
+  // Acting f46-f113: Iden takes a deliberate step toward Val's shop doorway (f56..f88) + weight settle
+  const stepU = f2 >= 56 ? ease(clamp01((f2 - 56) / 32), 'easeInOutQuad') : 0;
+  const idenStepX = lerp(0, -54, stepU);
+  const stepBobY = f2 >= 56 && f2 <= 88 ? Math.abs(Math.sin(((f2 - 56) / 32) * Math.PI * 2)) * -10 : 0;
+  const headLockTiltRad = ((f >= 56 ? lerp(0, -5.5, clamp01((f - 56) / 14)) : 0) * Math.PI) / 180;
+  const idenPose = f < 22 ? 'hold_tablet' : f2 >= 56 && f2 <= 88 ? 'walk_dry_circle' : 'stand_symmetrical';
 
   // Visor flare at f15 + cold speech pulse (no mouth)
   const visorFlare = f >= 15 && f <= 26 ? Math.sin(((f - 15) / 11) * Math.PI) : 0;
@@ -137,10 +145,10 @@ export function draw(ctx, f, env) {
       });
     });
 
-    // Dry circle parting at Iden's feet (1.0x)
+    // Dry circle parting at Iden's feet (1.0x, follows her step)
     withCameraTransform(ctx, W, H, cam, () => {
       rootVeins.draw(ctx, {
-        x: 540,
+        x: 540 + idenStepX,
         y: 1725,
         scale: 1.35,
         state: 'dry_circle_parting',
@@ -154,23 +162,32 @@ export function draw(ctx, f, env) {
     sctx.save();
     if (env.scale && Math.abs(env.scale - 1) > 1e-4) sctx.scale(env.scale, env.scale);
     withCameraTransform(sctx, W, H, cam, () => {
-      idenChar.draw(sctx, {
-        x: 540 + servoRecoil,
-        y: 1730 + br.shoulderY,
-        scale: 2.45,
-        view: idenView,
-        state: 'armored',
-        pose: f < 22 ? 'hold_tablet' : 'stand_symmetrical',
-        expression: 'visored_ring',
-        t: t2,
-        seed: seed + 1,
-        light: IDEN_LIGHT,
+      const ix = 540 + servoRecoil + idenStepX + idenSway.x * 0.5;
+      const iy = 1730 + br.shoulderY + stepBobY;
+
+      withCleanCtx(sctx, () => {
+        sctx.translate(ix, iy - 650);
+        sctx.rotate(headLockTiltRad);
+        sctx.translate(-ix, -(iy - 650));
+
+        idenChar.draw(sctx, {
+          x: ix,
+          y: iy,
+          scale: 2.45,
+          view: idenView,
+          state: 'armored',
+          pose: idenPose,
+          expression: 'visored_ring',
+          t: t2,
+          seed: seed + 1,
+          light: IDEN_LIGHT,
+        });
       });
 
-      // Warden tablet held in foreground hand; lowers 6 cm f22..f38
+      // Warden tablet held in foreground hand; lowers 6 cm f22..f38 and follows her step
       wardenTablet.draw(sctx, {
-        x: 365 + servoRecoil * 0.6,
-        y: 1055 + tabletDropY + br.shoulderY,
+        x: 365 + servoRecoil * 0.6 + idenStepX,
+        y: 1055 + tabletDropY + br.shoulderY + stepBobY,
         scale: 0.88,
         view: '3/4',
         state: 'delete_ready',
@@ -193,8 +210,8 @@ export function draw(ctx, f, env) {
 
     // Visor light pulse & flare (no mouth; cold through-helmet delivery)
     withCameraTransform(ctx, W, H, cam, () => {
-      const vx = idenView === 'profile' ? 495 + servoRecoil : 540 + servoRecoil;
-      const vy = 640 + br.shoulderY;
+      const vx = (idenView === 'profile' ? 495 : 540) + servoRecoil + idenStepX;
+      const vy = 640 + br.shoulderY + stepBobY;
       withCleanCtx(ctx, () => {
         ctx.globalCompositeOperation = 'lighter';
         drawGlow(ctx, vx, vy, 58 + visorFlare * 42, PALETTE.WARDEN_RED, visorGlow * 0.65);

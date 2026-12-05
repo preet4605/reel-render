@@ -113,26 +113,35 @@ function drawTabletWaveOverlay(ctx, x, y, w, h, t, f) {
 export function draw(ctx, f, env) {
   const t = env.t;
   const seed = env.seed ?? 2501;
-  const { kit } = env;
+  const { kit, motion } = env;
 
   const f2 = kit.camera_fx.onTwos(f, 2);
   const t2 = f2 / env.fps;
+  const t01 = clamp01(f / (meta.frames - 1));
 
-  // Contract: 85mm locked slow push-in 1.00 -> 1.04 linear
+  // Camera: visible 14% push-in + slow deliberate arc/truck (-24 -> +24 px) with parallax
   const cam = {
-    x: 0,
-    y: 0,
-    zoom: lerp(1.0, 1.04, clamp01(f / 95)),
+    x: lerp(-26, 26, motion.easeInOut(t01)),
+    y: lerp(14, -18, motion.easeInOut(t01)),
+    zoom: lerp(1.0, 1.14, motion.easeInOut(t01)),
     dutchDeg: 0,
   };
 
-  // Choreo:
-  // f0-f22: right hand unclips tablet from hip (f8) and raises to chest level (f20)
-  // f23-f49: visor scan-line sweeps horizontally across faceplate (1s)
-  // f50-f68: helmet tilts 4 deg downward (f50)
-  // f69-f95: rigid settle
-  const raiseU = ease(clamp01((f2 - 8) / 12), 'easeOutCubic');
-  const tiltU = ease(clamp01((f - 50) / 10), 'easeInOutQuad');
+  // Choreo & Acting (Iden heavy and controlled, not frozen):
+  // f0-f22: weight shifts onto left foot, right arm unclips tablet (f8) and raises to chest (f20) with overshoot settle
+  // f23-f49: visor scan-line sweeps horizontally (1s); subtle torso turn (-2 -> +2 deg)
+  // f50-f68: helmet tilts 8 deg downward (f50, overshoot settle) on "अठासी"
+  // f69-f95: controlled weight settle + deliberate tablet micro-angle adjustment
+  const raiseRaw = clamp01((f2 - 8) / 14);
+  const raiseU = f2 >= 8 ? motion.overshoot(raiseRaw, 1.2) : 0;
+  const tiltRaw = clamp01((f - 50) / 12);
+  const tiltU = f >= 50 ? motion.overshoot(tiltRaw, 1.4) : 0;
+  const settleU = ease(clamp01((f2 - 68) / 24), 'easeInOutQuad');
+
+  const idenSway = motion.sway(t2, seed + 3, 1.15);
+  const idenBreath = motion.breath(t2, { rate: 0.22, amp: 0.75 });
+  const bodyShiftX = lerp(-14, 8, ease(clamp01(f2 / 24), 'easeOutCubic')) - settleU * 6 + idenSway.x * 0.8;
+  const bodyTiltRad = ((lerp(-1.8, 1.2, ease(clamp01((f2 - 18) / 36), 'easeInOutQuad')) + tiltU * 2.2 - settleU * 1.4) * Math.PI) / 180;
   const speechPulse = getVisorSpeechPulse(f);
 
   const subCanvas = env.layer('subject');
@@ -140,7 +149,7 @@ export function draw(ctx, f, env) {
 
   withLogical1080(ctx, env, () => {
     withCameraTransform(ctx, W, H, cam, () => {
-      // 1. Background Rain Alley
+      // 1. Background Rain Alley (0.4x parallax)
       const alleyOpts = {
         width: W,
         height: H,
@@ -160,57 +169,66 @@ export function draw(ctx, f, env) {
         pose: 'normal',
         t,
         seed,
-        cam,
+        cam: { ...cam, x: cam.x * 0.4, y: cam.y * 0.4 },
       });
 
-      // 2. Iden MS + Tablet on subject layer
+      // 2. Iden MS + Tablet on subject layer (1.0x)
       withLogical1080(sctx, env, () => {
         withCameraTransform(sctx, W, H, cam, () => {
           const idenPose = f2 >= 16 ? 'hold_tablet' : 'stand_symmetrical';
-          idenChar.draw(sctx, {
-            x: 540,
-            y: 1755,
-            width: W,
-            height: H,
-            scale: 2.66,
-            facing: 1,
-            view: 'front',
-            state: 'armored',
-            pose: idenPose,
-            expression: 'visored_ring',
-            light: LIGHT_DIAGNOSIS,
-            t: t2,
-            seed,
-            data: {
-              headTiltDeg: tiltU * 4,
-              noEffects: true,
-            },
+          const ix = 540 + bodyShiftX;
+          const iy = 1755 + idenBreath.shoulderY * 0.8 + idenSway.y * 0.6;
+
+          withCleanCtx(sctx, () => {
+            sctx.translate(ix, iy - 650);
+            sctx.rotate(bodyTiltRad);
+            sctx.translate(-ix, -(iy - 650));
+
+            idenChar.draw(sctx, {
+              x: ix,
+              y: iy,
+              width: W,
+              height: H,
+              scale: 2.68,
+              facing: 1,
+              view: 'front',
+              state: 'armored',
+              pose: idenPose,
+              expression: 'visored_ring',
+              light: LIGHT_DIAGNOSIS,
+              t: t2,
+              seed,
+              data: {
+                headTiltDeg: tiltU * 8,
+                noEffects: true,
+              },
+            });
           });
 
           // Helmet visor speech pulse (cold, never loud, no mouth)
           if (speechPulse > 0.05) {
-            drawGlow(sctx, 540, 565 + tiltU * 8, 95, PALETTE.WARDEN_RED, 0.38 * speechPulse);
+            drawGlow(sctx, ix, 565 + tiltU * 14, 105, PALETTE.WARDEN_RED, 0.42 * speechPulse);
           }
 
           // Visor horizontal scan-line sweep f23..f49 (1s cadence)
           if (f >= 23 && f <= 49) {
             const scanU = (f - 23) / 26;
-            const scanX = lerp(455, 625, scanU);
+            const scanX = lerp(ix - 85, ix + 85, scanU);
             withCleanCtx(sctx, () => {
-              sctx.strokeStyle = hexToRgba(PALETTE.ROOT_CYAN_PALE, 0.85);
+              sctx.strokeStyle = hexToRgba(PALETTE.ROOT_CYAN_PALE, 0.88);
               sctx.lineWidth = 4;
               sctx.beginPath();
               sctx.moveTo(scanX, 530);
               sctx.lineTo(scanX, 595);
               sctx.stroke();
-              drawGlow(sctx, scanX, 562, 36, PALETTE.ROOT_CYAN, 0.45);
+              drawGlow(sctx, scanX, 562, 40, PALETTE.ROOT_CYAN, 0.48);
             });
           }
 
-          // Diagnostic tablet raised from hip (f8) to chest level (f20)
-          const tabX = lerp(695, 540, raiseU);
-          const tabY = lerp(1250, 960, raiseU);
-          const tabScale = lerp(0.66, 0.92, raiseU);
+          // Diagnostic tablet raised from hip (f8) to chest level (f20) with subtle arm tilt
+          const tabX = lerp(705, 540, raiseU) + bodyShiftX * 0.7;
+          const tabY = lerp(1280, 955, raiseU) + idenBreath.shoulderY * 0.6 + tiltU * 12;
+          const tabScale = lerp(0.64, 0.94, clamp01(raiseU));
           wardenTablet.draw(sctx, {
             x: tabX,
             y: tabY,
@@ -226,8 +244,8 @@ export function draw(ctx, f, env) {
           // Cyan-green wave-graph + PORT 88% readout on tablet + reflection on IV BIS chest plate
           if (raiseU > 0.15) {
             drawTabletWaveOverlay(sctx, tabX - 102 * tabScale, tabY - 122 * tabScale, 204 * tabScale, 244 * tabScale, t, f);
-            drawGlow(sctx, 540, 860, 190, PALETTE.ROOT_CYAN, 0.22 * raiseU);
-            drawGlow(sctx, 540, 880, 130, PALETTE.SAFE_GREEN, 0.14 * raiseU);
+            drawGlow(sctx, ix, 860, 195, PALETTE.ROOT_CYAN, 0.24 * clamp01(raiseU));
+            drawGlow(sctx, ix, 880, 135, PALETTE.SAFE_GREEN, 0.16 * clamp01(raiseU));
           }
         });
       });
@@ -237,20 +255,20 @@ export function draw(ctx, f, env) {
         ctx.drawImage(subCanvas, 0, 0);
       });
 
-      // 3. Rain streaking past white pauldrons (1s)
+      // 3. Rain streaking past white pauldrons (1.6x foreground parallax)
       rainSystem.drawRainLayer(ctx, 'mid', { x: 0, y: 0, w: W, h: H }, {
         state: 'falling_3layer',
         pose: 'normal',
         t,
         seed: seed + 17,
-        cam,
+        cam: { ...cam, x: cam.x * 1.3, y: cam.y * 1.3 },
       });
       rainSystem.drawRainLayer(ctx, 'fg', { x: 0, y: 0, w: W, h: H }, {
         state: 'falling_3layer',
         pose: 'normal',
         t,
-        seed: seed + 31,
-        cam,
+        seed: seed + 29,
+        cam: { ...cam, x: cam.x * 1.6, y: cam.y * 1.6 },
       });
     });
   });

@@ -17,6 +17,7 @@ import {
 import * as valsShop from '../../assets/envs/vals_shop.mjs';
 import * as valChar from '../../assets/characters/val.mjs';
 import {
+  ease,
   pushIn,
   withCameraTransform,
   withLogical1080,
@@ -47,26 +48,33 @@ export function draw(ctx, f, env) {
   const { dustFall } = kit.physics;
   const t01 = clamp01(f / (meta.frames - 1));
 
-  // Camera: slow push-in 1.00->1.05 + 2-frame tilt jolt (2 deg dutch) at f32-f34 + decay shake f32-f42
-  const zoom = pushIn(t01, 0.05, 'easeInOutQuad');
-  const dutchDeg = (f >= 32 && f <= 34) ? 2.0 : (f === 35 ? 0.8 : 0);
-  const shk = impactShake(f, { at: 32, ampPx: 3, decayFrames: 10, freqHz: 14, seed });
-  const cam = { x: shk.x, y: shk.y, zoom, shakeX: 0, shakeY: 0, dutchDeg };
+  // Camera: push-in 1.00->1.16 + low-angle vertical/side drift + 2 deg tilt jolt at f32-f35 + decay shake
+  const zoom = pushIn(t01, 0.16, 'easeInOutQuad');
+  const driftX = lerp(-24, 28, ease(t01, 'easeInOutQuad'));
+  const driftY = lerp(22, -24, ease(t01, 'easeInOutQuad'));
+  const dutchDeg = (f >= 32 && f <= 34) ? 2.4 : (f === 35 ? 1.0 : 0);
+  const shk = impactShake(f, { at: 32, ampPx: 5, decayFrames: 10, freqHz: 14, seed });
+  const cam = { x: driftX + shk.x, y: driftY + shk.y, zoom, shakeX: 0, shakeY: 0, dutchDeg };
 
-  // Head turn on 2s: f0-f14 frozen -> f15-f42 turns 35 deg toward shutter -> f43-f74 settled
+  // Head turn on 2s: f0-f14 frozen -> f15-f42 turns 35 deg toward shutter with overshoot -> f43-f74 settled
   const f2 = onTwos(f);
   const t2 = f2 / fps;
-  let headTurn = -0.05;
-  if (f2 >= 15 && f2 <= 42) {
-    const u = easeInOutQuad((f2 - 15) / 27);
-    headTurn = lerp(-0.05, 0.45, u);
-  } else if (f2 > 42) {
-    headTurn = 0.45;
-  }
+  const headCurve = (tf) => {
+    const ff = tf * fps;
+    if (ff < 15) return -0.18;
+    if (ff < 42) return lerp(-0.18, 0.56, motion.overshoot((ff - 15) / 27, 1.35));
+    return 0.56;
+  };
+  const headTurn = headCurve(t2);
+  const headTilt = f2 < 15 ? 0.11 : f2 < 42 ? lerp(0.11, -0.15, ease((f2 - 15) / 27, 'easeOutCubic')) : -0.15;
+  const gazeX = f2 < 15 ? -0.25 : lerp(-0.25, 0.65, clamp01((f2 - 15) / 20));
+  const gazeY = f2 < 15 ? 0.25 : lerp(0.25, -0.12, clamp01((f2 - 15) / 20));
+  const hairLag = motion.secondaryFromMotion(t2, headCurve, 'hair');
 
   // Val freezes mid-breath on f14 (EP01_SFX_B04 sharp inhale)
-  const breathAmp = f < 14 ? 0.7 : 0.18;
-  const valBreath = motion.breath(t2, { rate: 0.2, amp: breathAmp });
+  const breathAmp = f < 14 ? 1.35 : 0.35;
+  const valBreath = motion.breath(t2, { rate: 0.22, amp: breathAmp });
+  const exprMix = f >= 18 ? clamp01((f - 18) / 22) : 0;
 
   // Orange eye-rings narrow 15% from f43 onward (1s)
   const ringNarrowU = f >= 43 ? clamp01((f - 43) / 14) : 0;
@@ -86,16 +94,24 @@ export function draw(ctx, f, env) {
           view: 'cu',
           state: 'vest',
           pose: 'stand_idle',
-          expression: f >= 32 ? 'determined' : 'focused',
+          expression: 'focused',
+          expressionTo: 'determined',
+          expressionMix: exprMix,
+          browEmphasis: 0.4 + exprMix * 0.45,
+          breath: valBreath,
           facing: -1,
           headTurn,
+          headTilt,
+          gazeX,
+          gazeY,
+          hairSwing: clamp01(Math.abs(hairLag)) * Math.sign(hairLag),
           blink: 0,
           t,
           seed: seed + 1,
           physics: {
             t,
-            vel: { x: (f2 >= 15 && f2 <= 42) ? 18 : 0, y: 0 },
-            wind: { dir: 0, strength: 0.08 },
+            vel: { x: (headCurve(t2) - headCurve(t2 - 0.06)) * 260, y: 0 },
+            wind: { dir: 0, strength: 0.16 },
             seed: seed + 1,
           },
           light: {

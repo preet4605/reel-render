@@ -16,7 +16,8 @@ import {
   withCleanCtx,
 } from '../../assets/core.mjs';
 import * as serChar from '../../assets/characters/ser.mjs';
-import { sway, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { ease, pushIn, sway, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { clamp, lerp } from '../../assets/core.mjs';
 import { drawShopScene, LIGHT_WARM_SHOP } from './_shop_common.mjs';
 
 export const meta = {
@@ -78,22 +79,40 @@ function drawNameCard(ctx, f) {
 
 export function draw(ctx, f, env) {
   const t = env.t;
-  // Living breathing sway 0.27 Hz ±4 px X/Y
-  const camSway = sway(t, 4, 4, 0.27, 808);
-  const cam = { x: camSway.x, y: camSway.y, zoom: 1.03, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  const t01 = f / Math.max(1, meta.frames - 1);
+  // Living breathing sway 0.27 Hz ±6 px X/Y + eased push-in 1.00->1.14 + slight truck
+  const camSway = sway(t, 6, 5, 0.27, 808);
+  const zoom = pushIn(t01, 0.14, 'easeInOutQuad');
+  const panX = lerp(-24, 22, ease(t01, 'easeInOutQuad'));
+  const cam = { x: camSway.x + panX, y: camSway.y, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   // 3s cadence for Ser body/breathing, 2s for collar hand / mouth
   const f3 = env.kit.camera_fx.onThrees(f);
   const t3 = f3 / env.fps;
-  const br = env.motion.breath(t3, { rate: 0.27, amp: f <= 16 ? 1.25 : 1.0 });
-  const sw = env.motion.sway(t3, 808, 0.65);
+  const br = env.motion.breath(t3, { rate: 0.27, amp: f <= 16 ? 1.65 : 1.25 });
+  const sw = env.motion.sway(t3, 808, 1.3);
+
+  // Head turn/tilt + eye darts across EP01_L03 ("Lecture baad mein. Quota phir badha hai.")
+  const headCurve = (tf) => {
+    const ff = tf * env.fps;
+    if (ff < 18) return -0.16;
+    if (ff < 36) return lerp(-0.16, 0.20, env.motion.overshoot((ff - 18) / 18, 1.4));
+    if (ff < 52) return 0.20;
+    if (ff < 70) return lerp(0.20, 0.34, env.motion.overshoot((ff - 52) / 18, 1.2));
+    return 0.34;
+  };
+  const headTurn = headCurve(t3);
+  const headTilt = f3 < 18 ? 0.12 : f3 < 48 ? lerp(0.12, -0.09, ease((f3 - 18) / 30, 'easeOutCubic'))
+    : lerp(-0.09, -0.17, clamp01((f3 - 48) / 22));
+  const gazeX = f3 >= 52 ? 0.38 : 0.22;
+  const gazeY = f3 < 18 ? 0.15 : f3 < 52 ? -0.08 : 0.0;
 
   // Blink at f76-f79
   const blinkAmt = f >= 76 && f <= 79 ? Math.sin(((f - 76) / 3) * Math.PI) : 0;
   const mouth = sampleSerMouth(f, env);
 
   // Emotion shift: tired_wry (f0-52) -> bitter edge on "Warden" (f53-83)
-  const expr = f >= 53 ? 'protective_fierce' : 'tired_wry';
+  const exprMix = f >= 48 ? clamp01((f - 48) / 20) : 0;
 
   withLogical1080(ctx, env, () => {
     drawShopScene(ctx, { state: 'tungsten_warm', cam, t, seed: 808, skipFg: true });
@@ -112,14 +131,22 @@ export function draw(ctx, f, env) {
         cuView: '3/4',
         state: 'default',
         pose: 'sit_stool',
-        expression: expr,
+        expression: 'tired_wry',
+        expressionTo: 'protective_fierce',
+        expressionMix: exprMix,
+        browEmphasis: exprMix * 0.75,
+        breath: br,
+        headTurn,
+        headTilt,
+        gazeX,
+        gazeY,
         blink: blinkAmt,
         viseme: mouth.shape,
         mouthOpen: mouth.open,
         t: t3,
         seed: 809,
         light: LIGHT_WARM_SHOP,
-        physics: { t: t3, vel: { x: 0, y: 0 }, wind: { dir: 0, strength: 0.1 }, seed: 809 },
+        physics: { t: t3, vel: { x: (headCurve(t3) - headCurve(t3 - 0.08)) * 180, y: br.shoulderY * 6 }, wind: { dir: 0, strength: 0.16 }, seed: 809 },
       });
 
       sctx.restore();

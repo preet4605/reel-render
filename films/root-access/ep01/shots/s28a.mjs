@@ -439,14 +439,15 @@ function drawSleeveAndHands(ctx, f2) {
 }
 
 export function draw(ctx, f, env) {
-  const { t, seed, kit } = env;
+  const { t, seed, kit, motion } = env;
   const { onTwos } = kit.camera_fx;
 
-  // Contract: TU 35mm handheld 1.5 px, slight follow down 8 px
+  // Contract: TU 35mm handheld + follow down + visible 12% push-in on finger-by-finger peel
   const t01 = f / Math.max(1, meta.frames - 1);
-  const hh = handheldShake(t, 1.5, 1.4, seed);
-  const followDown = lerp(0, 8, ease(t01, 'easeInOutQuad'));
-  const cam = { x: hh.x, y: hh.y + followDown, zoom: 1.03, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  const hh = handheldShake(t, 4.0, 1.8, seed);
+  const followDown = lerp(-12, 24, ease(t01, 'easeInOutQuad'));
+  const zoom = lerp(1.0, 1.12, motion.easeInOut(t01));
+  const cam = { x: hh.x + lerp(-14, 14, t01), y: hh.y + followDown, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   const f2 = onTwos(f);
 

@@ -19,7 +19,9 @@ import * as valChar from '../../assets/characters/val.mjs';
 import * as serChar from '../../assets/characters/ser.mjs';
 import * as lampSwitch from '../../assets/props/lamp_switch.mjs';
 import {
+  ease,
   handheldShake,
+  pushIn,
   withCameraTransform,
   withLogical1080,
 } from '../lib/camera.mjs';
@@ -64,21 +66,40 @@ export function draw(ctx, f, env) {
   const { impactShake } = kit.impact;
 
   const lampOff = f >= 42;
-  const hh = handheldShake(t, 2.0, 0.8, seed);
-  const slapJolt = impactShake(f, { at: 42, ampPx: 4.5, decayFrames: 4, freqHz: 18, seed });
+  const t01 = clamp01(f / (meta.frames - 1));
+  const hh = handheldShake(t, 4.5, 0.85, seed);
+  const slapJolt = impactShake(f, { at: 42, ampPx: 6, decayFrames: 5, freqHz: 18, seed });
+  const zoom = pushIn(t01, 0.16, 'easeInOutQuad');
+  const camY = lerp(24, -22, ease(t01, 'easeInOutQuad'));
+  const dutchDeg = (f >= 42 && f <= 45) ? -1.8 * (1 - (f - 42) / 4) : 0;
   const cam = {
     x: hh.x + slapJolt.x,
-    y: hh.y + slapJolt.y,
-    zoom: 1.0,
+    y: camY + hh.y + slapJolt.y,
+    zoom,
     shakeX: 0,
     shakeY: 0,
-    dutchDeg: 0,
+    dutchDeg,
   };
 
   const f2 = onTwos(f);
   const t2 = f2 / fps;
-  const valBreath = motion.breath(t2, { rate: 0.25, amp: lampOff ? 1.2 : 0.7 });
+  const valBreath = motion.breath(t2, { rate: 0.28, amp: lampOff ? 1.5 : 1.0 });
+  const valSway = motion.sway(t2, seed + 2, 1.05);
   const mouth = sampleValMouth(f2, env);
+
+  // Acting: urgent turn toward Ser ("Andar reh") f0-f20 -> snap toward switch ("Batti bujha") f20-f44 -> lock on shutter f45-f65
+  const headCurve = (tf) => {
+    const ff = tf * fps;
+    if (ff < 20) return lerp(0.14, -0.24, ease(clamp01(ff / 18), 'easeOutCubic'));
+    if (ff < 44) return lerp(-0.24, 0.26, motion.overshoot(clamp01((ff - 20) / 22), 1.35));
+    return lerp(0.26, 0.0, ease(clamp01((ff - 44) / 14), 'easeOutCubic'));
+  };
+  const headTurn = headCurve(t2);
+  const headTilt = f2 < 20 ? lerp(0.08, -0.11, clamp01(f2 / 18))
+    : f2 < 44 ? lerp(-0.11, 0.10, clamp01((f2 - 20) / 22))
+    : lerp(0.10, -0.06, clamp01((f2 - 44) / 14));
+  const gazeX = f2 < 20 ? -0.35 : f2 < 44 ? 0.50 : 0.0;
+  const gazeY = f2 < 20 ? 0.05 : f2 < 44 ? 0.25 : -0.12;
 
   // Ser ducks out of frame toward back corner (f44-f62)
   const serDuckU = f2 >= 44 ? clamp01((f2 - 44) / 18) : 0;
@@ -133,19 +154,25 @@ export function draw(ctx, f, env) {
 
         // Val front-on MCU (anchored to bottom of frame)
         valChar.draw(subCtx, {
-          x: W * 0.52,
-          y: H * 0.94 + valBreath.shoulderY,
+          x: W * 0.52 + valSway.x,
+          y: H * 0.94 + valBreath.shoulderY + valSway.y,
           scale: 1.98,
           view: 'cu',
           state: 'vest',
           pose: 'stand_idle',
           expression: 'determined',
+          browEmphasis: 0.75,
+          breath: valBreath,
+          headTurn,
+          headTilt,
+          gazeX,
+          gazeY,
           facing: 1,
           viseme: mouth.shape,
           mouthOpen: mouth.open,
           t,
           seed: seed + 2,
-          physics: { t, vel: { x: 0, y: 0 }, wind: { dir: 0, strength: 0.06 }, seed: seed + 2 },
+          physics: { t, vel: { x: (headCurve(t2) - headCurve(t2 - 0.06)) * 240, y: valBreath.shoulderY * 6 }, wind: { dir: 0, strength: 0.14 }, seed: seed + 2 },
           light: {
             ...activeLight,
             rim: PALETTE.SLIT_WHITE,

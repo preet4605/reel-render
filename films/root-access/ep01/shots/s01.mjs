@@ -39,11 +39,12 @@ function drawValDarkEyes(ctx, f, t, env, sparkIntensity, isBlackout) {
   // 2s micro-squint & brow drop per choreo:
   // f0-f10: lower lids tighten 2 px; f11-f47: brow drops 1.5 px; f50-f74: locked unblinking
   const squintU = f <= 10 ? ease(f2 / 10, 'easeOutCubic') : 1;
-  const lidTighten = squintU * 2.4;
-  const browDrop = f >= 11 ? ease(Math.min(1, (f2 - 11) / 14), 'easeOutCubic') * 2.2 : 0;
-  const breathY = Math.sin(t2 * 1.4) * 1.5;
+  const lidTighten = squintU * 4.5;
+  const browDrop = f >= 11 ? ease(Math.min(1, (f2 - 11) / 14), 'easeOutCubic') * 7.5 : 0;
+  const breath = env.motion.breath(t2, { rate: 0.32, amp: 1.4 });
+  const headTilt = f >= 10 ? ease(Math.min(1, (f2 - 10) / 22), 'easeOutCubic') * 0.045 : -0.02 * (1 - f2 / 10);
 
-  const eyeY = 670 + breathY;
+  const eyeY = 670 + breath.headY * 2.2;
   const eyes = [
     { cx: 365, cy: eyeY, dir: -1 },
     { cx: 715, cy: eyeY + 4, dir: 1 },
@@ -59,7 +60,10 @@ function drawValDarkEyes(ctx, f, t, env, sparkIntensity, isBlackout) {
     ctx.fillRect(0, 0, W, H);
 
     // Faint warm cheek & nose-bridge rim light from below (motivated by solder spark)
-    const rimAlpha = isBlackout ? 0.22 : 0.32 + sparkIntensity * 0.55;
+    const rimAlpha = isBlackout ? 0.22 : 0.34 + sparkIntensity * 0.62;
+    ctx.translate(540, 740);
+    ctx.rotate(headTilt);
+    ctx.translate(-540, -740);
     ctx.strokeStyle = hexToRgba(PALETTE.HEAT_AMBER, rimAlpha);
     ctx.lineCap = 'round';
     ctx.lineWidth = 4.5;
@@ -206,8 +210,8 @@ function drawSparksFg(ctx, f, t, contactX, contactY, sparkIntensity, isBlackout)
 
     // Core contact flash (f11-f47)
     if (f >= 10 && f <= 47) {
-      drawGlow(ctx, contactX, contactY, 170 * sparkIntensity, PALETTE.HEAT_ORANGE, 0.72 * sparkIntensity);
-      drawGlow(ctx, contactX, contactY, 65 * sparkIntensity, PALETTE.HEAT_WHITE_HOT, 0.95 * sparkIntensity);
+      drawGlow(ctx, contactX, contactY, 320 * sparkIntensity, PALETTE.HEAT_ORANGE, 0.85 * sparkIntensity);
+      drawGlow(ctx, contactX, contactY, 120 * sparkIntensity, PALETTE.HEAT_WHITE_HOT, 0.98 * sparkIntensity);
     }
 
     // Incandescent spark fan on 1s (f11-f47) + residual embers drifting down (f48-f74)
@@ -262,16 +266,17 @@ function drawSparksFg(ctx, f, t, contactX, contactY, sparkIntensity, isBlackout)
 export function draw(ctx, f, env) {
   const { fps, t } = env;
   const t01 = f / Math.max(1, meta.frames - 1);
-  const zoom = pushIn(t01, 0.06, 'easeInOutQuad');
+  const zoom = pushIn(t01, 0.18, 'easeInOutQuad');
+  const camY = lerp(55, -45, ease(t01, 'easeInOutQuad'));
   const isBlackout = f >= 48 && f <= 49;
 
   // Spark intensity curve: anticipation (f0-f10), burst (f11-f47), blackout (f48-49), settle (f50-f74)
   let sparkIntensity = 0.18;
   if (f <= 10) {
-    sparkIntensity = lerp(0.12, 0.4, f / 10);
+    sparkIntensity = lerp(0.05, 0.45, f / 10);
   } else if (f <= 47) {
     const burstU = (f - 11) / 36;
-    sparkIntensity = 0.95 - burstU * 0.25 + 0.15 * Math.sin(f * 1.7);
+    sparkIntensity = 1.05 - burstU * 0.2 + 0.15 * Math.sin(f * 1.7);
   } else if (isBlackout) {
     sparkIntensity = 0;
   } else {
@@ -283,7 +288,7 @@ export function draw(ctx, f, env) {
     ctx.fillStyle = PALETTE.INK_BLACK;
     ctx.fillRect(0, 0, W, H);
 
-    withCameraTransform(ctx, W, H, { zoom }, () => {
+    withCameraTransform(ctx, W, H, { zoom, y: camY }, () => {
       // 3. Subject layer: Val's eyes + chip + soldering tip
       const sub = env.layer('subject');
       const sctx = sub.getContext('2d');
@@ -310,8 +315,8 @@ export function draw(ctx, f, env) {
       const trembleX = f < 10 ? Math.sin(f * 2.9) * 1.2 : 0;
       const trembleY = f < 10 ? Math.cos(f * 3.4) * 1.2 : 0;
       const tipProgress = f < 10 ? ease(f / 10, 'easeOutCubic') : 1;
-      const ironX = lerp(700, 622, tipProgress) + trembleX;
-      const ironY = lerp(1285, 1345, tipProgress) + trembleY;
+      const ironX = lerp(900, 622, tipProgress) + trembleX;
+      const ironY = lerp(1200, 1345, tipProgress) + trembleY;
       solderingIron.draw(sctx, {
         x: ironX,
         y: ironY,

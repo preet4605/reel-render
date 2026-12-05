@@ -230,19 +230,19 @@ const BASE_RIG = {
   hip: [[-24, -218], [24, -218]],
   kn: [[-26, -112], [26, -112]],
   ft: [[-28, 0], [28, 0]],
-  tilt: 0,
+  tilt: 0.05,
   batonActive: true,
   holdingHelmet: false,
 };
 
 const POSES = {
   march_unison: {
-    head: [4, -406],
+    head: [6, -405],
     el: [[-56, -268], [62, -270]],
     ha: [[-44, -206], [76, -214]],
     kn: [[-18, -114], [34, -118]],
     ft: [[-38, -4], [42, 0]],
-    tilt: 0.04,
+    tilt: 0.08,
   },
   boots_splash: {
     kn: [[-14, -116], [38, -124]],
@@ -393,28 +393,90 @@ function drawLimb(c, R, a, b, ra, rb, isArm) {
   });
 
   if (!isArm) {
-    // Bulky knee guard block
-    cel(c, R, rrect(b[0] - rb * 1.15, b[1] - rb * 0.9, rb * 2.3, rb * 1.8, 4), P.GRUNT_ARMOR, P.INK_BLACK, {
-      off: 4,
-      hi: P.SHOP_STEEL,
-      rim: false,
-      lw: 0.9,
+    // Contoured hexagonal hard-shell knee pad + strap band
+    const kx = b[0];
+    const ky = b[1];
+    const kw = rb * 1.25;
+    const kh = rb * 1.15;
+    strokePath(c, (ctx) => {
+      ctx.moveTo(kx - kw * 0.9, ky - kh * 0.25);
+      ctx.lineTo(kx + kw * 0.9, ky - kh * 0.25);
+      ctx.moveTo(kx - kw * 0.9, ky + kh * 0.3);
+      ctx.lineTo(kx + kw * 0.9, ky + kh * 0.3);
+    }, P.INK_BLACK, 3.2, 0.85);
+    const kneePoly = poly([
+      [kx - kw * 0.72, ky - kh],
+      [kx + kw * 0.72, ky - kh],
+      [kx + kw, ky - kh * 0.25],
+      [kx + kw * 0.82, ky + kh * 0.85],
+      [kx, ky + kh],
+      [kx - kw * 0.82, ky + kh * 0.85],
+      [kx - kw, ky - kh * 0.25],
+    ]);
+    cel(c, R, kneePoly, P.GRUNT_ARMOR, P.INK_BLACK, {
+      off: 4.5,
+      hi: P.SHOP_STEEL_LIGHT,
+      hiA: 0.42,
+      lw: 0.95,
     });
+    strokePath(c, (ctx) => {
+      ctx.moveTo(kx - kw * 0.55, ky - kh * 0.45);
+      ctx.lineTo(kx + kw * 0.55, ky - kh * 0.45);
+    }, P.SHOP_STEEL_LIGHT, 1.4, 0.6);
   } else {
-    // Variant 3 thigh/forearm tactical guard band
-    const mx = lerp(a[0], b[0], 0.55);
-    const my = lerp(a[1], b[1], 0.55);
+    // Forearm tactical vambrace guard
+    const mx = lerp(a[0], b[0], 0.52);
+    const my = lerp(a[1], b[1], 0.52);
     strokePath(
       c,
       (ctx) => {
-        ctx.moveTo(mx - ra * 0.75, my);
-        ctx.lineTo(mx + ra * 0.75, my);
+        ctx.moveTo(mx - ra * 0.78, my);
+        ctx.lineTo(mx + ra * 0.78, my);
       },
       P.SHOP_STEEL_LIGHT,
-      1.6,
-      0.55,
+      1.8,
+      0.65,
     );
   }
+}
+
+function drawGlovedHand(c, R, ha, el, near = true) {
+  const dx = ha[0] - el[0];
+  const dy = ha[1] - el[1];
+  const ang = Math.atan2(dy, dx);
+  c.save();
+  c.translate(ha[0], ha[1]);
+  c.rotate(ang - Math.PI / 2);
+  const k = near ? 1.0 : 0.92;
+  c.scale(k, k);
+  // Tactical gloved fist/grip with armored knuckle plate
+  const glovePoly = poly([
+    [-9.5, -3],
+    [9.5, -3],
+    [11, 8],
+    [8.5, 16],
+    [-8.5, 16],
+    [-11, 8],
+  ]);
+  cel(c, R, glovePoly, P.GRUNT_ARMOR, P.INK_BLACK, {
+    off: 3.5,
+    hi: P.SHOP_STEEL_LIGHT,
+    hiA: 0.4,
+    lw: 0.9,
+  });
+  // Armored knuckle ridge
+  cel(c, R, rrect(-9.5, 2, 19, 6, 2), P.SHOP_STEEL, P.INK_BLACK, {
+    off: 2,
+    rim: false,
+    lw: 0.7,
+  });
+  // Thumb guard
+  cel(c, R, rrect(-12, 1, 5, 10, 2), P.GRUNT_ARMOR, P.INK_BLACK, {
+    off: 1.5,
+    rim: false,
+    lw: 0.7,
+  });
+  c.restore();
 }
 
 function drawBoot(c, R, ft) {
@@ -482,18 +544,22 @@ function drawTorso(c, R, rig) {
     strokePath(c, ell(sx, sy, 3.0, 2.5), P.SCAR_METAL, 0.9, 0.7);
   }
 
-  // Heavy boxy riot armor torso block
+  // Tapered armored soldier torso (broad shoulders, tapered waist, flared hip tassets)
   const torsoPoly = poly([
     [neck[0] - topHalfW, neck[1] + 6],
     [neck[0] + topHalfW, neck[1] + 6],
+    [neck[0] + topHalfW * 0.86, lerp(neck[1], pel[1], 0.55)],
+    [pel[0] + hipHalfW * 0.92, pel[1] - 18],
     [pel[0] + hipHalfW, pel[1] + 8],
     [pel[0] - hipHalfW, pel[1] + 8],
+    [pel[0] - hipHalfW * 0.92, pel[1] - 18],
+    [neck[0] - topHalfW * 0.86, lerp(neck[1], pel[1], 0.55)],
   ]);
 
   cel(c, R, torsoPoly, P.GRUNT_ARMOR, P.GRUNT_ARMOR_SHADOW, {
     off: 10,
     hi: P.SHOP_STEEL,
-    hiA: 0.36,
+    hiA: 0.38,
     g: [neck[0], (neck[1] + pel[1]) * 0.5, 95],
     lw: 1.1,
   });
@@ -504,24 +570,49 @@ function drawTorso(c, R, rig) {
   torsoPoly(c);
   c.clip();
 
-  // Utility belt
-  cel(c, R, rrect(pel[0] - hipHalfW, pel[1] - 26, hipHalfW * 2, 22, 3), P.SHOP_STEEL, P.INK_BLACK, {
+  // Segmented tactical utility belt with pouches & center buckle
+  cel(c, R, rrect(pel[0] - hipHalfW, pel[1] - 26, hipHalfW * 2, 20, 3), P.SHOP_STEEL, P.INK_BLACK, {
     off: 4,
+    hi: P.SHOP_STEEL_LIGHT,
+    hiA: 0.35,
     rim: false,
     lw: 0.9,
   });
-  fillPath(c, rrect(pel[0] + cxOffset - 12, pel[1] - 23, 24, 16, 2), P.SHOP_STEEL_LIGHT, 0.75);
+  for (const px of [-26, -14, 14, 26]) {
+    cel(c, R, rrect(pel[0] + cxOffset * 0.5 + px - 5, pel[1] - 28, 10, 22, 2), P.GRUNT_ARMOR, P.INK_BLACK, {
+      off: 2,
+      rim: false,
+      lw: 0.7,
+    });
+  }
+  cel(c, R, rrect(pel[0] + cxOffset - 11, pel[1] - 24, 22, 16, 2), P.SHOP_STEEL_LIGHT, P.INK_BLACK, {
+    off: 2,
+    rim: false,
+    lw: 0.75,
+  });
 
   if (!isBack) {
-    // Chest ballistic plate block
-    cel(
-      c,
-      R,
-      rrect(neck[0] + cxOffset - topHalfW * 0.56, neck[1] + 18, topHalfW * 1.12, 74, 6),
-      P.GRUNT_ARMOR,
-      P.INK_BLACK,
-      { off: 5, hi: P.SHOP_STEEL, hiA: 0.3, rim: false, lw: 0.9 },
-    );
+    // Angled tactical chest rig / ballistic carrier + shoulder harness straps
+    for (const s of [-1, 1]) {
+      strokePath(c, (ctx) => {
+        ctx.moveTo(neck[0] + s * topHalfW * 0.45, neck[1] + 4);
+        ctx.lineTo(neck[0] + cxOffset + s * topHalfW * 0.38, neck[1] + 30);
+      }, P.SHOP_STEEL, 7.5, 0.92);
+    }
+    const chestRig = poly([
+      [neck[0] + cxOffset - topHalfW * 0.56, neck[1] + 18],
+      [neck[0] + cxOffset + topHalfW * 0.56, neck[1] + 18],
+      [neck[0] + cxOffset + topHalfW * 0.62, neck[1] + 48],
+      [neck[0] + cxOffset + topHalfW * 0.46, neck[1] + 88],
+      [neck[0] + cxOffset - topHalfW * 0.46, neck[1] + 88],
+      [neck[0] + cxOffset - topHalfW * 0.62, neck[1] + 48],
+    ]);
+    cel(c, R, chestRig, P.GRUNT_ARMOR, P.INK_BLACK, { off: 5, hi: P.SHOP_STEEL_LIGHT, hiA: 0.36, rim: false, lw: 0.95 });
+    // Abdominal armor segment lines
+    strokePath(c, (ctx) => {
+      ctx.moveTo(neck[0] + cxOffset - topHalfW * 0.44, neck[1] + 98);
+      ctx.lineTo(neck[0] + cxOffset + topHalfW * 0.44, neck[1] + 98);
+    }, P.SHOP_STEEL_LIGHT, 1.6, 0.55);
 
     if (R.variant === 0) {
       // Vertical chest vent ribs
@@ -574,17 +665,30 @@ function drawTorso(c, R, rig) {
   }
   c.restore();
 
-  // Heavy boxy shoulder pauldrons
+  // Layered, angled tactical shoulder pauldrons
   for (let s = 0; s < 2; s++) {
     if (isProf && s === 0) continue;
     const sp = rig.sh[s];
+    const dir = s === 0 ? -1 : 1;
     const pw = R.variant === 1 ? 38 : 34;
-    cel(c, R, rrect(sp[0] - pw * 0.5, sp[1] - 18, pw, 36, 6), P.GRUNT_ARMOR, P.GRUNT_ARMOR_SHADOW, {
+    const pauldron = poly([
+      [sp[0] - dir * pw * 0.35, sp[1] - 20],
+      [sp[0] + dir * pw * 0.52, sp[1] - 12],
+      [sp[0] + dir * pw * 0.58, sp[1] + 12],
+      [sp[0] + dir * pw * 0.15, sp[1] + 22],
+      [sp[0] - dir * pw * 0.48, sp[1] + 14],
+    ]);
+    cel(c, R, pauldron, P.GRUNT_ARMOR, P.GRUNT_ARMOR_SHADOW, {
       off: 5,
-      hi: P.SHOP_STEEL,
-      hiA: 0.35,
+      hi: P.SHOP_STEEL_LIGHT,
+      hiA: 0.42,
       lw: 1.0,
     });
+    // Beveled upper shoulder ridge
+    strokePath(c, (ctx) => {
+      ctx.moveTo(sp[0] - dir * pw * 0.25, sp[1] - 12);
+      ctx.lineTo(sp[0] + dir * pw * 0.42, sp[1] - 4);
+    }, P.SHOP_STEEL_LIGHT, 1.8, 0.65);
   }
 }
 
@@ -594,28 +698,40 @@ function drawHelmetHead(c, R, hx, hy, headScale = 1.0) {
   const isBack = R.view === 'back';
   const isProf = R.view === 'profile';
 
-  const rw = (isProf ? 29 : isFront ? 30 : 29) * headScale;
-  const rh = 33 * headScale;
+  const rw = (isProf ? 30 : isFront ? 30 : 29) * headScale;
+  const rh = 34 * headScale;
 
-  // Boxy riot helmet silhouette
+  // Sculpted armored soldier helmet silhouette (sloped brow crest, cheek guards, jaw bevel)
   const helmPoly = poly([
-    [hx - rw * 0.82, hy - rh],
-    [hx + rw * 0.82, hy - rh],
-    [hx + rw, hy - rh * 0.35],
-    [hx + rw * 0.92, hy + rh * 0.78],
-    [hx + rw * 0.45, hy + rh],
-    [hx - rw * 0.45, hy + rh],
-    [hx - rw * 0.92, hy + rh * 0.78],
-    [hx - rw, hy - rh * 0.35],
+    [hx - rw * 0.68, hy - rh * 1.04],
+    [hx + rw * 0.68, hy - rh * 1.04],
+    [hx + rw * 0.98, hy - rh * 0.42],
+    [hx + rw * 1.02, hy + rh * 0.22],
+    [hx + rw * 0.78, hy + rh * 0.82],
+    [hx + rw * 0.35, hy + rh],
+    [hx - rw * 0.35, hy + rh],
+    [hx - rw * 0.78, hy + rh * 0.82],
+    [hx - rw * 1.02, hy + rh * 0.22],
+    [hx - rw * 0.98, hy - rh * 0.42],
   ]);
 
   cel(c, R, helmPoly, P.GRUNT_ARMOR, P.GRUNT_ARMOR_SHADOW, {
     off: 8 * headScale,
-    hi: P.SHOP_STEEL,
-    hiA: 0.4,
+    hi: P.SHOP_STEEL_LIGHT,
+    hiA: 0.44,
     g: [hx, hy, rh * 1.2],
     lw: 1.05,
   });
+
+  // Ear comms pod on side of helmet
+  if (!isBack) {
+    const ex = isProf ? hx - rw * 0.25 : hx - rw * 0.92;
+    cel(c, R, rrect(ex - 5 * headScale, hy - 6 * headScale, 10 * headScale, 18 * headScale, 3 * headScale), P.SHOP_STEEL, P.INK_BLACK, {
+      off: 2 * headScale,
+      rim: false,
+      lw: 0.8,
+    });
+  }
 
   // Variant 2 squad-lead helmet ear antenna
   if (R.variant === 2) {
@@ -647,18 +763,27 @@ function drawHelmetHead(c, R, hx, hy, headScale = 1.0) {
     return;
   }
 
-  // Flat horizontal visor bar (INK_BLACK) with paired amber dots (GRUNT_AMBER, NEVER a ring)
-  const vx = hx + (isFront ? 0 : isProf ? rw * 0.34 : rw * 0.2);
-  const vw = (isProf ? 28 : isFront ? 44 : 38) * headScale;
-  const vh = 13 * headScale;
-  const vy = hy - 7 * headScale;
+  // Wrap-around recessed dark visor band (INK_BLACK) with paired amber dots (GRUNT_AMBER, NEVER a ring)
+  const vx = hx + (isFront ? 0 : isProf ? rw * 0.28 : rw * 0.16);
+  const vw = (isProf ? 36 : isFront ? 54 : 48) * headScale;
+  const vh = 14 * headScale;
+  const vy = hy - 8 * headScale;
 
-  cel(c, R, rrect(vx - vw * 0.5, vy, vw, vh, 3), P.INK_BLACK, P.RAIN_BG, {
+  const visorBand = poly([
+    [vx - vw * 0.5, vy],
+    [vx + vw * 0.5, vy],
+    [vx + vw * 0.44, vy + vh],
+    [vx - vw * 0.44, vy + vh],
+  ]);
+  cel(c, R, visorBand, P.INK_BLACK, P.RAIN_BG, {
     off: 3 * headScale,
     rim: false,
     lw: 0.95,
   });
-  strokePath(c, rrect(vx - vw * 0.5, vy, vw, vh, 3), P.SHOP_STEEL_LIGHT, 1.1 * headScale, 0.5);
+  strokePath(c, (ctx) => {
+    ctx.moveTo(vx - vw * 0.5, vy);
+    ctx.lineTo(vx + vw * 0.5, vy);
+  }, P.SHOP_STEEL_LIGHT, 1.8 * headScale, 0.75);
 
   const dotCol = R.stunned ? P.SINK_DEAD : P.GRUNT_AMBER;
   const dotAlpha = R.stunned ? 0.75 : 0.98;
@@ -1064,10 +1189,11 @@ function drawBody(c, R) {
 
   const isProf = R.view === 'profile';
 
-  // Far arm
+  // Far arm + gloved hand
   if (!isProf || R.hasShield || R.pose === 'jolted') {
     drawLimb(c, R, rig.sh[0], rig.el[0], 13, 11, true);
     drawLimb(c, R, rig.el[0], rig.ha[0], 12.5, 11, true);
+    drawGlovedHand(c, R, rig.ha[0], rig.el[0], false);
   }
 
   // Far & near legs
@@ -1091,9 +1217,10 @@ function drawBody(c, R) {
     drawRiotShield(c, R, rig.ha[0]);
   }
 
-  // Near arm & carried baton/helmet
+  // Near arm + gloved hand & carried baton/helmet
   drawLimb(c, R, rig.sh[1], rig.el[1], 13.5, 11.5, true);
   drawLimb(c, R, rig.el[1], rig.ha[1], 13, 11.5, true);
+  drawGlovedHand(c, R, rig.ha[1], rig.el[1], true);
 
   if (rig.holdingHelmet) {
     // Helmet tucked at hip

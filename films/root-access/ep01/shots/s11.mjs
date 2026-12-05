@@ -15,7 +15,9 @@ import {
 } from '../../assets/core.mjs';
 import * as tinMug from '../../assets/props/tin_mug.mjs';
 import {
+  ease,
   handheldShake,
+  pushIn,
   withCameraTransform,
   withLogical1080,
 } from '../lib/camera.mjs';
@@ -103,39 +105,44 @@ export function draw(ctx, f, env) {
 
   const tremorActive = f >= 12;
   const tremorU = tremorActive ? clamp01((f - 12) / 26) : 0;
+  const t01 = clamp01(f / (meta.frames - 1));
 
-  // Camera: static f0-f11, then 35mm tremor shake 1->5 px @ 14 Hz f12-f38 + impact jolt at f12
-  const baseShake = tremorActive ? handheldShake(t, lerp(1, 5, tremorU), 14, seed) : { x: 0, y: 0 };
-  const hit12 = impactShake(f, { at: 12, ampPx: 5, decayFrames: 8, freqHz: 14, seed });
-  const hit20 = impactShake(f, { at: 20, ampPx: 3.5, decayFrames: 6, freqHz: 16, seed: seed + 5 });
+  // Camera: slow tense push-in 1.00->1.32 + 35mm tremor shake 4->11 px @ 14 Hz f12-f38 + impact jolts
+  const zoom = pushIn(t01, 0.32, 'easeInOutQuad');
+  const panY = lerp(-36, 72, ease(t01, 'easeInOutQuad'));
+  const baseShake = tremorActive ? handheldShake(t, lerp(4, 11, tremorU), 14, seed) : { x: 0, y: 0 };
+  const hit12 = impactShake(f, { at: 12, ampPx: 12, decayFrames: 8, freqHz: 14, seed });
+  const hit20 = impactShake(f, { at: 20, ampPx: 8, decayFrames: 6, freqHz: 16, seed: seed + 5 });
   const camX = baseShake.x + hit12.x + hit20.x;
-  const camY = baseShake.y + hit12.y + hit20.y;
+  const camY = panY + baseShake.y + hit12.y + hit20.y;
+  const dutchDeg = tremorActive ? Math.sin(f * 2.4) * lerp(1.0, 2.2, tremorU) : 0;
 
-  // Wrench chatters 2 px on 2s
+  // Wrench chatters & slides 12 px on 2s
   const f2 = onTwos(f);
-  const wrenchJitX = f2 >= 12 ? Math.sin(f2 * 19.7) * 2.2 : 0;
-  const wrenchJitY = f2 >= 12 ? Math.cos(f2 * 23.3) * 2.0 : 0;
+  const wrenchJitX = f2 >= 12 ? Math.sin(f2 * 19.7) * 5.5 + tremorU * 14 : 0;
+  const wrenchJitY = f2 >= 12 ? Math.cos(f2 * 23.3) * 4.5 + tremorU * 8 : 0;
+  const wrenchRot = -0.22 + (f2 >= 12 ? Math.sin(f2 * 11.3) * 0.045 : 0);
 
-  // Copper screw vibrates toward bench edge (f12-f33) and drops out of frame at f34
+  // Copper screw vibrates toward bench edge (f12-f31) and drops out of frame at f32-f38
   let screwX = 330;
   let screwY = 1280;
   let screwScale = 1;
   let screwAlpha = 1;
-  if (f >= 12 && f < 34) {
-    const u = (f - 12) / 22;
-    screwX = lerp(330, 395, u) + Math.sin(f * 2.7) * 3;
-    screwY = lerp(1280, 1485, easeOutCubic(u)) + Math.cos(f * 3.1) * 2.5;
-  } else if (f >= 34) {
-    const u = (f - 34) / 4;
-    screwX = 395 + u * 22;
-    screwY = 1485 + u * u * 480;
+  if (f >= 12 && f < 32) {
+    const u = (f - 12) / 20;
+    screwX = lerp(330, 415, u) + Math.sin(f * 2.7) * 5;
+    screwY = lerp(1280, 1485, easeOutCubic(u)) + Math.cos(f * 3.1) * 4;
+  } else if (f >= 32) {
+    const u = (f - 32) / 6;
+    screwX = 415 + u * 28;
+    screwY = 1485 + u * u * 520;
     screwScale = 1 - u * 0.25;
     screwAlpha = clamp01(1 - u);
   }
 
   withLogical1080(ctx, env, () => {
-    // Background: scarred steel bench grain (0.4x parallax)
-    withCameraTransform(ctx, W, H, { x: camX * 0.4, y: camY * 0.4, zoom: 1.02 }, () => {
+    // Background: scarred steel bench grain + crisp tool-mat grid (0.4x parallax)
+    withCameraTransform(ctx, W, H, { x: camX * 0.4, y: camY * 0.4, zoom: 1 + (zoom - 1) * 0.4, dutchDeg: dutchDeg * 0.4 }, () => {
       const bg = ctx.createRadialGradient(W * 0.45, H * 0.42, 80, W * 0.5, H * 0.5, H * 0.72);
       bg.addColorStop(0, PALETTE.SHOP_STEEL);
       bg.addColorStop(0.55, PALETTE.RAIN_MID);
@@ -143,9 +150,21 @@ export function draw(ctx, f, env) {
       ctx.fillStyle = bg;
       ctx.fillRect(-40, -40, W + 80, H + 80);
 
-      // Bench scratches & oil ring stains
-      ctx.strokeStyle = hexToRgba(PALETTE.SHOP_STEEL_LIGHT, 0.22);
-      ctx.lineWidth = 2;
+      // High-contrast bench grid & scratches so tremor/zoom reads clearly
+      ctx.strokeStyle = hexToRgba(PALETTE.SHOP_STEEL_LIGHT, 0.42);
+      ctx.lineWidth = 3.5;
+      for (let gx = 60; gx <= W; gx += 120) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, 1495);
+        ctx.stroke();
+      }
+      for (let gy = 180; gy <= 1440; gy += 180) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(W, gy);
+        ctx.stroke();
+      }
       for (let i = 0; i < 14; i++) {
         const y0 = 240 + i * 110;
         ctx.beginPath();
@@ -166,11 +185,13 @@ export function draw(ctx, f, env) {
     });
 
     // Midground (1.0x): Mug, hex wrench, copper screws
-    withCameraTransform(ctx, W, H, { x: camX, y: camY, zoom: 1.0 }, () => {
+    withCameraTransform(ctx, W, H, { x: camX, y: camY, zoom, dutchDeg }, () => {
+      const mugJitX = tremorActive ? Math.sin(f * 2.1) * 5 + tremorU * 10 : 0;
+      const mugJitY = tremorActive ? Math.cos(f * 2.6) * 4 : 0;
       // Top-down battered tin mug with cold coffee (ripples from f12 on 1s)
       tinMug.draw(ctx, {
-        x: 565,
-        y: 840,
+        x: 565 + mugJitX,
+        y: 840 + mugJitY,
         scale: 2.35,
         view: 'top',
         state: tremorActive ? 'cold_ripple' : 'cold_still',
@@ -180,7 +201,7 @@ export function draw(ctx, f, env) {
       });
 
       // Hex wrench
-      drawHexWrench(ctx, 430, 1185, -0.22, wrenchJitX, wrenchJitY);
+      drawHexWrench(ctx, 430, 1185, wrenchRot, wrenchJitX, wrenchJitY);
 
       // Stationary copper screws
       drawCopperScrew(ctx, 250, 1020, 0.45);

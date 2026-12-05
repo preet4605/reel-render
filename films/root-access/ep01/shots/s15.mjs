@@ -56,9 +56,12 @@ export function draw(ctx, f, env) {
   const { splash, ripples } = kit.physics;
   const t01 = clamp01(f / (meta.frames - 1));
 
-  // 85mm tele-compressed slow track forward 1.00->1.07 linear
-  const zoom = lerp(1.0, 1.07, t01);
-  const cam = { x: 0, y: 0, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  // 85mm tele-compressed track forward 1.00->1.15 + low-angle rise + stomp jolts
+  const zoom = lerp(1.0, 1.15, easeOutCubic(t01));
+  const camY = lerp(24, -22, t01);
+  const stompHit = kit.impact.impactShake(f, { at: 16, ampPx: 5, decayFrames: 6, freqHz: 16, seed }).y
+    + kit.impact.impactShake(f, { at: 30, ampPx: 6, decayFrames: 6, freqHz: 16, seed: seed + 1 }).y;
+  const cam = { x: 0, y: camY + stompHit, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   const f2 = onTwos(f);
   const t2 = f2 / fps;

@@ -21,6 +21,8 @@ import * as kaelChar from '../../assets/characters/kael.mjs';
 import * as grunts from '../../assets/characters/grunts.mjs';
 import * as rainSystem from '../../assets/fx/rain_system.mjs';
 import {
+  ease,
+  handheldShake,
   withCameraTransform,
   withLogical1080,
 } from '../lib/camera.mjs';
@@ -99,22 +101,27 @@ export function draw(ctx, f, env) {
   const { fps, t, seed, kit, motion } = env;
   const { onTwos } = kit.camera_fx;
   const { splash, ripples } = kit.physics;
+  const t01 = clamp01(f / (meta.frames - 1));
 
-  // Camera: high-angle push-in 1.00->1.45 easeOutCubic settling on front-on MCU f40-f90
-  const pushU = clamp01(f / 46);
-  const zoom = lerp(1.0, 1.45, easeOutCubic(pushU));
-  const camY = lerp(-120, 45, easeOutCubic(pushU));
-  const cam = { x: 0, y: camY, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  // Eye-level / low camera push-in 1.10->1.34 across shot + handheld 4.5 px so Kael fills 50-65% of frame height
+  const pushU = clamp01(f / 55);
+  const latePush = f > 55 ? ease((f - 55) / 34, 'easeInOutQuad') * 0.08 : 0;
+  const zoom = lerp(1.10, 1.28, easeOutCubic(pushU)) + latePush;
+  const hh = handheldShake(t, 4.5, 0.9, seed);
+  const camY = lerp(30, -18, easeOutCubic(pushU));
+  const cam = { x: hh.x, y: camY + hh.y, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   const f2 = onTwos(f);
   const t2 = f2 / fps;
 
-  // Kael slip f8, hit bulkhead f16, slide down into crouch f19-f45, tremble f46-f89
-  const slipX = f2 >= 8 && f2 <= 18 ? Math.sin(((f2 - 8) / 10) * Math.PI) * -28 : 0;
-  const crouchU = f2 >= 19 ? clamp01((f2 - 19) / 26) : 0;
-  const kaelY = lerp(1155, 1215, easeOutCubic(crouchU));
-  const trembleX = f2 >= 46 ? Math.sin(f2 * 1.9) * 3.5 : 0;
-  const kaelBreath = motion.breath(t2, { rate: 0.55, amp: 1.6 });
+  // Kael slip f4-f18, hit bulkhead f16, slide down into crouch f19-f45, pleading tremble + gesture f46-f89
+  const slipX = f2 >= 4 && f2 <= 18 ? Math.sin(((f2 - 4) / 14) * Math.PI) * -72 : 0;
+  const slipTilt = f2 >= 4 && f2 <= 18 ? Math.sin(((f2 - 4) / 14) * Math.PI) * -0.16
+    : f2 >= 26 && f2 <= 74 ? Math.sin((f2 - 26) * 0.25) * 0.06 : 0;
+  const crouchU = f2 >= 19 ? motion.overshoot(clamp01((f2 - 19) / 26), 1.25) : 0;
+  const kaelY = lerp(1365, 1455, crouchU);
+  const trembleX = f2 >= 46 ? Math.sin(f2 * 1.9) * 6.5 : 0;
+  const kaelBreath = motion.breath(t2, { rate: 0.55, amp: 2.0 });
   const mouth = sampleKaelMouth(f2, env);
 
   const sub = env.layer('subject');
@@ -147,23 +154,27 @@ export function draw(ctx, f, env) {
       ctx.stroke();
     });
 
-    // Puddle slip splash at f8
+    // Puddle slip splash at f8 & f18
     withCameraTransform(ctx, W, H, cam, () => {
-      splash(ctx, { x: 540, y: 1210, frame: f, at: 8, size: 1.1, seed: seed + 1 });
-      ripples(ctx, { x: 540, y: 1210, frame: f, at: 8, count: 3, seed: seed + 1, size: 1.15 });
+      splash(ctx, { x: 520, y: 1440, frame: f, at: 8, size: 1.6, seed: seed + 1 });
+      ripples(ctx, { x: 520, y: 1440, frame: f, at: 8, count: 4, seed: seed + 1, size: 1.65 });
+      splash(ctx, { x: 560, y: 1460, frame: f, at: 18, size: 1.35, seed: seed + 11 });
     });
 
-    // Midground (1.0x): Kael cornered against bulkhead
+    // Midground (1.0x): Kael cornered against bulkhead (scale 2.35 -> 50-65% frame height)
     subCtx.save();
     subCtx.scale(env.scale ?? 1, env.scale ?? 1);
     withCameraTransform(subCtx, W, H, cam, () => {
+      subCtx.save();
+      subCtx.translate(540 + slipX + trembleX, kaelY + kaelBreath.shoulderY);
+      subCtx.rotate(slipTilt);
       kaelChar.draw(subCtx, {
-        x: 540 + slipX + trembleX,
-        y: kaelY + kaelBreath.shoulderY,
-        scale: 1.48,
+        x: 0,
+        y: 0,
+        scale: 2.35,
         view: 'front',
         state: 'burning_orange',
-        pose: crouchU > 0.25 ? 'corner_cower' : 'stand_idle',
+        pose: crouchU > 0.25 ? 'corner_cower' : 'kneel_splash_water',
         expression: f2 >= 46 ? 'fear' : 'terrified',
         viseme: mouth.shape,
         mouthOpen: mouth.open,
@@ -171,6 +182,7 @@ export function draw(ctx, f, env) {
         seed: seed + 2,
         light: ALLEY_LIGHT,
       });
+      subCtx.restore();
     });
     subCtx.restore();
 

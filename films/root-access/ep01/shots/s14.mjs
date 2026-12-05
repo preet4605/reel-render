@@ -21,8 +21,10 @@ import * as hoverTransport from '../../assets/props/hover_transport.mjs';
 import * as rainSystem from '../../assets/fx/rain_system.mjs';
 import * as steamAndFrost from '../../assets/fx/steam_and_frost.mjs';
 import {
+  ease,
   handheldShake,
   letterbox,
+  pushIn,
   withCameraTransform,
   withLogical1080,
 } from '../lib/camera.mjs';
@@ -48,19 +50,21 @@ const ALLEY_LIGHT = Object.freeze({
 });
 
 export function draw(ctx, f, env) {
-  const { fps, t, seed, kit } = env;
+  const { fps, t, seed, kit, motion } = env;
   const { onTwos } = kit.camera_fx;
   const { impactShake } = kit.impact;
   const { ripples } = kit.physics;
+  const t01 = clamp01(f / (meta.frames - 1));
 
-  // Camera: slit POV handheld 2 px + 5-frame vertical impact jolt f30-f35 (decay to f37)
-  const hh = handheldShake(t, 2.0, 1.1, seed);
-  const slam = impactShake(f, { at: 30, ampPx: 6, decayFrames: 8, freqHz: 18, seed });
-  const vertJolt = (f >= 30 && f <= 35) ? Math.sin(((f - 30) / 5) * Math.PI) * 9 : 0;
+  // Camera: slit POV handheld 4 px + push-in 1.00->1.14 + 5-frame vertical impact jolt f30-f35
+  const hh = handheldShake(t, 4.0, 1.1, seed);
+  const slam = impactShake(f, { at: 30, ampPx: 9, decayFrames: 8, freqHz: 18, seed });
+  const vertJolt = (f >= 30 && f <= 35) ? Math.sin(((f - 30) / 5) * Math.PI) * 14 : 0;
+  const zoom = pushIn(t01, 0.14, 'easeInOutQuad');
   const cam = {
     x: hh.x + slam.x,
     y: hh.y + slam.y + vertJolt,
-    zoom: 1.0,
+    zoom,
     shakeX: 0,
     shakeY: 0,
     dutchDeg: 0,
@@ -69,11 +73,13 @@ export function draw(ctx, f, env) {
   const f2 = onTwos(f);
   const t2 = f2 / fps;
 
-  // Transport descent (f0-f30) -> ground slam f30 -> ramp drop f36-f49 -> settle
+  // Transport descent (f0-f30) -> heavy settle bounce at f30 -> ramp drop f36-f49 -> settle
+  // At scale 1.55 (440 * 1.55 = 682 px), transport fills ~63% of frame width at landing (>= 45%)
   const landU = clamp01(f / 30);
-  const shipX = lerp(740, 540, easeOutCubic(landU));
-  const shipY = lerp(690, 960, easeInOutQuad(landU));
-  const shipScale = lerp(0.86, 1.18, easeOutCubic(landU));
+  const settleBounce = f >= 30 ? motion.spring(t - 30 / fps, [{ t0: 0, amp: 42 }], { freq: 3.6, damping: 0.28 }) : 0;
+  const shipX = lerp(780, 540, easeOutCubic(landU));
+  const shipY = lerp(650, 965, easeInOutQuad(landU)) + settleBounce;
+  const shipScale = lerp(0.78, 1.55, easeOutCubic(landU));
   const shipPose = f >= 36 ? 'ramp_open' : (f2 >= 18 && f2 < 30 ? 'landing' : 'idle');
   const shipState = f < 41 ? 'landing_vapor' : 'parked_lights_on';
 
@@ -161,14 +167,23 @@ export function draw(ctx, f, env) {
 
     // Undercarriage steam billowing after slam (f30-f59)
     if (f >= 30) {
+      const steamSlide = lerp(0, 140, clamp01((f - 30) / 29));
       withCameraTransform(ctx, W, H, cam, () => {
         steamAndFrost.draw(ctx, {
-          x: shipX,
+          x: shipX - steamSlide,
           y: 1130,
-          scale: 1.45,
+          scale: 1.75,
           state: 'boiler_fog',
           t,
           seed: seed + 7,
+        });
+        steamAndFrost.draw(ctx, {
+          x: shipX + steamSlide,
+          y: 1140,
+          scale: 1.65,
+          state: 'boiler_fog',
+          t: t + 0.3,
+          seed: seed + 17,
         });
       });
     }

@@ -225,11 +225,11 @@ export function draw(ctx, f, env) {
 
   const f2 = kit.camera_fx.onTwos(f, 2);
 
-  // Contract: 85mm locked push-in 1.00 -> 1.06 toward thumb/button
+  // Contract: 85mm locked push-in 1.00 -> 1.15 toward thumb/button
   const cam = {
-    x: lerp(0, -18, clamp01(f / 89)),
-    y: lerp(0, -28, clamp01(f / 89)),
-    zoom: lerp(1.0, 1.06, clamp01(f / 89)),
+    x: lerp(0, -32, clamp01(f / 89)),
+    y: lerp(0, -48, clamp01(f / 89)),
+    zoom: lerp(1.0, 1.15, clamp01(f / 89)),
     dutchDeg: 0,
   };
 

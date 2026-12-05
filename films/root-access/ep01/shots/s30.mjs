@@ -93,10 +93,10 @@ export function draw(ctx, f, env) {
   const { fps, t, seed, kit } = env;
   const { onTwos } = kit.camera_fx;
 
-  // Contract: TU 35mm handheld 2 px + push 1.00 -> 1.05
+  // Contract: TU 35mm handheld 4.0 px + visible 12% push 1.00 -> 1.12
   const t01 = f / Math.max(1, meta.frames - 1);
-  const hh = handheldShake(t, 2.0, 2.2, seed);
-  const zoom = pushIn(t01, 0.05, 'easeOutCubic');
+  const hh = handheldShake(t, 4.0, 2.2, seed);
+  const zoom = pushIn(t01, 0.12, 'easeOutCubic');
   const cam = { x: hh.x, y: hh.y, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   const f2 = onTwos(f);

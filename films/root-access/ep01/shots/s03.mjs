@@ -19,7 +19,7 @@ import * as rainAlley from '../../assets/envs/rain_alley.mjs';
 import * as bystanders from '../../assets/characters/bystanders.mjs';
 import { drawRainLayer } from '../../assets/fx/rain_system.mjs';
 import { drawSteamOrFrost } from '../../assets/fx/steam_and_frost.mjs';
-import { withLogical1080 } from '../lib/camera.mjs';
+import { ease, pushIn, withLogical1080 } from '../lib/camera.mjs';
 
 export const meta = {
   id: 'S03',
@@ -132,9 +132,10 @@ function drawThermalVentAndPuddles(ctx, camX, t) {
 
 export function draw(ctx, f, env) {
   const t01 = f / Math.max(1, meta.frames - 1);
-  // Horizontal pan L->R 90 px linear
-  const panX = -45 + 90 * t01;
-  const cam = { x: panX, y: 0, zoom: 1.04, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  // Horizontal pan L->R 140 px with subtle 1.02 -> 1.12 push-in for visible 2.5D parallax
+  const panX = -70 + 140 * ease(t01, 'easeInOutQuad');
+  const zoom = pushIn(t01, 0.10, 'easeInOutQuad') * 1.02;
+  const cam = { x: panX, y: 0, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
   const t = env.t;
 
   // 3s cadence for citizen shiver

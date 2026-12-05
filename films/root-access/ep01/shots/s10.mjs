@@ -17,6 +17,7 @@ import * as valsShop from '../../assets/envs/vals_shop.mjs';
 import * as valChar from '../../assets/characters/val.mjs';
 import * as tinMug from '../../assets/props/tin_mug.mjs';
 import {
+  ease,
   pushIn,
   sway as camSway,
   withCameraTransform,
@@ -95,10 +96,11 @@ export function draw(ctx, f, env) {
   const { onTwos, onThrees } = kit.camera_fx;
   const t01 = clamp01(f / (meta.frames - 1));
 
-  // Camera: living sway +/-3 px @ 0.35 Hz + 1.00 -> 1.03 micro-push (smooth on 1s)
-  const sw = camSway(t, 3, 2.2, 0.35, seed);
-  const zoom = pushIn(t01, 0.03, 'easeInOutQuad');
-  const cam = { x: sw.x, y: sw.y, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  // Camera: living sway +/-5 px @ 0.35 Hz + truck left following mug + 1.00 -> 1.14 push-in
+  const sw = camSway(t, 5, 3.5, 0.35, seed);
+  const zoom = pushIn(t01, 0.14, 'easeInOutQuad');
+  const truckX = lerp(24, -28, ease(t01, 'easeInOutQuad'));
+  const cam = { x: sw.x + truckX, y: sw.y, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   // Pose cadences: 2s for hand/mug, 3s for posture
   const f2 = onTwos(f);
@@ -106,12 +108,20 @@ export function draw(ctx, f, env) {
   const f3 = onThrees(f);
   const t3 = f3 / fps;
 
-  // Val posture slump 3 px from f25 onward (on 3s)
-  const slumpU = f3 >= 25 ? clamp01((f3 - 25) / 10) : 0;
-  const slumpY = slumpU * 3;
-  const valBreath = motion.breath(t3, { rate: 0.22, amp: 0.85 });
-  const valSway = motion.sway(t3, seed + 11, 0.45);
+  // Val posture slump 12 px from f20 onward (on 3s) with overshoot settle
+  const slumpU = f3 >= 20 ? motion.overshoot(clamp01((f3 - 20) / 14), 1.2) : 0;
+  const slumpY = slumpU * 12;
+  const valBreath = motion.breath(t3, { rate: 0.24, amp: 1.35 });
+  const valSway = motion.sway(t3, seed + 11, 1.15);
   const blinkVal = (f >= 40 && f <= 43) ? Math.sin(((f - 40) / 3) * Math.PI) : 0;
+
+  // Head turn/tilt down to dead chip then toward mug slide
+  const headTurn = f3 < 14 ? lerp(-0.06, -0.30, ease(clamp01(f3 / 14), 'easeOutCubic'))
+    : lerp(-0.30, -0.45, ease(clamp01((f3 - 14) / 22), 'easeInOutQuad'));
+  const headTilt = f3 < 14 ? lerp(0.04, 0.16, ease(clamp01(f3 / 14), 'easeOutCubic'))
+    : lerp(0.16, 0.10, clamp01((f3 - 14) / 22));
+  const gazeX = f >= 16 ? -0.45 : -0.15;
+  const gazeY = f >= 16 ? 0.35 : 0.45;
 
   // Mug slide choreography on 2s:
   // f0-f15 still -> f15-f17 anticipation (+12 px right) -> f18-f34 slide left -> f34-f38 settle
@@ -133,8 +143,8 @@ export function draw(ctx, f, env) {
   }
 
   // Val's wrist flick offset on 2s
-  const handFlickX = f2 >= 16 && f2 <= 26
-    ? Math.sin(((f2 - 16) / 10) * Math.PI) * -55
+  const handFlickX = f2 >= 16 && f2 <= 28
+    ? Math.sin(((f2 - 16) / 12) * Math.PI) * -90
     : 0;
 
   const anchors = valsShop.getAnchors(W, H);
@@ -159,13 +169,20 @@ export function draw(ctx, f, env) {
           view: '3/4',
           state: 'vest',
           pose: 'stool_solder',
-          expression: f >= 10 ? 'focused' : 'neutral_tired',
+          expression: 'neutral_tired',
+          expressionTo: 'focused',
+          expressionMix: clamp01(f / 16),
+          browEmphasis: 0.55,
+          breath: valBreath,
           facing: -1,
           blink: blinkVal,
-          headTurn: f >= 10 ? -0.15 : 0,
+          headTurn,
+          headTilt,
+          gazeX,
+          gazeY,
           t: t3,
           seed: seed + 1,
-          physics: { t: t3, vel: { x: valSway.x * 4, y: slumpU * 6 }, wind: { dir: 0, strength: 0.08 }, seed: seed + 1 },
+          physics: { t: t3, vel: { x: valSway.x * 8 + (f >= 16 && f <= 28 ? -120 : 0), y: slumpU * 35 }, wind: { dir: 0, strength: 0.14 }, seed: seed + 1 },
           light: LIGHT_WARM_SHOP,
         });
       });

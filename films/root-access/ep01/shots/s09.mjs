@@ -55,27 +55,33 @@ function sampleSerMouth(f, env) {
 export function draw(ctx, f, env) {
   const t = env.t;
   const t01 = f / Math.max(1, meta.frames - 1);
-  const zoom = pushIn(t01, 0.06, 'easeInOutQuad');
-  const cam = { x: 0, y: 0, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  const zoom = pushIn(t01, 0.16, 'easeInOutQuad');
+  const camY = lerp(-18, 24, ease(t01, 'easeInOutQuad'));
+  const cam = { x: 0, y: camY, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   const f3 = env.kit.camera_fx.onThrees(f);
   const t3 = f3 / env.fps;
-  const br = env.motion.breath(t3, { rate: 0.26, amp: 1.05 });
+  const br = env.motion.breath(t3, { rate: 0.26, amp: 1.45 });
+  const sw = env.motion.sway(t3, 909, 1.1);
 
   // Tight swallow at f40-f45
-  const swallowY = f >= 40 && f <= 45 ? Math.sin(((f - 40) / 5) * Math.PI) * 3.5 : 0;
+  const swallowY = f >= 40 && f <= 45 ? Math.sin(((f - 40) / 5) * Math.PI) * 5.0 : 0;
 
   // Blink at f50-f53
   const blinkAmt = f >= 50 && f <= 53 ? Math.sin(((f - 50) / 3) * Math.PI) : 0;
   const mouth = sampleSerMouth(f, env);
 
-  // Emotion shift: earnest (f0-39) -> hollow/dread tired_wry (f40-89, no tears)
-  const expr = f >= 40 ? 'tired_wry' : 'earnest';
+  // Emotion shift: earnest (f0-36) -> hollow/dread tired_wry (f36-89)
+  const exprMix = f >= 36 ? clamp01((f - 36) / 20) : 0;
 
-  // Gaze flicks 5° down-left away from Val at f63-f89
-  const lookAwayU = f >= 63 ? ease(clamp01((f - 63) / 14), 'easeOutCubic') : 0;
-  const headShiftX = lerp(0, -10, lookAwayU);
-  const headShiftY = lerp(0, 8, lookAwayU);
+  // Gaze & head flick 12° down-left away from Val at f60-f89 with overshoot
+  const lookAwayU = f >= 60 ? env.motion.overshoot(clamp01((f - 60) / 18), 1.35) : 0;
+  const headTurn = lerp(0.04, -0.36, lookAwayU);
+  const headTilt = lerp(0.05, -0.18, lookAwayU);
+  const gazeX = f >= 58 ? lerp(0, -0.68, clamp01((f - 58) / 14)) : 0;
+  const gazeY = f >= 58 ? lerp(0, 0.55, clamp01((f - 58) / 14)) : 0;
+  const headShiftX = lerp(0, -14, lookAwayU);
+  const headShiftY = lerp(0, 10, lookAwayU);
 
   withLogical1080(ctx, env, () => {
     drawShopScene(ctx, { state: 'tungsten_warm', cam, t, seed: 909, skipNear: true, skipFg: true });
@@ -87,21 +93,29 @@ export function draw(ctx, f, env) {
       if (env.scale && Math.abs(env.scale - 1) > 1e-4) sctx.scale(env.scale, env.scale);
 
       serChar.draw(sctx, {
-        x: 540 + headShiftX,
-        y: 1560 + br.shoulderY + swallowY + headShiftY,
+        x: 540 + sw.x + headShiftX,
+        y: 1560 + br.shoulderY + swallowY + sw.y + headShiftY,
         scale: 1.84,
         view: 'cu',
         cuView: 'front',
         state: 'default',
         pose: 'sit_stool',
-        expression: expr,
+        expression: 'earnest',
+        expressionTo: 'tired_wry',
+        expressionMix: exprMix,
+        browEmphasis: exprMix * 0.65,
+        breath: br,
+        headTurn,
+        headTilt,
+        gazeX,
+        gazeY,
         blink: blinkAmt,
         viseme: mouth.shape,
         mouthOpen: mouth.open,
         t: t3,
         seed: 910,
         light: LIGHT_WARM_SHOP,
-        physics: { t: t3, vel: { x: 0, y: 0 }, wind: { dir: 0, strength: 0.08 }, seed: 910 },
+        physics: { t: t3, vel: { x: f >= 60 && f <= 80 ? -90 : sw.x * 8, y: br.shoulderY * 6 }, wind: { dir: 0, strength: 0.14 }, seed: 910 },
       });
 
       sctx.restore();

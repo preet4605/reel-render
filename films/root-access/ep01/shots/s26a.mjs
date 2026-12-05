@@ -12,6 +12,7 @@ import {
   ensureFontsLoaded,
   hashSeed,
   hexToRgba,
+  lerp,
   mulberry32,
   withCleanCtx,
 } from '../../assets/core.mjs';
@@ -35,20 +36,22 @@ export function draw(ctx, f, env) {
 
   ensureFontsLoaded();
 
-  // Contract: QTU 3-frame snap-in 1.00 -> 1.10 f0..f3, locked hold
+  // Contract: QTU 3-frame snap-in 1.00 -> 1.12 f0..f3, then tight macro creep 1.12 -> 1.20
   const snap = kit.camera_fx.snapZoom(f, {
     at: 0,
     from: 1.0,
-    to: 1.1,
+    to: 1.12,
     frames: 3,
-    overshoot: 0.04,
+    overshoot: 0.05,
   });
-  const cam = { x: 0, y: 0, zoom: snap.zoom, dutchDeg: 0 };
+  const creep = f > 3 ? lerp(1.0, 1.11, clamp01((f - 3) / 17)) : 1.0;
+  const cam = { x: 0, y: 0, zoom: snap.zoom * creep, dutchDeg: 0 };
 
-  // Choreo: ARMED pulses twice (f4, f14, <= 3 Hz WCAG safe)
+  // Choreo: ARMED pulses twice (f4, f14, <= 3 Hz WCAG safe) with expanding lock-sweep
   const pulseA = Math.exp(-Math.pow((f - 4) / 2.2, 2));
   const pulseB = Math.exp(-Math.pow((f - 14) / 2.2, 2));
-  const strobe = clamp01(0.45 + 0.55 * Math.max(pulseA, pulseB));
+  const strobe = clamp01(0.38 + 0.62 * Math.max(pulseA, pulseB));
+  const sweepX = lerp(90, 990, clamp01(f / 20));
 
   withLogical1080(ctx, env, () => {
     withCameraTransform(ctx, W, H, cam, () => {
@@ -62,10 +65,10 @@ export function draw(ctx, f, env) {
       const bw = 940;
       const bh = 600;
 
-      drawGlow(ctx, 540, 960, 560, PALETTE.ALERT_RED, 0.55 * strobe);
+      drawGlow(ctx, 540, 960, 580, PALETTE.ALERT_RED, 0.65 * strobe);
 
       const btnGrad = ctx.createRadialGradient(540, 960, 40, 540, 960, 540);
-      btnGrad.addColorStop(0, hexToRgba(PALETTE.ALERT_RED, 0.85 * strobe));
+      btnGrad.addColorStop(0, hexToRgba(PALETTE.ALERT_RED, 0.9 * strobe));
       btnGrad.addColorStop(0.65, hexToRgba(PALETTE.WARDEN_CRIMSON, 0.92));
       btnGrad.addColorStop(1, PALETTE.INK_BLACK);
       ctx.fillStyle = btnGrad;
@@ -73,8 +76,23 @@ export function draw(ctx, f, env) {
       ctx.roundRect(bx, by, bw, bh, 28);
       ctx.fill();
 
+      // Diagonal lock-confirmation light sweep across ARMED button
+      withCleanCtx(ctx, () => {
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, 28);
+        ctx.clip();
+        const sg = ctx.createLinearGradient(sweepX - 140, by, sweepX + 140, by + bh);
+        sg.addColorStop(0, hexToRgba(PALETTE.HEAT_WHITE_HOT, 0));
+        sg.addColorStop(0.5, hexToRgba(PALETTE.HEAT_WHITE_HOT, 0.28 * strobe));
+        sg.addColorStop(1, hexToRgba(PALETTE.HEAT_WHITE_HOT, 0));
+        ctx.fillStyle = sg;
+        ctx.fillRect(bx, by, bw, bh);
+      });
+
       ctx.strokeStyle = hexToRgba(PALETTE.ALERT_RED, 0.95 * strobe);
       ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 28);
       ctx.stroke();
 
       // ARMED text
@@ -82,7 +100,7 @@ export function draw(ctx, f, env) {
         s: 1,
         size: 168,
         bold: true,
-        color: strobe > 0.75 ? PALETTE.HEAT_WHITE_HOT : PALETTE.PURE_WHITE,
+        color: strobe > 0.7 ? PALETTE.HEAT_WHITE_HOT : PALETTE.PURE_WHITE,
         strokeColor: PALETTE.INK_BLACK,
         strokeWidth: 10,
         align: 'center',
@@ -101,18 +119,18 @@ export function draw(ctx, f, env) {
         baseline: 'middle',
       });
 
-      // Glass reflection: Iden's orange visor ring + gloved thumb silhouette
+      // Glass reflection: Iden's orange visor ring + gloved thumb silhouette shifting with push
       withCleanCtx(ctx, () => {
-        ctx.globalAlpha = 0.24;
+        ctx.globalAlpha = 0.26;
         ctx.strokeStyle = PALETTE.HEAT_ORANGE;
         ctx.lineWidth = 18;
         ctx.beginPath();
-        ctx.arc(540, 780, 190, 0, Math.PI * 2);
+        ctx.arc(540 - f * 1.5, 780 - f * 1.2, 190, 0, Math.PI * 2);
         ctx.stroke();
 
         ctx.fillStyle = PALETTE.ECLIPSE_BLACK;
         ctx.beginPath();
-        ctx.ellipse(690, 1160, 190, 130, -0.4, 0, Math.PI * 2);
+        ctx.ellipse(690 - f * 2.0, 1160 - f * 2.5, 190, 130, -0.4, 0, Math.PI * 2);
         ctx.fill();
       });
 

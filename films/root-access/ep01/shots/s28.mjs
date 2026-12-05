@@ -104,28 +104,43 @@ export function draw(ctx, f, env) {
   const { fps, t, seed, kit, motion } = env;
   const { onTwos } = kit.camera_fx;
 
-  // Contract: FOLLOW 35mm handheld 2.5 px @ 1.1 Hz
-  const hh = handheldShake(t, 2.5, 1.1, seed);
-  const cam = { x: hh.x, y: hh.y, zoom: 1.02, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  // Contract: FOLLOW 35mm handheld 5.0 px @ 1.2 Hz + visible 12% push-in
+  const t01 = clamp01(f / (meta.frames - 1));
+  const hh = handheldShake(t, 5.0, 1.2, seed);
+  const tugJolt = kit.impact.impactShake(f, { at: 20, ampPx: 5, decayFrames: 6, freqHz: 14, seed: seed + 9 });
+  const cam = {
+    x: hh.x + tugJolt.x,
+    y: hh.y + tugJolt.y,
+    zoom: lerp(1.0, 1.12, motion.easeInOut(t01)),
+    shakeX: 0,
+    shakeY: 0,
+    dutchDeg: 0,
+  };
 
   const f2 = onTwos(f);
   const t2 = f2 / fps;
 
-  // Anticipation f0-f16: Ser steps up behind Val, fingers clamp sleeve at f8
-  const stepU = ease(clamp01(f2 / 14), 'easeOutCubic');
-  const serStepX = lerp(42, 0, stepU);
-  // Action f17-f68: Ser pulls Val's shoulder back 4 px at f20
-  const pullU = f2 >= 17 ? clamp01((f2 - 17) / 10) : 0;
-  const valPullBack = lerp(0, 4, ease(pullU, 'easeOutCubic'));
+  // Anticipation f0-f16: Ser steps up behind Val (overshoot settle), fingers clamp sleeve at f8
+  const stepU = f2 <= 16 ? motion.overshoot(clamp01(f2 / 14), 1.4) : 1;
+  const serStepX = lerp(95, 0, stepU);
+  // Action f17-f68: Ser grips and pulls Val's shoulder back at f20; Val resists with a shoulder turn
+  const pullU = f2 >= 17 ? clamp01((f2 - 17) / 14) : 0;
+  const pullRecoil = f2 >= 17 && f2 <= 55 ? Math.sin(((f2 - 17) / 38) * Math.PI) : 0;
+  const serPullX = pullRecoil * 36;
+  const serLeanRad = lerp(0.06, -0.07, ease(pullU, 'easeOutCubic')) * (1 - 0.3 * clamp01((f2 - 60) / 30));
+  const valPullBack = lerp(0, 14, ease(pullU, 'easeOutCubic')) * (1 - 0.5 * clamp01((f2 - 65) / 25));
+  const valHeadTurn = pullRecoil * 0.38;
+  const valResistTiltRad = pullRecoil * 0.065;
 
-  const serBr = motion.breath(t2, { rate: 0.45, amp: 1.5 });
-  const valBr = motion.breath(t2, { rate: 0.25, amp: 0.9 });
-  const serSw = motion.sway(t2, seed + 1, 0.7);
+  const serBr = motion.breath(t2, { rate: 0.48, amp: 1.7 });
+  const valBr = motion.breath(t2, { rate: 0.26, amp: 1.1 });
+  const serSw = motion.sway(t2, seed + 1, 0.9);
   const mouth = sampleSerMouth(f, env);
 
   // Emotion shifts from panic (fear/alarmed) to pleading desperation (grief) on "mit jaayega!" (f69+)
   const serExpr = f >= 69 ? 'grief' : f >= 17 ? 'alarmed' : 'fear';
   const serBlink = f >= 66 && f <= 69 ? Math.sin(((f - 66) / 3) * Math.PI) : 0;
+  const serHeadTilt = f >= 69 ? lerp(0, -0.11, clamp01((f - 69) / 12)) : lerp(-0.04, 0.04, pullU);
 
   const serSub = env.layer('ser_subject');
   const serCtx = serSub.getContext('2d');
@@ -155,18 +170,22 @@ export function draw(ctx, f, env) {
     if (env.scale && Math.abs(env.scale - 1) > 1e-4) serCtx.scale(env.scale, env.scale);
     withCameraTransform(serCtx, W, H, cam, () => {
       withCleanCtx(serCtx, () => {
-        const sx = 635 + serStepX + serSw.x;
-        serCtx.translate(sx, 0);
+        const sx = 635 + serStepX + serPullX + serSw.x;
+        serCtx.translate(sx, 1100);
+        serCtx.rotate(serLeanRad);
+        serCtx.translate(0, -1100);
         serCtx.scale(-1, 1);
         serChar.draw(serCtx, {
           x: 0,
           y: 1620 + serBr.shoulderY + serSw.y,
-          scale: 1.62,
+          scale: 1.64,
           view: '3/4',
           state: 'default',
           pose: f2 >= 8 ? 'grab_arm' : 'stand_idle',
           expression: serExpr,
           blink: serBlink,
+          headTilt: serHeadTilt,
+          gazeX: -0.35,
           viseme: mouth.shape,
           mouthOpen: mouth.open,
           t: t2,
@@ -174,8 +193,8 @@ export function draw(ctx, f, env) {
           light: LIGHT_COLD_SHUTTER,
           physics: {
             t: t2,
-            vel: { x: f2 < 14 ? 3.0 : 0, y: 0 },
-            wind: { dir: 1, strength: 0.28 },
+            vel: { x: f2 < 14 ? 3.5 : serPullX * 0.08, y: 0 },
+            wind: { dir: 1, strength: 0.32 },
             seed: seed + 2,
           },
         });
@@ -192,7 +211,9 @@ export function draw(ctx, f, env) {
     withCameraTransform(sctx, W, H, cam, () => {
       withCleanCtx(sctx, () => {
         const vx = 395 + valPullBack;
-        sctx.translate(vx, 0);
+        sctx.translate(vx, 1150);
+        sctx.rotate(valResistTiltRad);
+        sctx.translate(0, -1150);
         sctx.scale(-1, 1);
         valChar.draw(sctx, {
           x: 0,
@@ -202,6 +223,8 @@ export function draw(ctx, f, env) {
           state: 'duster_cold',
           pose: 'stand_idle',
           expression: 'determined',
+          headTurn: valHeadTurn,
+          headTilt: -valResistTiltRad * 0.5,
           t: t2,
           seed: seed + 3,
           light: {

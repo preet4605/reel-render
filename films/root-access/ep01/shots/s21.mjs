@@ -75,12 +75,12 @@ export function draw(ctx, f, env) {
   const f2 = kit.camera_fx.onTwos(f, 2);
   const t2 = f2 / env.fps;
 
-  // Camera: 35mm 2 px shake + slight tilt-up following hoist f6..f28
-  const shake = handheldShake(t, 2.0, 1.35, seed);
-  const drift = sway(t, 4, 3, 0.28, seed + 7);
+  // Camera: 35mm 4.5 px handheld + slight tilt-up following hoist f6..f28 + visible 12% push-in
+  const shake = handheldShake(t, 4.5, 1.4, seed);
+  const drift = sway(t, 5, 4, 0.32, seed + 7);
   const hoistU = ease(clamp01((f - 6) / 22), 'easeOutCubic');
-  const tiltUpY = lerp(42, -54, hoistU);
-  const camZoom = lerp(1.0, 1.04, ease(clamp01(f / 83), 'easeInOutQuad'));
+  const tiltUpY = lerp(52, -62, hoistU);
+  const camZoom = lerp(1.0, 1.12, ease(clamp01(f / 83), 'easeInOutQuad'));
 
   const cam = {
     x: shake.x + drift.x,

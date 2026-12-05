@@ -113,14 +113,14 @@ function drawEmbersFg(ctx, f, t) {
   const rng = mulberry32(hashSeed(505, 's05_embers'));
   withCleanCtx(ctx, () => {
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 28; i++) {
-      const bx = 120 + rng() * 840;
-      const by = 400 + rng() * 1100;
-      const speed = 45 + rng() * 75;
-      const y = ((by - t * speed) % 1300) + 250;
-      const x = bx + Math.sin(t * 2.2 + i) * 18;
-      const r = 1.8 + rng() * 2.6;
-      ctx.fillStyle = hexToRgba(i % 2 === 0 ? PALETTE.HEAT_ORANGE : PALETTE.ROOT_CYAN_PALE, 0.55);
+    for (let i = 0; i < 42; i++) {
+      const bx = 80 + rng() * 920;
+      const by = 320 + rng() * 1260;
+      const speed = 90 + rng() * 130;
+      const y = ((by - t * speed) % 1400) + 200;
+      const x = bx + Math.sin(t * 2.6 + i) * 28;
+      const r = 2.6 + rng() * 3.8;
+      ctx.fillStyle = hexToRgba(i % 2 === 0 ? PALETTE.HEAT_ORANGE : PALETTE.ROOT_CYAN_PALE, 0.72);
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
@@ -132,12 +132,12 @@ export function draw(ctx, f, env) {
   ensureFontsLoaded();
   const t = env.t;
 
-  // QTU 3-frame snap zoom 1.00->1.14 at f27-f30, then slow drift 1.14->1.16
+  // QTU 3-frame snap zoom 1.00->1.14 at f27-f30, then continued eased push 1.14->1.36
   let zoom = 1.0;
   if (f >= 27 && f <= 30) {
     zoom = 1.0 + 0.14 * ease((f - 27) / 3, 'easeOutCubic');
   } else if (f > 30) {
-    zoom = 1.14 + 0.02 * ((f - 30) / 89);
+    zoom = 1.14 + 0.22 * ease((f - 30) / 89, 'easeInOutQuad');
   }
 
   const isGlitch = f >= 66 && f <= 68;
@@ -182,16 +182,17 @@ export function draw(ctx, f, env) {
             baseline: 'alphabetic',
           });
 
-          // Cyan circuit current sweep across letters on 1s
-          const sweepX = ((t * 420) % 900) - 450;
-          ctx.fillStyle = hexToRgba(PALETTE.ROOT_CYAN, 0.42);
-          ctx.fillRect(sweepX, -68, 42, 74);
+          // Cyan circuit current sweep across letters on 1s + subtle pulse
+          const sweepX = ((t * 520) % 1000) - 500;
+          ctx.fillStyle = hexToRgba(PALETTE.ROOT_CYAN, 0.52);
+          ctx.fillRect(sweepX, -68, 56, 74);
 
-          // Subtitle fade-in (f42-f62)
+          // Subtitle fade-in (f42-f62) + slide up settle
           const subA = clamp01((f - 42) / 20);
+          const subY = lerp(104, 86, ease(subA, 'easeOutCubic'));
           if (subA > 0.01) {
             ctx.globalAlpha = subA;
-            drawSafeText(ctx, 'EP 01 · BASE CLOCK', 0, 86, {
+            drawSafeText(ctx, 'EP 01 · BASE CLOCK', 0, subY, {
               s: 1,
               size: 38,
               bold: true,

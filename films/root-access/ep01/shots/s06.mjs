@@ -22,7 +22,7 @@ import * as valsShop from '../../assets/envs/vals_shop.mjs';
 import * as valChar from '../../assets/characters/val.mjs';
 import * as crayonDrawing from '../../assets/props/crayon_drawing.mjs';
 import * as solderingIron from '../../assets/props/soldering_iron.mjs';
-import { handheldShake, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { ease, handheldShake, pushIn, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
 import { drawShopScene, LIGHT_WARM_SHOP } from './_shop_common.mjs';
 
 export const meta = {
@@ -105,19 +105,37 @@ function drawHangingCableFg(ctx, shake, t) {
 export function draw(ctx, f, env) {
   const t = env.t;
   const t01 = f / Math.max(1, meta.frames - 1);
-  const shake = handheldShake(t, 2.5, 0.8, 606);
-  const driftX = lerp(8, -7, t01); // slight drift R->L 15 px
-  const cam = { x: driftX + shake.x, y: shake.y, zoom: 1.02, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  const shake = handheldShake(t, 5.2, 0.85, 606);
+  const driftX = lerp(24, -24, ease(t01, 'easeInOutQuad')); // visible drift R->L 48 px
+  const zoom = pushIn(t01, 0.14, 'easeInOutQuad');
+  const cam = { x: driftX + shake.x, y: shake.y, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   const f2 = env.kit.camera_fx.onTwos(f, 2);
   const t2 = f2 / env.fps;
-  const br = env.motion.breath(t2, { rate: 0.28, amp: f <= 18 ? 1.3 : 1.0 });
-  const sw = env.motion.sway(t2, 606, 0.65);
+  const br = env.motion.breath(t2, { rate: 0.28, amp: f <= 18 ? 1.6 : 1.25 });
+  const sw = env.motion.sway(t2, 606, 1.35);
+
+  // Head turn/tilt + eye darts synced to EP01_L01 ("Hilna mat, Ser. Nas aankh se jud jaayegi.")
+  const headCurve = (tf) => {
+    const ff = tf * env.fps;
+    if (ff < 18) return -0.22;
+    if (ff < 34) return lerp(-0.22, 0.34, env.motion.overshoot((ff - 18) / 16, 1.4));
+    if (ff < 78) return 0.34;
+    if (ff < 94) return lerp(0.34, -0.18, env.motion.overshoot((ff - 78) / 16, 1.3));
+    return -0.18;
+  };
+  const headTurn = headCurve(t2);
+  const headTilt = f2 < 18 ? 0.14 : f2 < 34 ? lerp(0.14, -0.13, ease((f2 - 18) / 16, 'easeOutCubic'))
+    : f2 < 78 ? -0.13 : lerp(-0.13, 0.16, clamp01((f2 - 78) / 16));
+  const gazeX = f2 >= 20 && f2 <= 80 ? 0.48 : -0.32;
+  const gazeY = f2 >= 20 && f2 <= 80 ? -0.15 : 0.45;
+  const hairLag = env.motion.secondaryFromMotion(t2, headCurve, 'hair');
+  const coatLag = env.motion.secondaryFromMotion(t2, headCurve, 'coat');
 
   // Blink at f60-f63
   const blinkAmt = f >= 60 && f <= 63 ? Math.sin(((f - 60) / 3) * Math.PI) : 0;
   const mouth = sampleValMouth(f, env);
-  const expr = f >= 53 && f <= 80 ? 'neutral_tired' : 'focused';
+  const exprMix = f >= 50 ? clamp01((f - 50) / 22) : 0;
 
   withLogical1080(ctx, env, () => {
     // 1. Background shop (0.4x / 1.0x)
@@ -160,18 +178,28 @@ export function draw(ctx, f, env) {
         cuView: '3/4',
         state: 'duster_cold',
         pose: 'hold_iron',
-        expression: expr,
+        expression: 'focused',
+        expressionTo: 'neutral_tired',
+        expressionMix: exprMix,
+        browEmphasis: f >= 19 && f <= 52 ? 0.55 : 0.25,
+        breath: br,
+        headTurn,
+        headTilt,
+        gazeX,
+        gazeY,
+        hairSwing: clamp01(Math.abs(hairLag)) * Math.sign(hairLag),
+        clothSway: coatLag,
         blink: blinkAmt,
         viseme: mouth.shape,
         mouthOpen: mouth.open,
         t: t2,
         seed: 608,
         light: LIGHT_WARM_SHOP,
-        physics: { t: t2, vel: { x: 0, y: 0 }, wind: { dir: 0, strength: 0.15 }, seed: 608 },
+        physics: { t: t2, vel: { x: (headCurve(t2) - headCurve(t2 - 0.05)) * 220, y: br.shoulderY * 6 }, wind: { dir: 0, strength: 0.22 }, seed: 608 },
       });
 
-      // Soldering iron held low near bench, lowering 4 px at f81-f101
-      const handDrop = f >= 81 ? lerp(0, 6, clamp01((f - 81) / 18)) : 0;
+      // Soldering iron held low near bench, lowering 14 px at f81-f101
+      const handDrop = f >= 81 ? lerp(0, 14, ease(clamp01((f - 81) / 18), 'easeOutCubic')) : 0;
       solderingIron.draw(sctx, {
         x: 340 + sw.x,
         y: 1560 + handDrop + br.shoulderY,

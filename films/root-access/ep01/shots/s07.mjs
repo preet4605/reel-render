@@ -228,21 +228,23 @@ function drawRuleCard(ctx, f) {
 export function draw(ctx, f, env) {
   const t = env.t;
   const t01 = f / Math.max(1, meta.frames - 1);
-  const zoom = pushIn(t01, 0.05, 'easeInOutQuad');
+  const zoom = pushIn(t01, 0.14, 'easeInOutQuad');
 
   // Rack focus nape -> scope at f64-f76
   const rackU = f < 64 ? 0 : f > 76 ? 1 : ease((f - 64) / 12, 'easeInOutQuad');
   const scopeBlur = lerp(0.55, 0.0, rackU);
   const napeBlur = lerp(0.0, 0.55, rackU);
+  const camX = lerp(24, -36, ease(t01, 'easeInOutQuad'));
 
-  // Ser's shoulders tense +2 px (f0-24) then exhale/drop -3 px (f25-63)
-  const tenseY = f <= 24 ? lerp(0, -3, f / 24) : f <= 48 ? lerp(-3, 4, (f - 24) / 24) : 4;
+  // Ser's shoulders tense -8 px (f0-24) then exhale/drop +10 px (f25-58)
+  const tenseY = f <= 24 ? lerp(0, -8, ease(f / 24, 'easeOutCubic'))
+    : f <= 58 ? lerp(-8, 10, ease((f - 24) / 34, 'easeInOutQuad')) : 10;
 
   // Chip lift at f34 -> drop onto metal tray at f86
-  const trayTremble = f >= 86 && f <= 98 ? Math.sin((f - 86) * 2.5) * 1.5 : 0;
+  const trayTremble = f >= 86 ? env.motion.spring(t - 86 / 30, [{ t0: 0, amp: 5 }], { freq: 5.5, damping: 0.28 }) : 0;
 
   withLogical1080(ctx, env, () => {
-    withCameraTransform(ctx, W, H, { zoom }, () => {
+    withCameraTransform(ctx, W, H, { zoom, x: camX }, () => {
       // 0.4x Oscilloscope background
       drawOscilloscopeBg(ctx, f, t, scopeBlur);
 

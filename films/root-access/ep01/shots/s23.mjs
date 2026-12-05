@@ -159,10 +159,10 @@ export function draw(ctx, f, env) {
   const t = fEff / env.fps;
   const t2 = f2 / env.fps;
 
-  // Contract: 85mm locked-off (0 px shake), symmetrical centered push-in 1.00 -> 1.04
+  // Contract: 85mm locked-off (0 px shake), symmetrical centered push-in 1.00 -> 1.12
   // + slow tilt-up from boots to helmet f20..f75.
   // Brief impactShake ONLY on f24..f27 boot strike.
-  const pushZoom = lerp(1.0, 1.04, clamp01(f / 95));
+  const pushZoom = lerp(1.0, 1.12, clamp01(f / 95));
   const tiltU = ease(clamp01((f - 20) / 55), 'easeInOutCubic');
   const tiltY = lerp(-240, 32, tiltU); // low-angle boots -> towering full body & helmet
   const shake = f >= 24 && f <= 28

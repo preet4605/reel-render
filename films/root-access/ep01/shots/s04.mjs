@@ -81,7 +81,7 @@ function drawSingleTinSign(ctx, f, env) {
   ensureFontsLoaded();
   const f2 = env.kit.camera_fx.onTwos(f, 2);
   const t2 = f2 / env.fps;
-  const swingRad = (Math.sin(t2 * 3.1) * 3.0 * Math.PI) / 180; // ±3° on 2s
+  const swingRad = (Math.sin(t2 * 3.4) * 5.5 * Math.PI) / 180; // ±5.5° wind sway on 2s
 
   withCleanCtx(ctx, () => {
     const anchorX = 400;
@@ -160,9 +160,9 @@ function drawShutterOrangeSlitLeak(ctx, t) {
 
 export function draw(ctx, f, env) {
   const t01 = f / Math.max(1, meta.frames - 1);
-  // TU push-in 1.00 -> 1.10 easeInCubic toward shutter slit
-  const zoom = pushIn(t01, 0.10, 'easeInCubic');
-  const pushY = -ease(t01, 'easeInCubic') * 85;
+  // TU push-in 1.00 -> 1.18 easeInOutQuad toward shutter slit
+  const zoom = pushIn(t01, 0.18, 'easeInOutQuad');
+  const pushY = -ease(t01, 'easeInOutQuad') * 135;
   const cam = { x: 0, y: pushY, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
   const t = env.t;
   const t2 = env.kit.camera_fx.cadenceTime(t, 2, env.fps);
@@ -192,16 +192,16 @@ export function draw(ctx, f, env) {
       drawSingleTinSign(ctx, f, env);
     });
 
-    // Hard white steam plume from corroded pipe (f18-f42) + foreground steam wipe (f48-f59)
+    // Hard white steam plume from corroded pipe (f10-f45) + foreground steam wipe (f48-f59)
     const steamLight = { key: PALETTE.SLIT_WHITE, keyDir: [0, -1], keyIntensity: 0.75, ambient: 0.25 };
-    if (f >= 16 && f <= 45) {
-      const steamA = f < 22 ? (f - 16) / 6 : f > 38 ? (45 - f) / 7 : 1;
-      drawSteamOrFrost(ctx, { x: 80, y: 430, w: 580, h: 460 }, {
+    if (f >= 10 && f <= 45) {
+      const steamA = f < 16 ? (f - 10) / 6 : f > 38 ? (45 - f) / 7 : 1;
+      drawSteamOrFrost(ctx, { x: 60, y: 410, w: 640, h: 520 }, {
         state: 'sink_jet',
         t: t2,
         seed: 404,
         light: steamLight,
-        alpha: 0.72 * clamp01(steamA),
+        alpha: 0.82 * clamp01(steamA),
       });
     }
 

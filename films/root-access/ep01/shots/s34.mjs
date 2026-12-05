@@ -48,14 +48,20 @@ export function draw(ctx, f, env) {
   const { fps, t, seed, kit, motion } = env;
   const { onTwos } = kit.camera_fx;
 
-  // Contract: TU slow push-in 1.00 -> 1.05 linear
+  // Contract: TU visible push-in 1.00 -> 1.16 linear
   const t01 = f / Math.max(1, meta.frames - 1);
-  const zoom = lerp(1.0, 1.05, t01);
-  const cam = { x: 0, y: 0, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  const zoom = lerp(1.0, 1.16, t01);
+  const cam = { x: Math.sin(t * 0.9) * 2.5, y: lerp(14, -18, t01), zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   const f2 = onTwos(f);
   const t2 = f2 / fps;
-  const br = motion.breath(t2, { rate: 0.2, amp: 0.7 });
+  const br = motion.breath(t2, { rate: 0.28, amp: 1.5 });
+
+  // Acting: subtle resolute head turn (-0.18 -> 0.0) & chin-set over f0..f40 as he locks onto Iden
+  const lockU = clamp01(f2 / 40);
+  const headTurn = lerp(-0.18, 0.0, motion.overshoot(lockU, 1.2));
+  const headTilt = lerp(-0.04, 0.03, clamp01(f2 / 55));
+  const gazeX = lerp(-0.22, 0.0, lockU);
 
   // f0-f44: Iden's visor ring reflection sharpens in Val's pupils
   const reflectionSharpness = lerp(0.55, 1.0, clamp01(f / 44));
@@ -104,6 +110,9 @@ export function draw(ctx, f, env) {
         state: 'root_active',
         pose: 'stand_idle',
         expression: 'determined',
+        headTurn,
+        headTilt,
+        gazeX,
         t: t2,
         seed: seed + 1,
         light: valLight,
