@@ -287,28 +287,41 @@ function drawSerGrippingHand(ctx, wr, palm, rot, gripTightness, isUpper) {
 }
 
 /**
- * Draw Val's foreground OTS figure on the left ~35-40% of frame:
- * back/side of head with spiky black hair (matching val.mjs), sliver of ear,
- * dark duster jacket shoulder + orange trim + upper arm/sleeve with fabric bunching.
+ * Draw Val's foreground OTS figure on the left ~35-40% of frame in a "lost profile"
+ * 3/4-back view: near-black spiky hair (same shape language as val.mjs) with long
+ * sharp spikes sweeping screen-left + thin yellow streak, right cheek/jawline + ear,
+ * bunched grey hoodie hood at nape, headphones around neck, and black duster coat
+ * with orange trim + sleeve bunching where Ser's hands grip.
  */
 function drawValOtsForeground(ctx, valX, valY, tiltRad, gripY, gripTightness, t) {
-  const hairBase = mixHex(PALETTE.HAIR_BLACK, PALETTE.SPIRE_STEEL, 0.14);
-  const hairShad = mixHex(PALETTE.HAIR_BLACK, PALETTE.INK_BLACK, 0.65);
-  const sway = (i, amp = 2.5) => Math.sin(t * 2.4 + i * 1.3) * amp;
+  // Match val.mjs COL palette constants, slightly darkened for foreground OTS depth
+  const hairBase = mixHex(mixHex(PALETTE.HAIR_BLACK, PALETTE.SPIRE_STEEL, 0.14), PALETTE.INK_BLACK, 0.16);
+  const hairShad = mixHex(PALETTE.HAIR_BLACK, PALETTE.INK_BLACK, 0.72);
+  const hairHi = mixHex(PALETTE.SYSTEM_SILVER, PALETTE.THERMAL_MID, 0.55);
+  const hairYellow = mixHex(PALETTE.HEAT_AMBER, PALETTE.HEAT_WHITE_HOT, 0.18);
+
+  const hoodieBase = mixHex(PALETTE.VAL_HOODIE, PALETTE.INK_BLACK, 0.18);
+  const hoodieShad = mixHex(PALETTE.VAL_HOODIE_SHADOW, PALETTE.INK_BLACK, 0.28);
+  const hoodieHi = mixHex(PALETTE.VAL_HOODIE, PALETTE.RAIN_LIGHT, 0.25);
+
+  const skinBase = mixHex(PALETTE.SKIN_VAL, PALETTE.INK_BLACK, 0.16);
+  const skinShad = mixHex(PALETTE.SKIN_VAL_SHADOW, PALETTE.INK_BLACK, 0.22);
+
+  const sway = (i, amp = 2.6) => Math.sin(t * 2.2 + i * 1.37) * amp + Math.sin(t * 1.15 + i * 2.1) * amp * 0.35;
 
   withCleanCtx(ctx, () => {
     ctx.translate(valX, valY);
     ctx.rotate(tiltRad);
 
-    // 1. Dark duster torso + broad shoulder + upper arm/sleeve (running off left & bottom edges)
+    // 1. Dark duster torso + broad masculine shoulder + upper arm/sleeve (running off left & bottom edges)
     const jacketPath = (c) => {
       c.beginPath();
       c.moveTo(-260, 120);
-      c.lineTo(-80, 60);
+      c.lineTo(-80, 56);
       // Neck/collar rise
-      c.quadraticCurveTo(30, 48, 110, 82);
+      c.quadraticCurveTo(35, 42, 125, 76);
       // Broad masculine shoulder slope
-      c.quadraticCurveTo(255, 115, 315, 225);
+      c.quadraticCurveTo(260, 112, 316, 224);
       // Outer upper arm descending toward grip zone
       c.quadraticCurveTo(340, 320, 325, 420);
       // Fabric pinch inward where Ser's hands clamp his sleeve
@@ -331,30 +344,30 @@ function drawValOtsForeground(ctx, valX, valY, tiltRad, gripY, gripTightness, t)
     // Deep shadow on left/back of coat
     ctx.fillStyle = PALETTE.VAL_DUSTER_SHADOW;
     ctx.beginPath();
-    ctx.moveTo(-260, 60);
-    ctx.lineTo(130, 80);
-    ctx.quadraticCurveTo(185, 320, 160, 680);
-    ctx.lineTo(150, 1250);
+    ctx.moveTo(-260, 56);
+    ctx.lineTo(140, 78);
+    ctx.quadraticCurveTo(192, 320, 166, 680);
+    ctx.lineTo(155, 1250);
     ctx.lineTo(-260, 1250);
     ctx.closePath();
     ctx.fill();
 
-    // Signature orange trim piping along shoulder seam & sleeve edge
+    // Signature orange trim piping along shoulder seam & outer sleeve edge
     ctx.strokeStyle = PALETTE.HEAT_ORANGE;
-    ctx.lineWidth = 8;
+    ctx.lineWidth = 8.5;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(95, 88);
-    ctx.quadraticCurveTo(235, 125, 294, 232);
+    ctx.moveTo(108, 82);
+    ctx.quadraticCurveTo(242, 120, 296, 230);
     ctx.quadraticCurveTo(316, 330, 296, 440);
     ctx.stroke();
 
-    // Subtle warm amber rim catch on top of shoulder
-    ctx.strokeStyle = hexToRgba(PALETTE.HEAT_AMBER, 0.55);
-    ctx.lineWidth = 6;
+    // Thin warm amber rim catch on very top edge of shoulder
+    ctx.strokeStyle = hexToRgba(PALETTE.HEAT_AMBER, 0.5);
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
-    ctx.moveTo(108, 84);
-    ctx.quadraticCurveTo(246, 118, 306, 224);
+    ctx.moveTo(120, 78);
+    ctx.quadraticCurveTo(252, 114, 308, 222);
     ctx.stroke();
 
     // Sleeve bunching folds around grip zone
@@ -367,7 +380,7 @@ function drawValOtsForeground(ctx, valX, valY, tiltRad, gripY, gripTightness, t)
       ctx.quadraticCurveTo(270, localGripY + yOff + curve, 330, localGripY + yOff);
       ctx.stroke();
     }
-    ctx.strokeStyle = hexToRgba(PALETTE.SHOP_STEEL_LIGHT, 0.45);
+    ctx.strokeStyle = hexToRgba(PALETTE.SHOP_STEEL_LIGHT, 0.42);
     ctx.lineWidth = 3.5;
     for (const yOff of [-32, 4, 38]) {
       ctx.beginPath();
@@ -384,117 +397,326 @@ function drawValOtsForeground(ctx, valX, valY, tiltRad, gripY, gripTightness, t)
     jacketPath(ctx);
     ctx.stroke();
 
-    // Inner hoodie collar peeking at nape
-    ctx.fillStyle = PALETTE.VAL_HOODIE;
+    // 2. High asymmetric duster collar (from val.mjs drawCollar back view) + orange trim
+    const hx = 108;
+    const hy = -196;
+
+    const backCollar = (c) => {
+      c.beginPath();
+      c.moveTo(hx - 138, 92);
+      c.quadraticCurveTo(hx - 146, 8, hx - 114, -36);
+      c.lineTo(hx - 28, -22);
+      c.quadraticCurveTo(hx + 24, -10, hx + 104, -4);
+      c.quadraticCurveTo(hx + 132, 28, hx + 122, 94);
+      c.quadraticCurveTo(hx - 6, 112, hx - 138, 92);
+      c.closePath();
+    };
+    backCollar(ctx);
+    ctx.fillStyle = PALETTE.VAL_DUSTER;
+    ctx.fill();
+    ctx.save();
+    backCollar(ctx);
+    ctx.clip();
+    ctx.fillStyle = PALETTE.VAL_DUSTER_SHADOW;
+    ctx.fillRect(hx - 150, -42, 150, 160);
+    ctx.restore();
     ctx.strokeStyle = PALETTE.INK_BLACK;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 7.5;
+    ctx.lineJoin = 'round';
+    backCollar(ctx);
+    ctx.stroke();
+
+    // Orange inner lining trim along top rim of collar
+    ctx.strokeStyle = PALETTE.HEAT_ORANGE;
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-45, 72);
-    ctx.quadraticCurveTo(35, 28, 122, 76);
-    ctx.quadraticCurveTo(95, 118, 18, 112);
-    ctx.quadraticCurveTo(-30, 108, -45, 72);
+    ctx.moveTo(hx - 110, -31);
+    ctx.lineTo(hx - 28, -19);
+    ctx.lineTo(hx + 98, -2);
+    ctx.stroke();
+
+    // 3. Grey hoodie hood bunched at the nape above/over the duster collar + white drawstring
+    const hoodPath = (c) => {
+      c.beginPath();
+      c.moveTo(hx - 132, 26);
+      c.quadraticCurveTo(hx - 154, 78, hx - 86, 122);
+      c.quadraticCurveTo(hx + 4, 146, hx + 96, 114);
+      c.quadraticCurveTo(hx + 144, 70, hx + 116, 14);
+      c.quadraticCurveTo(hx - 8, 50, hx - 132, 26);
+      c.closePath();
+    };
+    hoodPath(ctx);
+    ctx.fillStyle = hoodieBase;
+    ctx.fill();
+    ctx.save();
+    hoodPath(ctx);
+    ctx.clip();
+    // Cel shadow on lower/left bunched hood
+    ctx.fillStyle = hoodieShad;
+    ctx.beginPath();
+    ctx.moveTo(hx - 160, 10);
+    ctx.lineTo(hx + 12, 22);
+    ctx.quadraticCurveTo(hx + 22, 88, hx + 112, 128);
+    ctx.lineTo(hx - 160, 156);
+    ctx.closePath();
+    ctx.fill();
+    // Soft cool highlight on upper right hood roll
+    ctx.strokeStyle = hexToRgba(hoodieHi, 0.55);
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(hx - 24, 42);
+    ctx.quadraticCurveTo(hx + 52, 52, hx + 108, 28);
+    ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 7;
+    ctx.lineJoin = 'round';
+    hoodPath(ctx);
+    ctx.stroke();
+
+    // Bunched hood fold creases
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(hx - 96, 58);
+    ctx.quadraticCurveTo(hx - 18, 92, hx + 76, 72);
+    ctx.moveTo(hx - 64, 92);
+    ctx.quadraticCurveTo(hx + 10, 118, hx + 86, 94);
+    ctx.stroke();
+
+    // White hoodie drawstring peeking on right side of collar/hood
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 11;
+    ctx.beginPath();
+    ctx.moveTo(hx + 102, 36);
+    ctx.quadraticCurveTo(hx + 124, 82, hx + 112, 138);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE.SYSTEM_SILVER;
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.moveTo(hx + 102, 36);
+    ctx.quadraticCurveTo(hx + 124, 82, hx + 112, 138);
+    ctx.stroke();
+
+    // 4. Compact neck tucked into hood & collar
+    ctx.fillStyle = skinShad;
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 6.5;
+    ctx.beginPath();
+    ctx.moveTo(hx - 68, hy + 135);
+    ctx.lineTo(hx + 68, hy + 135);
+    ctx.lineTo(hx + 78, 38);
+    ctx.quadraticCurveTo(hx, 56, hx - 78, 38);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // 2. Back/side of Val's head (tucked cleanly into collar)
-    const hx = 35;
-    const hy = -152;
-
-    // Nape skin column (compact, tucked into collar)
-    ctx.fillStyle = PALETTE.SKIN_VAL_SHADOW;
+    // 5. Black/grey headphones around his neck (band + chunky right earcup)
     ctx.strokeStyle = PALETTE.INK_BLACK;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 26;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.roundRect(hx - 44, hy + 100, 108, 102, 16);
+    ctx.moveTo(hx - 88, 24);
+    ctx.quadraticCurveTo(hx - 4, 56, hx + 80, 30);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE.SHOP_STEEL;
+    ctx.lineWidth = 15;
+    ctx.beginPath();
+    ctx.moveTo(hx - 86, 24);
+    ctx.quadraticCurveTo(hx - 4, 54, hx + 78, 30);
+    ctx.stroke();
+    // Silver metallic slider accent on band
+    ctx.fillStyle = PALETTE.SYSTEM_SILVER;
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.roundRect(hx + 34, 20, 26, 17, 4);
     ctx.fill();
     ctx.stroke();
 
-    // Sliver of right ear on right side of head
-    ctx.fillStyle = PALETTE.SKIN_VAL;
-    ctx.strokeStyle = PALETTE.INK_BLACK;
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.ellipse(hx + 156, hy + 42, 26, 46, 0.12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = PALETTE.SKIN_VAL_SHADOW;
-    ctx.beginPath();
-    ctx.ellipse(hx + 156, hy + 45, 13, 26, 0.12, 0, Math.PI * 2);
-    ctx.fill();
+    // Chunky headphone earcup resting on the right side of his neck
+    withCleanCtx(ctx, () => {
+      ctx.translate(hx + 94, 12);
+      ctx.rotate(-0.2);
+      ctx.fillStyle = PALETTE.VAL_DUSTER;
+      ctx.strokeStyle = PALETTE.INK_BLACK;
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.ellipse(-7, 0, 28, 44, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.SHOP_STEEL;
+      ctx.strokeStyle = PALETTE.INK_BLACK;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.ellipse(9, 0, 24, 38, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = PALETTE.SYSTEM_SILVER;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(11, 0, 13, 22, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    });
 
-    // Spiky black hair silhouette (separate swept spiky clumps matching val.mjs)
-    const hairPath = (c) => {
+    // 6. "Lost profile" 3/4-back face: right cheek, brow ridge, sharp V-jawline & chin
+    const lostProfileFace = (c) => {
       c.beginPath();
-      // Left side up to crown with bold spiky tufts
-      c.moveTo(hx - 175, hy + 65);
-      c.quadraticCurveTo(hx - 235, hy + 20, hx - 255, hy - 35 + sway(0));
-      c.quadraticCurveTo(hx - 210, hy - 42, hx - 190, hy - 58);
-      c.quadraticCurveTo(hx - 245, hy - 110, hx - 255, hy - 165 + sway(1));
-      c.quadraticCurveTo(hx - 195, hy - 148, hx - 165, hy - 155);
-      // Upper-left & crown cowlick spikes
-      c.quadraticCurveTo(hx - 205, hy - 220, hx - 185, hy - 275 + sway(2));
-      c.quadraticCurveTo(hx - 135, hy - 235, hx - 102, hy - 225);
-      c.quadraticCurveTo(hx - 110, hy - 285, hx - 70, hy - 320 + sway(3));
-      c.quadraticCurveTo(hx - 32, hy - 265, hx - 8, hy - 245);
-      // Top-right crown spikes
-      c.quadraticCurveTo(hx + 36, hy - 295, hx + 86, hy - 298 + sway(4));
-      c.quadraticCurveTo(hx + 82, hy - 246, hx + 96, hy - 224);
-      c.quadraticCurveTo(hx + 155, hy - 248, hx + 188, hy - 215 + sway(5));
-      c.quadraticCurveTo(hx + 162, hy - 172, hx + 166, hy - 148);
-      // Right temple/sideburn spikes curving around ear
-      c.quadraticCurveTo(hx + 204, hy - 130, hx + 208, hy - 86 + sway(6));
-      c.quadraticCurveTo(hx + 178, hy - 72, hx + 166, hy - 42);
-      c.quadraticCurveTo(hx + 184, hy - 12, hx + 176, hy + 18);
-      c.quadraticCurveTo(hx + 148, hy + 16, hx + 132, hy + 38);
-      // Nape spikes across bottom of hair
-      c.quadraticCurveTo(hx + 134, hy + 116, hx + 96, hy + 164 + sway(7));
-      c.quadraticCurveTo(hx + 76, hy + 126, hx + 60, hy + 114);
-      c.quadraticCurveTo(hx + 36, hy + 168, hx + 2, hy + 182 + sway(8));
-      c.quadraticCurveTo(hx - 12, hy + 140, hx - 26, hy + 122);
-      c.quadraticCurveTo(hx - 62, hy + 166, hx - 104, hy + 172 + sway(9));
-      c.quadraticCurveTo(hx - 108, hy + 128, hx - 116, hy + 108);
-      c.quadraticCurveTo(hx - 154, hy + 128, hx - 192, hy + 122 + sway(10));
-      c.quadraticCurveTo(hx - 178, hy + 92, hx - 175, hy + 65);
+      c.moveTo(hx + 82, hy - 102); // temple
+      c.quadraticCurveTo(hx + 154, hy - 44, hx + 158, hy - 2); // brow/upper cheek
+      c.quadraticCurveTo(hx + 150, hy + 22, hx + 154, hy + 34); // cheekbone notch
+      c.lineTo(hx + 138, hy + 90); // jaw angle
+      c.quadraticCurveTo(hx + 116, hy + 142, hx + 72, hy + 170); // sharp V-jaw to chin
+      c.quadraticCurveTo(hx + 20, hy + 154, hx - 12, hy + 104);
+      c.lineTo(hx + 26, hy - 92);
+      c.closePath();
+    };
+    lostProfileFace(ctx);
+    ctx.fillStyle = skinBase;
+    ctx.fill();
+    ctx.save();
+    lostProfileFace(ctx);
+    ctx.clip();
+    // Cel shadow along underside of jaw & cheek
+    ctx.fillStyle = skinShad;
+    ctx.beginPath();
+    ctx.moveTo(hx - 12, hy + 72);
+    ctx.quadraticCurveTo(hx + 82, hy + 88, hx + 162, hy + 56);
+    ctx.lineTo(hx + 170, hy + 185);
+    ctx.lineTo(hx - 18, hy + 185);
+    ctx.closePath();
+    ctx.fill();
+    // Thin warm lamp rim on outer right cheek edge
+    ctx.strokeStyle = hexToRgba(PALETTE.HEAT_AMBER, 0.55);
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.moveTo(hx + 152, hy - 22);
+    ctx.quadraticCurveTo(hx + 154, hy + 24, hx + 134, hy + 94);
+    ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 7;
+    ctx.lineJoin = 'round';
+    lostProfileFace(ctx);
+    ctx.stroke();
+
+    // Right ear (between back-of-head hair and cheek)
+    ctx.fillStyle = skinBase;
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 6.5;
+    ctx.beginPath();
+    ctx.ellipse(hx + 82, hy + 38, 24, 44, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = skinShad;
+    ctx.beginPath();
+    ctx.ellipse(hx + 82, hy + 40, 12, 24, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 7. Val's signature near-black spiky hair (scaled to match/exceed Ser's head size,
+    //    6 long sharp straight-edged clumps swept screen-left + nape clumps + messy right temple fringe)
+    const backHairPath = (c) => {
+      c.beginPath();
+      c.moveTo(hx - 122, hy + 62);
+      // Spike 1: lower-left sweeping out-left
+      c.quadraticCurveTo(hx - 166, hy + 104, hx - 208, hy + 126 + sway(0));
+      c.quadraticCurveTo(hx - 148, hy + 86, hx - 134, hy + 24);
+      // Spike 2: mid-lower long sharp spike sweeping far screen-left
+      c.quadraticCurveTo(hx - 188, hy + 36, hx - 226, hy + 26 + sway(1));
+      c.quadraticCurveTo(hx - 170, hy - 10, hx - 136, hy - 44);
+      // Spike 3: mid-upper long sharp spike sweeping far screen-left
+      c.quadraticCurveTo(hx - 186, hy - 56, hx - 220, hy - 96 + sway(2));
+      c.quadraticCurveTo(hx - 162, hy - 96, hx - 114, hy - 106);
+      // Spike 4: upper-left spike sweeping up-left
+      c.quadraticCurveTo(hx - 164, hy - 156, hx - 184, hy - 214 + sway(3));
+      c.quadraticCurveTo(hx - 118, hy - 176, hx - 60, hy - 162);
+      // Spike 5: crown spike sweeping up-left
+      c.quadraticCurveTo(hx - 90, hy - 230, hx - 92, hy - 280 + sway(4));
+      c.quadraticCurveTo(hx - 30, hy - 220, hx + 18, hy - 182);
+      // Spike 6: top-right crown spike sweeping up-left
+      c.quadraticCurveTo(hx + 30, hy - 242, hx + 58, hy - 270 + sway(5));
+      c.quadraticCurveTo(hx + 76, hy - 204, hx + 86, hy - 158);
+      // Right temple curve down to ear/nape
+      c.quadraticCurveTo(hx + 134, hy - 122, hx + 132, hy - 56);
+      c.quadraticCurveTo(hx + 106, hy - 24, hx + 86, hy + 10);
+      // Nape spikes overlapping hood/collar
+      c.quadraticCurveTo(hx + 94, hy + 86, hx + 72, hy + 144 + sway(6, 1.8));
+      c.quadraticCurveTo(hx + 56, hy + 102, hx + 36, hy + 86);
+      c.quadraticCurveTo(hx + 28, hy + 158, hx + 4, hy + 186 + sway(7, 2.0));
+      c.quadraticCurveTo(hx - 10, hy + 124, hx - 28, hy + 104);
+      c.quadraticCurveTo(hx - 50, hy + 160, hx - 78, hy + 174 + sway(8, 2.0));
+      c.quadraticCurveTo(hx - 74, hy + 112, hx - 86, hy + 86);
+      c.quadraticCurveTo(hx - 108, hy + 124, hx - 136, hy + 134 + sway(9, 1.8));
+      c.quadraticCurveTo(hx - 120, hy + 86, hx - 122, hy + 62);
       c.closePath();
     };
 
-    hairPath(ctx);
+    backHairPath(ctx);
+    ctx.fillStyle = hairShad;
+    ctx.fill();
+
+    // Inner front hair layer (lighter near-black `hairBase` with swept clumps)
+    const frontHairPath = (c) => {
+      c.beginPath();
+      c.moveTo(hx - 98, hy + 42);
+      c.quadraticCurveTo(hx - 148, hy + 44, hx - 182, hy + 34 + sway(1, 2.0));
+      c.quadraticCurveTo(hx - 136, hy + 6, hx - 108, hy - 28);
+      c.quadraticCurveTo(hx - 158, hy - 52, hx - 188, hy - 90 + sway(2, 2.0));
+      c.quadraticCurveTo(hx - 134, hy - 92, hx - 86, hy - 108);
+      c.quadraticCurveTo(hx - 120, hy - 154, hx - 134, hy - 194 + sway(3, 2.0));
+      c.quadraticCurveTo(hx - 74, hy - 166, hx - 28, hy - 160);
+      c.quadraticCurveTo(hx - 40, hy - 210, hx - 32, hy - 240 + sway(4, 2.0));
+      c.quadraticCurveTo(hx + 14, hy - 188, hx + 48, hy - 158);
+      c.quadraticCurveTo(hx + 98, hy - 150, hx + 120, hy - 92);
+      c.quadraticCurveTo(hx + 106, hy - 28, hx + 74, hy + 30);
+      c.quadraticCurveTo(hx + 28, hy + 86, hx - 40, hy + 80);
+      c.closePath();
+    };
+    frontHairPath(ctx);
     ctx.fillStyle = hairBase;
     ctx.fill();
 
-    // Cel shading & warm rim inside hair silhouette
+    // Clip inside full hair silhouette for cool sheen arcs, thin yellow streak & thin edge rim
     ctx.save();
-    hairPath(ctx);
+    backHairPath(ctx);
     ctx.clip();
 
-    // Darker black shadow on left & lower nape
-    ctx.fillStyle = hairShad;
+    // Cool blue-grey sheen arcs on crown (val.mjs drawHairBand)
+    ctx.strokeStyle = hexToRgba(hairHi, 0.45);
+    ctx.lineWidth = 8.5;
+    ctx.lineCap = 'round';
+    for (const [a0, a1] of [[1.15, 1.32], [1.38, 1.56], [1.62, 1.76]]) {
+      ctx.beginPath();
+      ctx.ellipse(hx + 6, hy - 62, 108, 92, 0, Math.PI * a0, Math.PI * a1);
+      ctx.stroke();
+    }
+
+    // Thin crisp YELLOW/AMBER streak in the left-swept spikes (matching S06_f35.png)
+    ctx.fillStyle = hairYellow;
     ctx.beginPath();
-    ctx.moveTo(hx - 270, hy - 340);
-    ctx.lineTo(hx + 45, hy - 340);
-    ctx.quadraticCurveTo(hx + 12, hy - 120, hx + 48, hy + 35);
-    ctx.quadraticCurveTo(hx + 80, hy + 125, hx + 150, hy + 210);
-    ctx.lineTo(hx - 270, hy + 210);
+    ctx.moveTo(hx - 132, hy - 62);
+    ctx.quadraticCurveTo(hx - 178, hy - 74, hx - 216, hy - 94 + sway(2));
+    ctx.quadraticCurveTo(hx - 176, hy - 80, hx - 130, hy - 70);
     ctx.closePath();
     ctx.fill();
 
-    // Subtle cool/warm highlight streaks on crown & right spikes
-    ctx.strokeStyle = hexToRgba(PALETTE.SHOP_STEEL_LIGHT, 0.32);
-    ctx.lineWidth = 6;
-    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(hx - 58, hy - 210);
-    ctx.quadraticCurveTo(hx + 34, hy - 230, hx + 118, hy - 175);
-    ctx.stroke();
+    ctx.moveTo(hx - 138, hy + 2);
+    ctx.quadraticCurveTo(hx - 184, hy + 16, hx - 222, hy + 24 + sway(1));
+    ctx.quadraticCurveTo(hx - 184, hy + 10, hx - 138, hy - 6);
+    ctx.closePath();
+    ctx.fill();
 
-    // Soft warm shop lamp rim glow on top-right hair mass (clipped cleanly inside spikes)
-    const rimGrad = ctx.createRadialGradient(hx + 150, hy - 230, 20, hx + 90, hy - 150, 240);
-    rimGrad.addColorStop(0, hexToRgba(PALETTE.HEAT_AMBER, 0.34));
-    rimGrad.addColorStop(0.55, hexToRgba(PALETTE.HEAT_AMBER, 0.12));
-    rimGrad.addColorStop(1, hexToRgba(PALETTE.HEAT_AMBER, 0));
-    ctx.fillStyle = rimGrad;
-    ctx.fillRect(hx - 270, hy - 350, 520, 570);
+    // Thin warm lamp rim on ONLY the very top-right outer edge (no brown wash!)
+    ctx.strokeStyle = hexToRgba(PALETTE.HEAT_AMBER, 0.72);
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(hx + 56, hy - 262 + sway(5));
+    ctx.quadraticCurveTo(hx + 84, hy - 196, hx + 130, hy - 68);
+    ctx.stroke();
     ctx.restore();
 
     // Inner anime hair clump lines
@@ -502,11 +724,11 @@ function drawValOtsForeground(ctx, valX, valY, tiltRad, gripY, gripTightness, t)
     ctx.lineWidth = 5.5;
     ctx.lineCap = 'round';
     for (const [x0, y0, cx1, cy1, x1, y1] of [
-      [hx - 102, hy - 225, hx - 48, hy - 140, hx - 74, hy - 55],
-      [hx - 8, hy - 245, hx + 32, hy - 155, hx + 18, hy - 72],
-      [hx + 96, hy - 224, hx + 120, hy - 140, hx + 102, hy - 58],
-      [hx + 60, hy + 114, hx + 46, hy + 58, hx + 54, hy + 12],
-      [hx - 26, hy + 122, hx - 32, hy + 68, hx - 20, hy + 18],
+      [hx - 114, hy - 106, hx - 60, hy - 68, hx - 40, hy - 16],
+      [hx - 60, hy - 162, hx - 12, hy - 110, hx + 2, hy - 44],
+      [hx + 18, hy - 182, hx + 48, hy - 120, hx + 44, hy - 50],
+      [hx + 36, hy + 86, hx + 30, hy + 40, hx + 32, hy + 8],
+      [hx - 28, hy + 104, hx - 30, hy + 56, hx - 20, hy + 18],
     ]) {
       ctx.beginPath();
       ctx.moveTo(x0, y0);
@@ -514,11 +736,31 @@ function drawValOtsForeground(ctx, valX, valY, tiltRad, gripY, gripTightness, t)
       ctx.stroke();
     }
 
-    // Crisp outer ink outline
+    // Crisp outer ink outline for hair
     ctx.strokeStyle = PALETTE.INK_BLACK;
     ctx.lineWidth = 8;
     ctx.lineJoin = 'round';
-    hairPath(ctx);
+    backHairPath(ctx);
+    ctx.stroke();
+
+    // Messy fringe / sideburn spikes sweeping forward along his right temple
+    const fringePath = (c) => {
+      c.beginPath();
+      c.moveTo(hx + 80, hy - 146);
+      c.quadraticCurveTo(hx + 144, hy - 118, hx + 174, hy - 52 + sway(10, 1.5));
+      c.quadraticCurveTo(hx + 144, hy - 68, hx + 128, hy - 72);
+      c.quadraticCurveTo(hx + 146, hy - 34, hx + 148, hy + 6 + sway(11, 1.5));
+      c.quadraticCurveTo(hx + 118, hy - 22, hx + 106, hy - 40);
+      c.quadraticCurveTo(hx + 96, hy - 86, hx + 80, hy - 146);
+      c.closePath();
+    };
+    fringePath(ctx);
+    ctx.fillStyle = hairBase;
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 6.5;
+    ctx.lineJoin = 'round';
+    fringePath(ctx);
     ctx.stroke();
   });
 }
