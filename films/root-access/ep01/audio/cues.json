@@ -817,10 +817,10 @@
       "reason": "6-frame total silence vacuum before ROOT ACCESS slam (f24-f29)"
     },
     {
-      "start": 50.9,
-      "end": 51.1,
+      "start": 51.48,
+      "end": 51.68,
       "shot": "S22",
-      "reason": "6-frame pre-impact silence before hatch unseals (f0-f5)"
+      "reason": "6-frame pre-impact silence in S22 (moved from 50.9-51.1 to preserve >=0.15s gap after L09 ends at 51.329s, before S23 at 52.500s)"
     },
     {
       "start": 52.5,
@@ -929,7 +929,7 @@
       "text": "जल रहा है… stop ही नहीं हो रहा!"
     },
     {
-      "t": 48.5,
+      "t": 48.461,
       "lineId": "EP01_L09",
       "shot": "S21",
       "gainDb": -1,

@@ -37,168 +37,200 @@ function drawValDarkEyes(ctx, f, t, env, sparkIntensity, isBlackout) {
   const t2 = f2 / env.fps;
 
   // 2s micro-squint & brow drop per choreo:
-  // f0-f10: lower lids tighten 2 px; f11-f47: brow drops 1.5 px; f50-f74: locked unblinking
+  // f0-f10: lower lids tighten; f11-f47: brow drops; f50-f74: locked unblinking
   const squintU = f <= 10 ? ease(f2 / 10, 'easeOutCubic') : 1;
-  const lidTighten = squintU * 4.5;
-  const browDrop = f >= 11 ? ease(Math.min(1, (f2 - 11) / 14), 'easeOutCubic') * 7.5 : 0;
-  const breath = env.motion.breath(t2, { rate: 0.32, amp: 1.4 });
-  const headTilt = f >= 10 ? ease(Math.min(1, (f2 - 10) / 22), 'easeOutCubic') * 0.045 : -0.02 * (1 - f2 / 10);
+  const lidTighten = squintU * 8.0;
+  const browDrop = f >= 11 ? ease(Math.min(1, (f2 - 11) / 14), 'easeOutCubic') * 14 : 0;
+  const breath = env.motion.breath(t2, { rate: 0.32, amp: 1.8 });
+  const headTilt = f >= 10 ? ease(Math.min(1, (f2 - 10) / 22), 'easeOutCubic') * 0.035 : -0.015 * (1 - f2 / 10);
 
-  const eyeY = 650 + breath.headY * 2.2;
-  const eyes = [
-    { cx: 345, cy: eyeY, dir: -1 },
-    { cx: 735, cy: eyeY + 4, dir: 1 },
-  ];
+  const eyeY = 630 + breath.headY * 2.5;
+  // Tight asymmetrical ECU: dominant left eye with orange ring (~38-40% of frame width);
+  // nose bridge & cel-shaded cheek planes frame the right edge for high-contrast facial read.
+  const mainEye = { cx: 435, cy: eyeY, ew: 335, eh: Math.max(125, 178 - lidTighten * 2.4), irisR: 198 };
 
-  // Deep shadow face silhouette (0.4x/1.0x dark ink base + strong warm spark rim so face & eyes pop on phone)
+  // Warm spark-lit face planes (high-contrast cel-shaded skin lit from below, never washed out)
   withCleanCtx(ctx, () => {
-    const faceGrad = ctx.createRadialGradient(540, 700, 90, 540, 720, 620);
-    faceGrad.addColorStop(0, hexToRgba(PALETTE.SKIN_VAL_SHADOW, isBlackout ? 0.16 : 0.42 + sparkIntensity * 0.28));
-    faceGrad.addColorStop(0.55, hexToRgba(PALETTE.RAIN_BG, 0.88));
-    faceGrad.addColorStop(1, PALETTE.INK_BLACK);
-    ctx.fillStyle = faceGrad;
-    ctx.fillRect(0, 0, W, H);
-
-    // Strong warm cheek, brow & nose-bridge rim light from below (motivated by hard solder spark burst)
-    const rimAlpha = isBlackout ? 0.22 : 0.52 + sparkIntensity * 0.48;
     ctx.translate(540, 740);
     ctx.rotate(headTilt);
     ctx.translate(-540, -740);
-    ctx.strokeStyle = hexToRgba(PALETTE.HEAT_ORANGE, rimAlpha);
+
+    const litSkin = mixHex(PALETTE.SKIN_VAL, PALETTE.HEAT_AMBER, isBlackout ? 0.0 : 0.14 + sparkIntensity * 0.22);
+    const midSkin = mixHex(PALETTE.SKIN_VAL_SHADOW, PALETTE.SHOP_RUST, 0.35);
+
+    const faceGrad = ctx.createRadialGradient(500, 1080, 90, 500, 720, 1100);
+    faceGrad.addColorStop(0, isBlackout ? PALETTE.RAIN_BG : mixHex(litSkin, PALETTE.HEAT_ORANGE, 0.28));
+    faceGrad.addColorStop(0.35, isBlackout ? PALETTE.RAIN_BG : litSkin);
+    faceGrad.addColorStop(0.72, isBlackout ? PALETTE.INK_BLACK : midSkin);
+    faceGrad.addColorStop(1, PALETTE.INK_BLACK);
+    ctx.fillStyle = faceGrad;
+    ctx.fillRect(-80, -80, W + 160, H + 160);
+
+    // Subtle warm under-lit bounce on cheek (keeps contrast high)
+    if (!isBlackout) {
+      drawGlow(ctx, 440, 960, 380, PALETTE.HEAT_ORANGE, 0.22 + sparkIntensity * 0.22);
+    }
+
+    // Cheekbone & nose-bridge cel shadow + sharp rim highlights
+    const rimAlpha = isBlackout ? 0.2 : 0.72 + sparkIntensity * 0.28;
+    ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.56);
+    ctx.beginPath();
+    ctx.moveTo(815, 380);
+    ctx.quadraticCurveTo(790, 720, 860, 1120);
+    ctx.lineTo(W + 80, 1120);
+    ctx.lineTo(W + 80, 380);
+    ctx.closePath();
+    ctx.fill();
+
+    // Nose bridge specular highlight
+    ctx.strokeStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, rimAlpha * 0.88);
+    ctx.lineWidth = 8;
     ctx.lineCap = 'round';
-    ctx.lineWidth = 6.5;
     ctx.beginPath();
-    ctx.moveTo(190, 845);
-    ctx.quadraticCurveTo(350, 895, 480, 838);
+    ctx.moveTo(820, 620);
+    ctx.quadraticCurveTo(805, 810, 845, 995);
     ctx.stroke();
 
+    // Lower cheek / zygomatic rim light
+    ctx.strokeStyle = hexToRgba(PALETTE.HEAT_ORANGE, rimAlpha * 0.92);
+    ctx.lineWidth = 9;
     ctx.beginPath();
-    ctx.moveTo(600, 840);
-    ctx.quadraticCurveTo(735, 895, 890, 840);
-    ctx.stroke();
-
-    // Nose bridge highlight
-    ctx.lineWidth = 4.5;
-    ctx.strokeStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, rimAlpha * 0.78);
-    ctx.beginPath();
-    ctx.moveTo(524, 670);
-    ctx.quadraticCurveTo(514, 795, 530, 885);
+    ctx.moveTo(70, 910);
+    ctx.quadraticCurveTo(360, 985, 690, 920);
     ctx.stroke();
   });
 
-  // Draw both eyes (larger, high-contrast ECU)
-  for (const e of eyes) {
-    withCleanCtx(ctx, () => {
-      const ew = 128;
-      const eh = Math.max(26, 48 - lidTighten * 2.4);
+  // Draw dominant ECU eye (orange ring diameter ~430px = ~40% of 1080px width)
+  withCleanCtx(ctx, () => {
+    const { cx, cy, ew, eh, irisR } = mainEye;
 
-      // Brow ridge
-      ctx.fillStyle = PALETTE.HAIR_BLACK;
+    // Thick expressive brow ridge
+    ctx.fillStyle = PALETTE.HAIR_BLACK;
+    ctx.beginPath();
+    ctx.moveTo(cx - ew * 1.15, cy - eh - 52 + browDrop);
+    ctx.quadraticCurveTo(cx - 20, cy - eh - 115 + browDrop, cx + ew * 1.1, cy - eh - 38 + browDrop);
+    ctx.lineTo(cx + ew * 1.02, cy - eh + 6 + browDrop);
+    ctx.quadraticCurveTo(cx - 20, cy - eh - 62 + browDrop, cx - ew * 1.05, cy - eh - 8 + browDrop);
+    ctx.closePath();
+    ctx.fill();
+
+    // Sclera with warm bounce so eye silhouette pops against dark ink lid
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx - ew, cy + 4);
+    ctx.quadraticCurveTo(cx, cy - eh * 1.18, cx + ew, cy + 8);
+    ctx.quadraticCurveTo(cx, cy + eh * 0.96, cx - ew, cy + 4);
+    ctx.closePath();
+    ctx.fillStyle = isBlackout
+      ? PALETTE.INK_BLACK
+      : mixHex(PALETTE.SYSTEM_SILVER, PALETTE.HEAT_AMBER, 0.35 + sparkIntensity * 0.35);
+    ctx.fill();
+    ctx.clip();
+
+    // Subtle upper-lid shadow across sclera
+    ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.28);
+    ctx.fillRect(cx - ew - 10, cy - eh * 1.2, ew * 2 + 20, eh * 0.42);
+
+    const ix = cx + 10;
+    const iy = cy - 4;
+    const ringR = irisR * 0.9; // diameter ~423px (~39.2% of 1080w; with glow >40%)
+
+    if (!isBlackout) {
+      const ringFlare = f <= 30 ? 1.3 : 1.0;
+      drawGlow(ctx, ix, iy, irisR * 2.5, PALETTE.HEAT_ORANGE, Math.min(1, (0.72 + sparkIntensity * 0.28) * ringFlare));
+      drawGlow(ctx, ix, iy, irisR * 1.25, PALETTE.HEAT_WHITE_HOT, Math.min(1, 0.45 + sparkIntensity * 0.38));
+
+      // Dark iris disc
+      ctx.fillStyle = PALETTE.INK_BLACK;
       ctx.beginPath();
-      ctx.moveTo(e.cx - ew * 1.15, e.cy - 56 + browDrop);
-      ctx.quadraticCurveTo(e.cx, e.cy - 88 + browDrop, e.cx + ew * 1.15, e.cy - 50 + browDrop);
-      ctx.lineTo(e.cx + ew * 1.05, e.cy - 32 + browDrop);
-      ctx.quadraticCurveTo(e.cx, e.cy - 66 + browDrop, e.cx - ew * 1.05, e.cy - 38 + browDrop);
-      ctx.closePath();
+      ctx.arc(ix, iy, irisR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Sclera with subtle warm bounce so eye shape reads clearly against dark face
-      ctx.save();
+      // Blazing outer orange ring (~40% width)
+      ctx.strokeStyle = PALETTE.HEAT_ORANGE;
+      ctx.lineWidth = 26;
       ctx.beginPath();
-      ctx.moveTo(e.cx - ew, e.cy);
-      ctx.quadraticCurveTo(e.cx, e.cy - eh * 1.15, e.cx + ew, e.cy + 2);
-      ctx.quadraticCurveTo(e.cx, e.cy + eh * 0.92, e.cx - ew, e.cy);
-      ctx.closePath();
-      ctx.fillStyle = isBlackout ? PALETTE.INK_BLACK : mixHex(PALETTE.RAIN_BG, PALETTE.HEAT_AMBER, 0.14 + sparkIntensity * 0.14);
-      ctx.fill();
-      ctx.clip();
+      ctx.arc(ix, iy, ringR, 0, Math.PI * 2);
+      ctx.stroke();
 
-      // Iris & flaring glowing orange ring
-      const ix = e.cx;
-      const iy = e.cy - 2;
-      const irisR = 56;
+      // White-hot inner ring filament
+      ctx.strokeStyle = PALETTE.HEAT_WHITE_HOT;
+      ctx.lineWidth = 8.5;
+      ctx.beginPath();
+      ctx.arc(ix, iy, ringR, 0, Math.PI * 2);
+      ctx.stroke();
 
-      if (!isBlackout) {
-        const ringFlare = f <= 30 ? 1.25 : 1.0;
-        drawGlow(ctx, ix, iy, irisR * 3.1, PALETTE.HEAT_ORANGE, Math.min(1, (0.62 + sparkIntensity * 0.35) * ringFlare));
-        drawGlow(ctx, ix, iy, irisR * 1.4, PALETTE.HEAT_WHITE_HOT, Math.min(1, 0.38 + sparkIntensity * 0.35));
-
-        ctx.fillStyle = PALETTE.INK_BLACK;
+      // Inner tech ticks around ring
+      ctx.strokeStyle = hexToRgba(PALETTE.HEAT_AMBER, 0.75);
+      ctx.lineWidth = 4;
+      for (let a = 0; a < 12; a++) {
+        const ang = (a / 12) * Math.PI * 2 + t * 0.25;
         ctx.beginPath();
-        ctx.arc(ix, iy, irisR, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Outer orange ring flare
-        ctx.strokeStyle = PALETTE.HEAT_ORANGE;
-        ctx.lineWidth = 9.5;
-        ctx.beginPath();
-        ctx.arc(ix, iy, irisR * 0.72, 0, Math.PI * 2);
+        ctx.moveTo(ix + Math.cos(ang) * (ringR - 22), iy + Math.sin(ang) * (ringR - 22));
+        ctx.lineTo(ix + Math.cos(ang) * (ringR - 10), iy + Math.sin(ang) * (ringR - 10));
         ctx.stroke();
-
-        // White-hot inner ring filament
-        ctx.strokeStyle = PALETTE.HEAT_WHITE_HOT;
-        ctx.lineWidth = 3.2;
-        ctx.beginPath();
-        ctx.arc(ix, iy, irisR * 0.72, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Pupil
-        ctx.fillStyle = PALETTE.ECLIPSE_BLACK;
-        ctx.beginPath();
-        ctx.arc(ix, iy, 15, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Sharp spark reflection catchlight inside iris/cornea
-        const catchAlpha = Math.min(1, 0.75 + sparkIntensity * 0.25);
-        ctx.fillStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, catchAlpha);
-        ctx.beginPath();
-        ctx.ellipse(ix - 13, iy + 14, 11 + sparkIntensity * 6, 7 + sparkIntensity * 4, -0.25, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        // 2-frame blackout: ring snaps to INK_BLACK, faint sclera silhouette remains
-        ctx.fillStyle = PALETTE.INK_BLACK;
-        ctx.beginPath();
-        ctx.arc(ix, iy, irisR, 0, Math.PI * 2);
-        ctx.fill();
       }
 
-      ctx.restore();
-
-      // Upper & lower cel ink lids + warm lower-lid rim light
-      ctx.strokeStyle = PALETTE.INK_BLACK;
-      ctx.lineWidth = 7.5;
-      ctx.lineCap = 'round';
+      // Deep pupil
+      ctx.fillStyle = PALETTE.ECLIPSE_BLACK;
       ctx.beginPath();
-      ctx.moveTo(e.cx - ew - 6, e.cy + 2);
-      ctx.quadraticCurveTo(e.cx, e.cy - eh * 1.18, e.cx + ew + 6, e.cy + 3);
-      ctx.stroke();
+      ctx.arc(ix, iy, 62, 0, Math.PI * 2);
+      ctx.fill();
 
-      ctx.lineWidth = 4.5;
-      ctx.strokeStyle = hexToRgba(PALETTE.HEAT_ORANGE, isBlackout ? 0.16 : 0.45 + sparkIntensity * 0.42);
+      // Big bright spark reflection catchlights inside cornea
+      const catchAlpha = Math.min(1, 0.85 + sparkIntensity * 0.15);
+      ctx.fillStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, catchAlpha);
       ctx.beginPath();
-      ctx.moveTo(e.cx - ew * 0.88, e.cy + 4);
-      ctx.quadraticCurveTo(e.cx, e.cy + eh * 0.94, e.cx + ew * 0.88, e.cy + 4);
-      ctx.stroke();
-    });
-  }
+      ctx.ellipse(ix - 48, iy + 58, 38 + sparkIntensity * 14, 22 + sparkIntensity * 10, -0.28, 0, Math.PI * 2);
+      ctx.fill();
 
-  // Messy dark hair strands framing brow (0.4x/1.0x silhouette)
+      ctx.fillStyle = hexToRgba(PALETTE.PURE_WHITE, catchAlpha);
+      ctx.beginPath();
+      ctx.arc(ix + 54, iy - 46, 16 + sparkIntensity * 6, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = PALETTE.INK_BLACK;
+      ctx.beginPath();
+      ctx.arc(ix, iy, irisR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+
+    // Crisp anime upper lid & warm spark-lit lower lid rim
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 14;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - ew - 10, cy + 4);
+    ctx.quadraticCurveTo(cx, cy - eh * 1.2, cx + ew + 10, cy + 8);
+    ctx.stroke();
+
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = hexToRgba(PALETTE.HEAT_ORANGE, isBlackout ? 0.18 : 0.65 + sparkIntensity * 0.35);
+    ctx.beginPath();
+    ctx.moveTo(cx - ew * 0.9, cy + 10);
+    ctx.quadraticCurveTo(cx, cy + eh * 0.98, cx + ew * 0.9, cy + 10);
+    ctx.stroke();
+  });
+
+  // Messy dark hair strands framing top & left edge (high-contrast silhouette)
   withCleanCtx(ctx, () => {
     ctx.fillStyle = PALETTE.HAIR_BLACK;
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(W, 0);
-    ctx.lineTo(W, 560);
-    ctx.lineTo(860, 520);
-    ctx.lineTo(790, 650);
-    ctx.lineTo(730, 510);
-    ctx.lineTo(575, 625);
-    ctx.lineTo(525, 495);
-    ctx.lineTo(435, 635);
-    ctx.lineTo(355, 505);
-    ctx.lineTo(210, 610);
-    ctx.lineTo(140, 500);
-    ctx.lineTo(0, 550);
+    ctx.moveTo(-60, -60);
+    ctx.lineTo(W + 60, -60);
+    ctx.lineTo(W + 60, 440);
+    ctx.lineTo(940, 390);
+    ctx.lineTo(860, 560);
+    ctx.lineTo(750, 370);
+    ctx.lineTo(590, 520);
+    ctx.lineTo(500, 340);
+    ctx.lineTo(360, 510);
+    ctx.lineTo(240, 360);
+    ctx.lineTo(110, 540);
+    ctx.lineTo(30, 420);
+    ctx.lineTo(-60, 660);
     ctx.closePath();
     ctx.fill();
   });
@@ -211,36 +243,37 @@ function drawSparksFg(ctx, f, t, contactX, contactY, sparkIntensity, isBlackout)
   withCleanCtx(ctx, () => {
     ctx.globalCompositeOperation = 'lighter';
 
-    // Immediate hard bright spark burst right from f0..f47 (strongest f0..f30 for phone-readable hook)
+    // Crisp white-orange spark burst in f0..f47 (high-contrast streaks + focused core so chip/iron remain legible)
     if (f <= 47) {
-      const burstBoost = f <= 30 ? 1.15 : 0.9;
-      drawGlow(ctx, contactX, contactY, 420 * sparkIntensity, PALETTE.HEAT_ORANGE, Math.min(1, 0.92 * sparkIntensity * burstBoost));
-      drawGlow(ctx, contactX, contactY, 170 * sparkIntensity, PALETTE.HEAT_WHITE_HOT, Math.min(1, 1.0 * sparkIntensity * burstBoost));
+      const burstBoost = f <= 30 ? 1.2 : 0.85;
+      drawGlow(ctx, contactX, contactY, 360 * Math.max(0.75, sparkIntensity), PALETTE.HEAT_ORANGE, Math.min(1, 0.72 * sparkIntensity * burstBoost));
+      drawGlow(ctx, contactX, contactY, 190 * Math.max(0.75, sparkIntensity), PALETTE.HEAT_AMBER, Math.min(1, 0.68 * sparkIntensity * burstBoost));
+      drawGlow(ctx, contactX, contactY, 95 * Math.max(0.75, sparkIntensity), PALETTE.HEAT_WHITE_HOT, Math.min(1, 0.92 * sparkIntensity * burstBoost));
     }
 
-    // Incandescent spark fan on 1s right from f0 (pre-seeded initial burst f0..f30 + continuous shower)
-    const count = 68;
+    // Incandescent spark fan on 1s right from f0
+    const count = 115;
     for (let i = 0; i < count; i++) {
-      const birth = i < 28 ? Math.floor((i / 28) * 14) - 4 : Math.floor(rng() * 34);
-      const angle = -Math.PI * 0.92 + rng() * Math.PI * 0.84;
-      const speed = 340 + rng() * 720;
-      const life = 0.55 + rng() * 0.85;
+      const birth = i < 52 ? Math.floor((i / 52) * 14) - 6 : Math.floor(rng() * 34);
+      const angle = -Math.PI * 0.96 + rng() * Math.PI * 0.92;
+      const speed = 420 + rng() * 980;
+      const life = 0.55 + rng() * 0.9;
       const localAge = (f - birth) / 30;
       if (localAge < 0 || localAge > life) continue;
 
       const u = localAge / life;
-      const gravity = 340;
+      const gravity = 320;
       const x = contactX + Math.cos(angle) * speed * localAge;
       const y = contactY + Math.sin(angle) * speed * localAge + 0.5 * gravity * localAge * localAge;
       const vx = Math.cos(angle) * speed;
       const vy = Math.sin(angle) * speed + gravity * localAge;
-      const len = Math.max(12, Math.hypot(vx, vy) * 0.042 * (1 - u * 0.4));
+      const len = Math.max(18, Math.hypot(vx, vy) * 0.052 * (1 - u * 0.35));
       const dirX = vx / Math.max(1, Math.hypot(vx, vy));
       const dirY = vy / Math.max(1, Math.hypot(vx, vy));
-      const alpha = (1 - u) * (f <= 47 ? 1.0 : 0.65);
+      const alpha = (1 - u) * (f <= 47 ? 1.0 : 0.72);
 
-      ctx.strokeStyle = hexToRgba(u < 0.38 ? PALETTE.HEAT_WHITE_HOT : PALETTE.HEAT_ORANGE, alpha);
-      ctx.lineWidth = (1 - u * 0.45) * (3.5 + rng() * 3.5);
+      ctx.strokeStyle = hexToRgba(u < 0.45 ? PALETTE.HEAT_WHITE_HOT : PALETTE.HEAT_ORANGE, alpha);
+      ctx.lineWidth = (1 - u * 0.4) * (4.5 + rng() * 4.5);
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(x, y);
@@ -250,17 +283,17 @@ function drawSparksFg(ctx, f, t, contactX, contactY, sparkIntensity, isBlackout)
 
     // Residual downward embers (f50-f74) in lower third (1.6x fg)
     if (f >= 45) {
-      const emberCount = 18;
+      const emberCount = 22;
       for (let i = 0; i < emberCount; i++) {
-        const bx = 180 + rng() * 720;
-        const by = 1280 + rng() * 340;
+        const bx = 140 + rng() * 800;
+        const by = 1220 + rng() * 380;
         const dt = (f - 45) / 30;
         const y = by + dt * (110 + rng() * 140);
         const x = bx + Math.sin(t * 4 + i * 1.7) * 16;
-        const a = clamp01(1 - (y - 1300) / 620) * 0.85;
+        const a = clamp01(1 - (y - 1240) / 680) * 0.88;
         ctx.fillStyle = hexToRgba(i % 3 === 0 ? PALETTE.HEAT_WHITE_HOT : PALETTE.HEAT_ORANGE, a);
         ctx.beginPath();
-        ctx.arc(x, y, 2.2 + rng() * 2.4, 0, Math.PI * 2);
+        ctx.arc(x, y, 2.5 + rng() * 2.8, 0, Math.PI * 2);
         ctx.fill();
       }
     }

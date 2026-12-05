@@ -60,10 +60,10 @@ export function draw(ctx, f, env) {
   const hh = handheldShake(t, 4.0, 1.1, seed);
   const slam = impactShake(f, { at: 30, ampPx: 9, decayFrames: 8, freqHz: 18, seed });
   const vertJolt = (f >= 30 && f <= 35) ? Math.sin(((f - 30) / 5) * Math.PI) * 14 : 0;
-  const zoom = pushIn(t01, 0.14, 'easeInOutQuad');
+  const zoom = lerp(1.04, 1.18, ease(t01, 'easeInOutQuad'));
   const cam = {
     x: hh.x + slam.x,
-    y: hh.y + slam.y + vertJolt,
+    y: hh.y + slam.y + vertJolt + lerp(-40, 0, easeOutCubic(t01)),
     zoom,
     shakeX: 0,
     shakeY: 0,
@@ -74,19 +74,19 @@ export function draw(ctx, f, env) {
   const t2 = f2 / fps;
 
   // Transport descent (f0-f30) -> heavy settle bounce at f30 -> ramp drop f36-f49 -> settle
-  // At scale 1.55 (440 * 1.55 = 682 px), transport fills ~63% of frame width at landing (>= 45%)
+  // Full-frame 9:16 composition (no dead black letterbox bands)
   const landU = clamp01(f / 30);
-  const settleBounce = f >= 30 ? motion.spring(t - 30 / fps, [{ t0: 0, amp: 42 }], { freq: 3.6, damping: 0.28 }) : 0;
+  const settleBounce = f >= 30 ? motion.spring(t - 30 / fps, [{ t0: 0, amp: 46 }], { freq: 3.6, damping: 0.28 }) : 0;
   const shipX = lerp(780, 540, easeOutCubic(landU));
-  const shipY = lerp(650, 965, easeInOutQuad(landU)) + settleBounce;
-  const shipScale = lerp(0.78, 1.55, easeOutCubic(landU));
+  const shipY = lerp(520, 1020, easeInOutQuad(landU)) + settleBounce;
+  const shipScale = lerp(0.95, 1.78, easeOutCubic(landU));
   const shipPose = f >= 36 ? 'ramp_open' : (f2 >= 18 && f2 < 30 ? 'landing' : 'idle');
   const shipState = f < 41 ? 'landing_vapor' : 'parked_lights_on';
 
   // Crowd scatters left/right into alcoves f0-f24
   const scatterU = clamp01(f / 24);
-  const leftCrowdX = lerp(390, 145, easeOutCubic(scatterU));
-  const rightCrowdX = lerp(690, 935, easeOutCubic(scatterU));
+  const leftCrowdX = lerp(380, 130, easeOutCubic(scatterU));
+  const rightCrowdX = lerp(700, 950, easeOutCubic(scatterU));
 
   const sub = env.layer('subject');
   const subCtx = sub.getContext('2d');
@@ -100,9 +100,9 @@ export function draw(ctx, f, env) {
     // Thruster rain wash ripples on asphalt (f7-f34)
     if (f >= 7 && f <= 45) {
       withCameraTransform(ctx, W, H, cam, () => {
-        ripples(ctx, { x: shipX - 110, y: 1170, frame: f, at: 12, count: 4, seed: seed + 1, size: 1.4 });
-        ripples(ctx, { x: shipX + 110, y: 1170, frame: f, at: 18, count: 4, seed: seed + 2, size: 1.4 });
-        ripples(ctx, { x: shipX, y: 1190, frame: f, at: 30, count: 5, seed: seed + 3, size: 1.8 });
+        ripples(ctx, { x: shipX - 125, y: 1245, frame: f, at: 12, count: 4, seed: seed + 1, size: 1.5 });
+        ripples(ctx, { x: shipX + 125, y: 1245, frame: f, at: 18, count: 4, seed: seed + 2, size: 1.5 });
+        ripples(ctx, { x: shipX, y: 1270, frame: f, at: 30, count: 5, seed: seed + 3, size: 1.9 });
       });
     }
 
@@ -112,8 +112,8 @@ export function draw(ctx, f, env) {
     withCameraTransform(subCtx, W, H, cam, () => {
       bystanders.draw(subCtx, {
         x: leftCrowdX,
-        y: 1150,
-        scale: 0.72,
+        y: 1230,
+        scale: 0.86,
         view: 'back',
         state: 'doorway_watchers',
         pose: 'coat_worker',
@@ -123,8 +123,8 @@ export function draw(ctx, f, env) {
       });
       bystanders.draw(subCtx, {
         x: rightCrowdX,
-        y: 1155,
-        scale: 0.74,
+        y: 1235,
+        scale: 0.88,
         view: 'back',
         state: 'doorway_watchers',
         pose: 'hooded_youth',
@@ -188,7 +188,7 @@ export function draw(ctx, f, env) {
       });
     }
 
-    // Radial thruster rain blast (f7-f34) + 3-layer alley rain
+    // Radial thruster rain blast (f7-f34) + 3-layer alley rain filling full 1080x1920 frame
     rainSystem.drawRainLayer(ctx, 'fg', { x: 0, y: 0, w: W, h: H }, {
       state: 'falling_3layer',
       pose: f >= 7 && f <= 34 ? 'wind_gust' : 'heavy',
@@ -196,23 +196,6 @@ export function draw(ctx, f, env) {
       seed: seed + 8,
       cam,
       wind: f >= 7 && f <= 34 ? 0.35 : 0.16,
-    });
-
-    // Horizontal shutter slit letterbox mask (0.42 open ratio) + corrugated slit edge (1.6x)
-    letterbox(ctx, W, H, 0.42, PALETTE.INK_BLACK);
-
-    const openH = H * 0.42;
-    const barH = (H - openH) * 0.5;
-    withCleanCtx(ctx, () => {
-      const edgeY = cam.y * 0.6;
-      ctx.strokeStyle = hexToRgba(PALETTE.SLIT_WHITE, 0.32);
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(0, barH + edgeY);
-      ctx.lineTo(W, barH + edgeY);
-      ctx.moveTo(0, H - barH + edgeY);
-      ctx.lineTo(W, H - barH + edgeY);
-      ctx.stroke();
     });
   });
 }

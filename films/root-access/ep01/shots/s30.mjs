@@ -36,10 +36,10 @@ const H = 1920;
 function drawHandAndWire(ctx, spikeX, spikeY, whipAmp, yankU) {
   withCleanCtx(ctx, () => {
     // Braided copper wire whipping taut from wrist capacitor rig (bottom-left) to spike pommel ring
-    const wx0 = 140;
-    const wy0 = 1660;
-    const wx1 = spikeX + 68;
-    const wy1 = spikeY - 245;
+    const wx0 = 150;
+    const wy0 = 1670;
+    const wx1 = spikeX + 96;
+    const wy1 = spikeY - 350;
     const midX = lerp(wx0, wx1, 0.5) + whipAmp * 45;
     const midY = lerp(wy0, wy1, 0.5) + (1 - yankU) * 110 + whipAmp * 28;
 
@@ -72,7 +72,8 @@ function drawHandAndWire(ctx, spikeX, spikeY, whipAmp, yankU) {
 
     // Val's calloused fingers wrapping directly around the wrapped grip of the tilted spike
     ctx.save();
-    ctx.translate(spikeX + 42, spikeY - 148);
+    ctx.translate(spikeX + 62, spikeY - 210);
+    ctx.scale(1.38, 1.38);
     ctx.rotate(0.28);
     ctx.fillStyle = PALETTE.SKIN_VAL;
     ctx.strokeStyle = PALETTE.INK_BLACK;
@@ -97,11 +98,11 @@ export function draw(ctx, f, env) {
   const { fps, t, seed, kit } = env;
   const { onTwos } = kit.camera_fx;
 
-  // Contract: TU 35mm handheld 4.0 px + visible 12% push 1.00 -> 1.12
+  // Contract: TU 35mm handheld 4.0 px + pushed-in framing so spike fills ~50%+ of frame height
   const t01 = f / Math.max(1, meta.frames - 1);
   const hh = handheldShake(t, 4.0, 2.2, seed);
-  const zoom = pushIn(t01, 0.12, 'easeOutCubic');
-  const cam = { x: hh.x, y: hh.y, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  const zoom = lerp(1.12, 1.28, ease(t01, 'easeOutCubic'));
+  const cam = { x: hh.x, y: hh.y - 30, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   const f2 = onTwos(f);
   const t2 = f2 / fps;
@@ -111,8 +112,8 @@ export function draw(ctx, f, env) {
   const yankU = f2 >= 14 ? ease(clamp01((f2 - 14) / 12), 'easeOutCubic') : 0;
   const clearU = f2 >= 28 ? ease(clamp01((f2 - 28) / 7), 'easeInCubic') : 0;
 
-  const spikeX = lerp(555, 670, yankU) + clearU * 480;
-  const spikeY = lerp(1040, 740, yankU) - clearU * 420;
+  const spikeX = lerp(520, 590, yankU) + clearU * 440;
+  const spikeY = lerp(1060, 770, yankU) - clearU * 390;
   const whipAmp = f2 >= 14 && f2 <= 28 ? Math.sin(((f2 - 14) / 14) * Math.PI * 2) * (1 - yankU * 0.5) : 0;
 
   const sub = env.layer('subject');
@@ -141,12 +142,20 @@ export function draw(ctx, f, env) {
         copperSpike.draw(sctx, {
           x: spikeX,
           y: spikeY,
-          scale: 2.35,
+          scale: 3.35,
           view: '3/4',
           state: 'dry_glint',
           t: t2,
           seed: seed + 2,
           light: LIGHT_COLD_SHUTTER,
+        });
+        // Glowing induction coil near lower shaft so coil reads clearly on phone
+        withCleanCtx(sctx, () => {
+          sctx.globalCompositeOperation = 'lighter';
+          const coilX = spikeX - 24;
+          const coilY = spikeY + 95;
+          drawGlow(sctx, coilX, coilY, 150, PALETTE.HEAT_ORANGE, 0.72);
+          drawGlow(sctx, coilX, coilY, 64, PALETTE.HEAT_WHITE_HOT, 0.65);
         });
         drawHandAndWire(sctx, spikeX, spikeY, whipAmp, yankU);
       }

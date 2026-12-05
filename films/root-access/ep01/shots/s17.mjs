@@ -117,15 +117,15 @@ export function draw(ctx, f, env) {
   const t2 = f2 / fps;
 
   // Kael slip f4-f18, hit bulkhead f16, slide down into crouch f19-f45, pleading tremble + gesture f46-f89
-  // Push-in transitions from HA WS (scale 2.35) into Front-On MCU (scale 7.8, body continuing past bottom)
+  // Eye-level/low framing: Kael fills 55-70% of frame height throughout (scale 3.85 -> 7.6 MCU)
   const mcuU = ease(clamp01((f - 18) / 38), 'easeInOutCubic');
-  const kaelScale = lerp(2.35, 7.8, mcuU);
+  const kaelScale = lerp(3.85, 7.6, mcuU);
   const slipX = f2 >= 4 && f2 <= 18 ? Math.sin(((f2 - 4) / 14) * Math.PI) * -72 : 0;
   const slipTilt = f2 >= 4 && f2 <= 18 ? Math.sin(((f2 - 4) / 14) * Math.PI) * -0.16
     : f2 >= 26 && f2 <= 74 ? Math.sin((f2 - 26) * 0.25) * 0.04 : 0;
   const crouchU = f2 >= 19 ? motion.overshoot(clamp01((f2 - 19) / 26), 1.25) : 0;
-  const baseKaelY = lerp(1365, 1455, crouchU);
-  const kaelY = lerp(baseKaelY, 2680, mcuU);
+  const baseKaelY = lerp(1640, 1740, crouchU);
+  const kaelY = lerp(baseKaelY, 2660, mcuU);
   const trembleX = f2 >= 46 ? Math.sin(f2 * 1.9) * 6.5 : 0;
   const kaelBreath = organicBreath(motion, t2, { rate: 0.55, amp: 2.0, lagFrames: 3 });
   const mouth = sampleKaelMouth(f2, env);
@@ -176,9 +176,9 @@ export function draw(ctx, f, env) {
 
     // Puddle slip splash at f8 & f18
     withCameraTransform(ctx, W, H, cam, () => {
-      splash(ctx, { x: 520, y: 1440, frame: f, at: 8, size: 1.6, seed: seed + 1 });
-      ripples(ctx, { x: 520, y: 1440, frame: f, at: 8, count: 4, seed: seed + 1, size: 1.65 });
-      splash(ctx, { x: 560, y: 1460, frame: f, at: 18, size: 1.35, seed: seed + 11 });
+      splash(ctx, { x: 520, y: 1690, frame: f, at: 8, size: 1.7, seed: seed + 1 });
+      ripples(ctx, { x: 520, y: 1690, frame: f, at: 8, count: 4, seed: seed + 1, size: 1.75 });
+      splash(ctx, { x: 560, y: 1710, frame: f, at: 18, size: 1.45, seed: seed + 11 });
     });
 
     // Midground (1.0x): Kael cornered against bulkhead -> Front-On MCU

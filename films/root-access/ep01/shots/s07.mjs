@@ -110,61 +110,214 @@ function drawSerNapeAndPort(ctx, f, t, tenseY, blurAmt) {
     withCleanCtx(c, () => {
       c.translate(0, tenseY);
 
-      // Ser's hair bun & neck in OTS macro
+      // 1. Curved neck & sloping trapezius/shoulder silhouette (real anatomical OTS macro)
+      const neckPath = () => {
+        c.beginPath();
+        c.moveTo(110, 440); // behind ear / occiput left
+        c.bezierCurveTo(135, 650, 175, 840, 145, 1020); // left nape curve
+        c.bezierCurveTo(120, 1170, 50, 1280, -30, 1380); // left trapezius slope
+        c.lineTo(740, 1440); // right shoulder base
+        c.bezierCurveTo(640, 1240, 575, 1060, 560, 860); // right neck / sternocleidomastoid curve
+        c.bezierCurveTo(552, 720, 568, 560, 520, 420); // jaw / mastoid curve
+        c.closePath();
+      };
+
+      // Multi-stop cylindrical skin shading (cool/dark left shadow -> warm tungsten lit right curve)
+      const neckGrad = c.createLinearGradient(85, 860, 585, 920);
+      neckGrad.addColorStop(0, PALETTE.SKIN_SER_SHADOW);
+      neckGrad.addColorStop(0.28, mixHex(PALETTE.SKIN_SER_SHADOW, PALETTE.SKIN_SER, 0.45));
+      neckGrad.addColorStop(0.62, PALETTE.SKIN_SER);
+      neckGrad.addColorStop(0.88, mixHex(PALETTE.SKIN_SER, PALETTE.HEAT_AMBER, 0.28));
+      neckGrad.addColorStop(1, mixHex(PALETTE.SKIN_SER, PALETTE.HEAT_WHITE_HOT, 0.22));
+
+      neckPath();
+      c.fillStyle = neckGrad;
+      c.fill();
+
+      c.save();
+      neckPath();
+      c.clip();
+
+      // Subtle sternocleidomastoid & spine-nape cel shadow planes
+      c.fillStyle = hexToRgba(PALETTE.SKIN_SER_SHADOW, 0.42);
+      c.beginPath();
+      c.moveTo(310, 620);
+      c.quadraticCurveTo(355, 920, 290, 1320);
+      c.lineTo(100, 1360);
+      c.quadraticCurveTo(210, 960, 190, 620);
+      c.closePath();
+      c.fill();
+
+      // Warm rim light along left nape contour & bright key highlight on right curve
+      c.strokeStyle = hexToRgba(PALETTE.HEAT_AMBER, 0.55);
+      c.lineWidth = 10;
+      c.beginPath();
+      c.moveTo(132, 610);
+      c.bezierCurveTo(168, 820, 152, 1020, 42, 1305);
+      c.stroke();
+
+      c.strokeStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, 0.34);
+      c.lineWidth = 14;
+      c.beginPath();
+      c.moveTo(525, 580);
+      c.bezierCurveTo(548, 810, 562, 1030, 650, 1270);
+      c.stroke();
+
+      // Skin texture hint: subtle pores, fine crease lines & heated sweat sheen near port
+      c.strokeStyle = hexToRgba(PALETTE.SKIN_SER_SHADOW, 0.32);
+      c.lineWidth = 2;
+      for (let i = 0; i < 6; i++) {
+        const ly = 770 + i * 78;
+        c.beginPath();
+        c.moveTo(220 + (i % 2) * 30, ly);
+        c.quadraticCurveTo(360, ly + 18, 495 - (i % 2) * 24, ly + 6);
+        c.stroke();
+      }
+      c.fillStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, 0.22);
+      for (let i = 0; i < 18; i++) {
+        const px = 210 + ((i * 73) % 310);
+        const py = 740 + ((i * 119) % 440);
+        c.beginPath();
+        c.arc(px, py, 1.8 + (i % 3) * 0.9, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.restore();
+
+      // Neck ink outline
+      neckPath();
+      c.strokeStyle = PALETTE.INK_BLACK;
+      c.lineWidth = 5.5;
+      c.stroke();
+
+      // 2. Organic hairline & tied-up hair bun with wispy nape strands
       c.fillStyle = PALETTE.HAIR_SER;
       c.beginPath();
-      c.ellipse(390, 560, 210, 175, -0.15, 0, Math.PI * 2);
+      c.moveTo(75, 440);
+      c.bezierCurveTo(85, 290, 230, 235, 385, 260);
+      c.bezierCurveTo(520, 280, 575, 405, 545, 560);
+      c.bezierCurveTo(475, 655, 395, 685, 295, 690);
+      c.bezierCurveTo(210, 695, 130, 665, 95, 575);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = PALETTE.INK_BLACK;
+      c.lineWidth = 5.5;
+      c.stroke();
+
+      // Hair bun upper highlight & strand lines
+      c.strokeStyle = hexToRgba(PALETTE.SHOP_STEEL_LIGHT, 0.48);
+      c.lineWidth = 4;
+      c.beginPath();
+      c.arc(330, 440, 145, -Math.PI * 0.78, -Math.PI * 0.15);
+      c.stroke();
+
+      // Wispy stray hairs curling down the nape
+      c.strokeStyle = PALETTE.HAIR_SER;
+      c.lineWidth = 4.5;
+      c.lineCap = 'round';
+      const wisps = [
+        [155, 645, 138, 725, 152, 790],
+        [225, 675, 215, 745, 232, 805],
+        [305, 682, 315, 755, 298, 815],
+        [455, 635, 472, 705, 458, 765],
+      ];
+      for (const [x0, y0, cx1, cy1, x1, y1] of wisps) {
+        c.beginPath();
+        c.moveTo(x0, y0);
+        c.quadraticCurveTo(cx1, cy1, x1, y1);
+        c.stroke();
+      }
+
+      // 3. Layered olive dock jacket collar (curved lapel, seam & cast shadow)
+      c.fillStyle = PALETTE.SER_JACKET_SHADOW;
+      c.beginPath();
+      c.moveTo(-20, 1260);
+      c.quadraticCurveTo(340, 1175, 750, 1280);
+      c.lineTo(780, 1410);
+      c.lineTo(-20, 1410);
+      c.closePath();
       c.fill();
       c.strokeStyle = PALETTE.INK_BLACK;
       c.lineWidth = 5;
       c.stroke();
 
-      // Neck & shoulders
-      const neckGrad = c.createLinearGradient(140, 700, 620, 1320);
-      neckGrad.addColorStop(0, PALETTE.SKIN_SER_SHADOW);
-      neckGrad.addColorStop(0.55, PALETTE.SKIN_SER);
-      neckGrad.addColorStop(1, mixHex(PALETTE.SKIN_SER, PALETTE.HEAT_AMBER, 0.2));
-      c.fillStyle = neckGrad;
+      const collarGrad = c.createLinearGradient(40, 1250, 680, 1650);
+      collarGrad.addColorStop(0, PALETTE.SER_JACKET_SHADOW);
+      collarGrad.addColorStop(0.5, PALETTE.SER_JACKET);
+      collarGrad.addColorStop(1, mixHex(PALETTE.SER_JACKET, PALETTE.HEAT_AMBER, 0.18));
+      c.fillStyle = collarGrad;
       c.beginPath();
-      c.moveTo(160, 680);
-      c.quadraticCurveTo(210, 960, 130, 1360);
-      c.lineTo(640, 1360);
-      c.quadraticCurveTo(540, 1000, 565, 680);
+      c.moveTo(-30, 1320);
+      c.quadraticCurveTo(360, 1235, 770, 1345);
+      c.lineTo(800, 1740);
+      c.lineTo(-30, 1740);
       c.closePath();
       c.fill();
       c.stroke();
 
-      // Olive dock jacket collar
-      c.fillStyle = PALETTE.SER_JACKET;
+      // Collar seam stitching & fold highlight
+      c.strokeStyle = hexToRgba(PALETTE.INK_BLACK, 0.55);
+      c.lineWidth = 3;
+      c.setLineDash([12, 9]);
       c.beginPath();
-      c.moveTo(40, 1290);
-      c.quadraticCurveTo(380, 1220, 710, 1320);
-      c.lineTo(740, 1660);
-      c.lineTo(20, 1660);
-      c.closePath();
-      c.fill();
+      c.moveTo(15, 1350);
+      c.quadraticCurveTo(360, 1268, 730, 1372);
       c.stroke();
+      c.setLineDash([]);
 
-      // Circular neck port scar, red at edges
+      // 4. Circular neck port with 3D metal ring depth, inflamed scar & internal heat glow
       const px = 385;
       const py = 960;
-      drawGlow(c, px, py, 95, PALETTE.ALERT_RED, f < 34 ? 0.55 : 0.25);
+      const portGlow = f < 34 ? 0.65 : 0.3;
+      drawGlow(c, px, py, 125, PALETTE.ALERT_RED, portGlow);
 
-      c.fillStyle = PALETTE.ALERT_RED;
+      // Inflamed red scar halo
+      const scarGrad = c.createRadialGradient(px, py, 52, px, py, 86);
+      scarGrad.addColorStop(0, hexToRgba(PALETTE.ALERT_RED, 0.92));
+      scarGrad.addColorStop(0.65, hexToRgba(PALETTE.BLOOD_DARK, 0.65));
+      scarGrad.addColorStop(1, hexToRgba(PALETTE.ALERT_RED, 0));
+      c.fillStyle = scarGrad;
       c.beginPath();
-      c.ellipse(px, py, 68, 72, 0, 0, Math.PI * 2);
+      c.ellipse(px, py, 84, 88, 0, 0, Math.PI * 2);
       c.fill();
 
-      c.fillStyle = PALETTE.SCAR_METAL;
+      // Outer beveled titanium ring
+      const metalGrad = c.createLinearGradient(px - 60, py - 60, px + 60, py + 60);
+      metalGrad.addColorStop(0, PALETTE.SHOP_STEEL_LIGHT);
+      metalGrad.addColorStop(0.45, PALETTE.SCAR_METAL);
+      metalGrad.addColorStop(1, PALETTE.SHOP_STEEL);
+      c.fillStyle = metalGrad;
       c.beginPath();
-      c.ellipse(px, py, 56, 60, 0, 0, Math.PI * 2);
+      c.ellipse(px, py, 60, 64, 0, 0, Math.PI * 2);
       c.fill();
+      c.strokeStyle = PALETTE.INK_BLACK;
+      c.lineWidth = 4.5;
       c.stroke();
 
+      // Bevel specular highlight arc on upper-right of metal ring
+      c.strokeStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, 0.72);
+      c.lineWidth = 3.5;
+      c.beginPath();
+      c.ellipse(px, py, 53, 57, 0, -Math.PI * 0.65, Math.PI * 0.15);
+      c.stroke();
+
+      // Inner recessed bevel shadow
+      c.fillStyle = PALETTE.RAIN_BG;
+      c.beginPath();
+      c.ellipse(px - 2, py + 2, 42, 45, 0, 0, Math.PI * 2);
+      c.fill();
+
+      // Dark socket cavity & glowing pins
       c.fillStyle = PALETTE.INK_BLACK;
       c.beginPath();
-      c.ellipse(px, py, 32, 34, 0, 0, Math.PI * 2);
+      c.ellipse(px - 4, py + 3, 33, 36, 0, 0, Math.PI * 2);
       c.fill();
+
+      drawGlow(c, px - 4, py + 3, 36, PALETTE.HEAT_ORANGE, f < 34 ? 0.85 : 0.42);
+      c.strokeStyle = hexToRgba(PALETTE.HEAT_ORANGE, f < 34 ? 0.9 : 0.45);
+      c.lineWidth = 2.5;
+      c.beginPath();
+      c.ellipse(px - 4, py + 3, 22, 24, 0, 0, Math.PI * 2);
+      c.stroke();
     });
   });
 }
@@ -187,13 +340,22 @@ function drawCleanTweezers(ctx, tipX, tipY, angleRad, gripping) {
       ctx.closePath();
 
       const grad = ctx.createLinearGradient(0, 0, bladeLen * 0.7, 0);
-      grad.addColorStop(0, PALETTE.HAIR_PLATINUM_SHADOW);
-      grad.addColorStop(0.55, PALETTE.SHOP_STEEL_LIGHT);
+      grad.addColorStop(0, PALETTE.HAIR_PLATINUM);
+      grad.addColorStop(0.5, PALETTE.SHOP_STEEL_LIGHT);
       grad.addColorStop(1, PALETTE.SHOP_STEEL);
       ctx.fillStyle = grad;
       ctx.fill();
       ctx.strokeStyle = PALETTE.INK_BLACK;
       ctx.lineWidth = 3.5;
+      ctx.stroke();
+
+      // Sharp metallic specular edge highlight
+      ctx.strokeStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, 0.88);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(6, side * 4 + gap);
+      ctx.lineTo(120, side * 11 + gap * 0.45);
+      ctx.lineTo(bladeLen - 12, side * 24);
       ctx.stroke();
     }
   });

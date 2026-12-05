@@ -42,14 +42,20 @@ function drawExhaleVapor(ctx, f, t2) {
   if (f < 22) return;
   const age = (f - 22) / 62;
   withCleanCtx(ctx, () => {
+    // Additive/screen cyan-white vapor so it is always light & translucent, never darker than skin
+    ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 9; i++) {
       const u = clamp01(age * 1.15 - i * 0.06);
       if (u <= 0 || u >= 1) continue;
-      const vx = 540 + (i - 4) * 26 + Math.sin(t2 * 2.2 + i) * 18;
-      const vy = 1090 - u * 165 + Math.cos(t2 * 1.7 + i) * 12;
-      const r = 18 + u * 52;
-      const a = Math.sin(u * Math.PI) * 0.24;
-      ctx.fillStyle = hexToRgba(PALETTE.STEAM_WHITE, a);
+      const vx = 540 + (i - 4) * 28 + Math.sin(t2 * 2.2 + i) * 18;
+      const vy = 1140 - u * 175 + Math.cos(t2 * 1.7 + i) * 12;
+      const r = 22 + u * 56;
+      const a = Math.sin(u * Math.PI) * 0.22;
+      const grad = ctx.createRadialGradient(vx, vy, 0, vx, vy, r);
+      grad.addColorStop(0, hexToRgba(PALETTE.FROST_ICE, a));
+      grad.addColorStop(0.55, hexToRgba(PALETTE.ROOT_CYAN_PALE, a * 0.72));
+      grad.addColorStop(1, hexToRgba(PALETTE.ROOT_CYAN_PALE, 0));
+      ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(vx, vy, r, 0, Math.PI * 2);
       ctx.fill();

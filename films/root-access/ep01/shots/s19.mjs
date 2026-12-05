@@ -125,40 +125,51 @@ export function draw(ctx, f, env) {
     rainAlley.drawLayer(ctx, 'sky', envOpts);
     rainAlley.drawLayer(ctx, 'far', envOpts);
 
-    // Corroded steel bulkhead (0.4x, full-width riveted wall)
+    // Corroded steel bulkhead (0.4x, full-width riveted wall with alley pipe/grime texture)
     withCameraTransform(ctx, W, H, { x: cam.x * 0.4, y: cam.y * 0.4, zoom: 1 + (cam.zoom - 1) * 0.4 }, () => {
-      const bh = ctx.createLinearGradient(0, 220, 0, 1520);
+      const bh = ctx.createLinearGradient(0, 180, 0, 1680);
       bh.addColorStop(0, PALETTE.RAIN_BG);
-      bh.addColorStop(0.55, PALETTE.SHOP_STEEL);
+      bh.addColorStop(0.5, PALETTE.SHOP_STEEL);
       bh.addColorStop(1, PALETTE.SHOP_RUST);
       ctx.fillStyle = bh;
-      ctx.fillRect(-120, 220, W + 240, 1300);
+      ctx.fillRect(-120, 180, W + 240, 1500);
+
+      // Vertical conduit pipes & horizontal seam ribs for alley texture
+      ctx.fillStyle = PALETTE.RAIN_MID;
+      ctx.fillRect(65, 180, 42, 1500);
+      ctx.fillRect(965, 180, 48, 1500);
       ctx.strokeStyle = PALETTE.INK_BLACK;
       ctx.lineWidth = 4;
       for (let px = 80; px < W; px += 260) {
         ctx.beginPath();
-        ctx.moveTo(px, 220);
-        ctx.lineTo(px, 1520);
+        ctx.moveTo(px, 180);
+        ctx.lineTo(px, 1680);
+        ctx.stroke();
+      }
+      for (let py = 420; py <= 1380; py += 320) {
+        ctx.beginPath();
+        ctx.moveTo(-120, py);
+        ctx.lineTo(W + 120, py);
         ctx.stroke();
       }
     });
 
-    // Midground (1.0x): Kael fills 55-60% of frame height (scale 3.05 -> ~1074px)
+    // Midground (1.0x): Kael fills ~58-65% of frame height (scale 6.8)
     subCtx.save();
     subCtx.scale(env.scale ?? 1, env.scale ?? 1);
     withCameraTransform(subCtx, W, H, cam, () => {
       const kx = 540 + bodySway.x * 1.4;
-      const ky = 1690 + kaelBreath.shoulderY * 1.5 + headSlamY + bodySway.y;
+      const ky = 1780 + kaelBreath.shoulderY * 1.6 + headSlamY + bodySway.y;
 
       withCleanCtx(subCtx, () => {
-        subCtx.translate(kx, ky - 520);
+        subCtx.translate(kx, ky - 780);
         subCtx.rotate(bodyLeanRad);
-        subCtx.translate(-kx, -(ky - 520));
+        subCtx.translate(-kx, -(ky - 780));
 
         kaelChar.draw(subCtx, {
           x: kx,
           y: ky,
-          scale: 3.05,
+          scale: 6.8,
           view: 'front',
           state: 'burning_orange',
           pose: 'corner_cower',
@@ -175,8 +186,8 @@ export function draw(ctx, f, env) {
       if (f >= 12) {
         withCleanCtx(subCtx, () => {
           subCtx.globalCompositeOperation = 'lighter';
-          drawGlow(subCtx, kx - 165, ky - 670, 190 + glowPulse * 120, PALETTE.HEAT_ORANGE, 0.78 * glowPulse);
-          drawGlow(subCtx, kx - 165, ky - 670, 85 + glowPulse * 55, PALETTE.HEAT_WHITE_HOT, 0.58 * glowPulse);
+          drawGlow(subCtx, kx - 360, ky - 1480, 290 + glowPulse * 150, PALETTE.HEAT_ORANGE, 0.82 * glowPulse);
+          drawGlow(subCtx, kx - 360, ky - 1480, 125 + glowPulse * 70, PALETTE.HEAT_WHITE_HOT, 0.62 * glowPulse);
         });
       }
     });
@@ -191,9 +202,9 @@ export function draw(ctx, f, env) {
     if (f >= 18) {
       withCameraTransform(ctx, W, H, { x: cam.x * 1.6, y: cam.y * 1.6, zoom: 1 + (cam.zoom - 1) * 1.6 }, () => {
         steamAndFrost.draw(ctx, {
-          x: 375,
-          y: 940 - (f - 18) * 1.8,
-          scale: 1.45,
+          x: 240,
+          y: 420 - (f - 18) * 2.2,
+          scale: 1.9,
           state: 'collar_steam',
           t,
           seed: seed + 2,

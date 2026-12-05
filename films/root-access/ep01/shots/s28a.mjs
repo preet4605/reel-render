@@ -91,18 +91,22 @@ function drawArticulatedFinger(ctx, segs, baseW, tipW, skinCol, shadCol, nailCol
   ctx.closePath();
   ctx.fill();
 
-  // Subtle fingernail / distal crease
+  // Subtle fingernail / distal crease (bright warm-lit nail bed so fingers read clearly)
   if (nailCol) {
+    ctx.fillStyle = mixHex(skinCol, PALETTE.HEAT_WHITE_HOT, 0.42);
+    ctx.beginPath();
+    ctx.ellipse(
+      (lastTop[0] + lastBot[0]) * 0.5 - Math.cos(accAng) * 2,
+      (lastTop[1] + lastBot[1]) * 0.5 - Math.sin(accAng) * 2,
+      tipW * 0.28,
+      tipW * 0.22,
+      accAng,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
     ctx.strokeStyle = nailCol;
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(
-      (lastTop[0] + lastBot[0]) * 0.5,
-      (lastTop[1] + lastBot[1]) * 0.5,
-      tipW * 0.28,
-      accAng - 0.8,
-      accAng + 0.8,
-    );
     ctx.stroke();
   }
   ctx.restore();
@@ -137,11 +141,16 @@ function drawSleeveAndHands(ctx, f2) {
   const freeU = f2 >= 19 ? ease(clamp01((f2 - 19) / 4), 'easeOutCubic') : 0;
 
   const creaseTension = 1 - peelU;
-  const sleeveColor = PALETTE.VAL_DUSTER || PALETTE.CHARCOAL_DARK;
+  const sleeveColor = mixHex(PALETTE.VAL_DUSTER || PALETTE.CHARCOAL_DARK, PALETTE.SHOP_STEEL, 0.42);
   const sleeveShadow = PALETTE.VAL_DUSTER_SHADOW || shadeHex(sleeveColor, 0.55);
-  const sleeveRim = PALETTE.SLIT_WHITE;
+  const sleeveRim = PALETTE.HEAT_AMBER;
 
   withCleanCtx(ctx, () => {
+    // Scale hands + sleeve ~1.72x around frame center so hands fill ~60% of the 9:16 frame
+    ctx.translate(540, 950);
+    ctx.scale(1.72, 1.72);
+    ctx.rotate(-0.12);
+    ctx.translate(-510, -935);
     // 1. Val's dark outer-layer duster sleeve diagonal across frame
     ctx.save();
     ctx.translate(420, 980);
@@ -246,8 +255,8 @@ function drawSleeveAndHands(ctx, f2) {
     ctx.lineTo(156, 94);
     ctx.stroke();
 
-    // Ser's slim anatomical back-of-hand (tapered wrist, curved thumb-heel, arched metacarpals)
-    const serSkin = mixHex(PALETTE.SKIN_SER, PALETTE.PURE_WHITE, 0.14 * creaseTension);
+    // Ser's slim anatomical back-of-hand (warm shop-lit SKIN_SER, clear knuckles)
+    const serSkin = mixHex(PALETTE.SKIN_SER, PALETTE.HEAT_AMBER, 0.18 + 0.12 * creaseTension);
     const serShade = PALETTE.SKIN_SER_SHADOW;
     ctx.beginPath();
     ctx.moveTo(132, -38); // wrist top
@@ -353,14 +362,15 @@ function drawSleeveAndHands(ctx, f2) {
     ctx.translate(valHandX, valHandY);
     ctx.rotate(lerp(-0.22, -0.06, peelU));
 
-    // Val's bare forearm/wrist tapering into fingerless glove
+    // Val's bare forearm/wrist tapering into fingerless glove (warm shop key light)
+    const valSkin = mixHex(PALETTE.SKIN_VAL, PALETTE.HEAT_AMBER, 0.16);
     ctx.beginPath();
     ctx.moveTo(-290, -44);
     ctx.quadraticCurveTo(-210, -52, -138, -50);
     ctx.lineTo(-130, 88);
     ctx.quadraticCurveTo(-210, 102, -285, 106);
     ctx.closePath();
-    ctx.fillStyle = PALETTE.SKIN_VAL;
+    ctx.fillStyle = valSkin;
     ctx.fill();
     ctx.save();
     ctx.clip();
@@ -371,9 +381,9 @@ function drawSleeveAndHands(ctx, f2) {
     ctx.lineWidth = 6;
     ctx.stroke();
 
-    // Anatomical fingerless glove body (curved knuckle arch + tapered palm)
-    const gloveCol = PALETTE.CHARCOAL_DARK || '#232830';
-    const gloveShade = PALETTE.INK_BLACK;
+    // Anatomical fingerless glove body (warm-lit charcoal leather, distinct from dark sleeve)
+    const gloveCol = mixHex(PALETTE.SHOP_STEEL, PALETTE.HEAT_AMBER, 0.14);
+    const gloveShade = PALETTE.VAL_HOODIE_SHADOW;
     ctx.beginPath();
     ctx.moveTo(-142, -56);
     ctx.bezierCurveTo(-82, -74, -12, -72, 42, -52);
@@ -422,7 +432,7 @@ function drawSleeveAndHands(ctx, f2) {
       ctx.save();
       ctx.translate(42, vf.y);
       ctx.rotate(-0.08 + liftHook);
-      drawArticulatedFinger(
+        drawArticulatedFinger(
         ctx,
         [
           { len: vf.lens[0], ang: vf.ang * 0.4 },
@@ -431,7 +441,7 @@ function drawSleeveAndHands(ctx, f2) {
         ],
         vf.baseW,
         vf.tipW,
-        PALETTE.SKIN_VAL,
+        valSkin,
         PALETTE.SKIN_VAL_SHADOW,
         hexToRgba(PALETTE.SKIN_VAL_SHADOW, 0.65),
       );
@@ -477,12 +487,13 @@ export function draw(ctx, f, env) {
   const sctx = sub.getContext('2d');
 
   withLogical1080(ctx, env, () => {
-    drawShopScene(ctx, { state: 'shutter_slit_cold', cam, t, seed, skipNear: true, skipFg: true });
+    drawShopScene(ctx, { state: 'warm_tungsten', cam, t, seed, skipNear: true, skipFg: true });
 
-    // Soft cold slit backdrop glow
+    // Warm tungsten shop overhead key light illuminating the hands
     withCleanCtx(ctx, () => {
       ctx.globalCompositeOperation = 'lighter';
-      drawGlow(ctx, 260, 720, 420, PALETTE.SLIT_WHITE, 0.16);
+      drawGlow(ctx, 480, 740, 720, PALETTE.HEAT_AMBER, 0.32);
+      drawGlow(ctx, 540, 920, 440, PALETTE.HEAT_WHITE_HOT, 0.18);
     });
 
     sctx.save();
