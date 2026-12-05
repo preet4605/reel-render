@@ -29,7 +29,7 @@ const DEFAULT_OUT_PATH = path.join(DEFAULT_OUT_DIR, 'ep01_audio.wav');
 const DEFAULT_PREVIEW_PATH = path.join(DEFAULT_OUT_DIR, 'sfx_music_preview.wav');
 
 const TARGET_LUFS = -14.0;
-const TRUE_PEAK_LIMIT = 0.85; // ensures true peak <= -1.0 dBTP
+const TRUE_PEAK_LIMIT = 0.78; // ensures inter-sample true peak <= -1.0 dBTP
 const VO_TARGET_LUFS = -18.0;
 const VO_TRUE_PEAK_LIMIT = 0.891; // -1.0 dBTP per-line ceiling
 
@@ -42,6 +42,8 @@ function parseArgs(argv) {
   let aacOut = null;
   let voStem = null;
   let voReel = null;
+  let musicFile = null;
+  const voOverrides = {};
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -53,6 +55,14 @@ function parseArgs(argv) {
     else if (a === '--aac' && argv[i + 1]) aacOut = path.resolve(argv[++i]);
     else if (a === '--vo-stem' && argv[i + 1]) voStem = path.resolve(argv[++i]);
     else if (a === '--vo-reel' && argv[i + 1]) voReel = path.resolve(argv[++i]);
+    else if (a === '--music' && argv[i + 1]) musicFile = path.resolve(argv[++i]);
+    else if (a === '--vo-override' && argv[i + 1]) {
+      const spec = argv[++i];
+      const eq = spec.indexOf('=');
+      if (eq > 0) {
+        voOverrides[spec.slice(0, eq)] = path.resolve(spec.slice(eq + 1));
+      }
+    }
   }
 
   if (!out) {
@@ -62,11 +72,11 @@ function parseArgs(argv) {
     voReel = path.join(path.dirname(out), 'vo_reel.wav');
   }
 
-  return { from, to, out, cuesPath, noVo, aacOut, voStem, voReel };
+  return { from, to, out, cuesPath, noVo, aacOut, voStem, voReel, musicFile, voOverrides };
 }
 
 function runFfmpeg(args) {
-  execFileSync('timeout', ['300', 'ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', ...args], {
+  execFileSync('timeout', ['300', 'ffmpeg', '-y', '-nostdin', '-threads', '1', '-hide_banner', '-loglevel', 'error', ...args], {
     stdio: 'pipe',
   });
 }
@@ -86,7 +96,7 @@ function getIntegratedLufs(wavPath) {
   try {
     const res = execFileSync(
       'bash',
-      ['-lc', `timeout 300 ffmpeg -hide_banner -i "${wavPath}" -af ebur128=peak=true -f null - 2>&1`],
+      ['-lc', `timeout 300 ffmpeg -nostdin -threads 1 -hide_banner -i "${wavPath}" -af ebur128=peak=true -f null - 2>&1`],
       { encoding: 'utf8' },
     );
     const match = res.match(/Summary:[\s\S]*?I:\s+(-?\d+(?:\.\d+)?)\s+LUFS/);
@@ -101,7 +111,7 @@ function measureLufsWithFilters(wavPath, filters = []) {
     const af = [...filters, 'ebur128=peak=true'].join(',');
     const res = execFileSync(
       'bash',
-      ['-lc', `timeout 120 ffmpeg -hide_banner -i "${wavPath}" -af "${af}" -f null - 2>&1`],
+      ['-lc', `timeout 120 ffmpeg -nostdin -threads 1 -hide_banner -i "${wavPath}" -af "${af}" -f null - 2>&1`],
       { encoding: 'utf8' },
     );
     const match = res.match(/Summary:[\s\S]*?I:\s+(-?\d+(?:\.\d+)?)\s+LUFS/);
@@ -111,15 +121,144 @@ function measureLufsWithFilters(wavPath, filters = []) {
   }
 }
 
-function getVoOffsetDb(cue, speaker) {
-  if (cue.fx === 'whisper-eq') return -2.0;
-  if (cue.fx === 'helmet-eq' || cue.fx === 'pa-vocoder') return 0.0;
-  if (speaker === 'KAEL') return 0.0;
-  if (cue.shout || cue.panic) return 1.0;
-  return 0.0;
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-function prepareLeveledVoEntry(cue, wavPath, tmpDir, from) {
+function writeStereoWav24(outPath, sampleRate, left, right) {
+  const n = left.length;
+  const dataBytes = n * 2 * 3;
+  const buf = Buffer.alloc(44 + dataBytes);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + dataBytes, 4);
+  buf.write('WAVE', 8);
+  buf.write('fmt ', 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(2, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * 2 * 3, 28);
+  buf.writeUInt16LE(6, 32);
+  buf.writeUInt16LE(24, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(dataBytes, 40);
+
+  let off = 44;
+  for (let i = 0; i < n; i++) {
+    for (const val of [left[i], right[i]]) {
+      const clamped = Math.max(-1, Math.min(1, val));
+      const iv = Math.round(clamped * 8388607);
+      const u = iv < 0 ? iv + 16777216 : iv;
+      buf[off++] = u & 0xff;
+      buf[off++] = (u >> 8) & 0xff;
+      buf[off++] = (u >> 16) & 0xff;
+    }
+  }
+  fs.writeFileSync(outPath, buf);
+}
+
+function generateSpaceIr(space, outPath) {
+  const sr = SAMPLE_RATE;
+  if (space === 'shop') {
+    const dur = 0.35;
+    const n = Math.round(dur * sr);
+    const left = new Float64Array(n);
+    const right = new Float64Array(n);
+    const rand = mulberry32(0x524f4f54);
+    // Early reflections: 15-25 ms
+    const taps = [
+      [0.015, 0.72, 0.0165, 0.65],
+      [0.0185, 0.58, 0.0195, 0.62],
+      [0.0215, 0.50, 0.023, 0.48],
+      [0.0245, 0.42, 0.025, 0.44],
+    ];
+    for (const [tl, gl, tr, gr] of taps) {
+      const il = Math.round(tl * sr);
+      const ir = Math.round(tr * sr);
+      if (il < n) left[il] += gl;
+      if (ir < n) right[ir] += gr;
+    }
+    // Diffuse RT ~0.30s tail with gentle HF damping
+    let lpL = 0;
+    let lpR = 0;
+    const startIdx = Math.round(0.020 * sr);
+    for (let i = startIdx; i < n; i++) {
+      const t = i / sr;
+      const env = Math.exp((-6.907755 * t) / 0.30);
+      const nL = (rand() * 2 - 1) * env * 0.14;
+      const nR = (rand() * 2 - 1) * env * 0.14;
+      lpL = lpL * 0.65 + nL * 0.35;
+      lpR = lpR * 0.65 + nR * 0.35;
+      left[i] += lpL;
+      right[i] += lpR;
+    }
+    writeStereoWav24(outPath, sr, left, right);
+    return outPath;
+  }
+
+  if (space === 'alley') {
+    const dur = 0.45;
+    const n = Math.round(dur * sr);
+    const left = new Float64Array(n);
+    const right = new Float64Array(n);
+    const rand = mulberry32(0x414c4c45);
+    // Concrete wall slapback echo: 70-110 ms at ~-18 dB (0.126 linear)
+    const slapL = Math.round(0.082 * sr);
+    const slapR = Math.round(0.094 * sr);
+    left[slapL] += 0.126;
+    right[slapL] += 0.075;
+    left[slapR] += 0.075;
+    right[slapR] += 0.126;
+    // Short diffuse concrete tail
+    let lpL = 0;
+    let lpR = 0;
+    const startIdx = Math.round(0.025 * sr);
+    for (let i = startIdx; i < n; i++) {
+      const t = i / sr;
+      const env = Math.exp((-6.907755 * t) / 0.25);
+      const nL = (rand() * 2 - 1) * env * 0.028;
+      const nR = (rand() * 2 - 1) * env * 0.028;
+      lpL = lpL * 0.55 + nL * 0.45;
+      lpR = lpR * 0.55 + nR * 0.45;
+      left[i] += lpL;
+      right[i] += lpR;
+    }
+    writeStereoWav24(outPath, sr, left, right);
+    return outPath;
+  }
+
+  return null;
+}
+
+function getWavDuration(wavPath) {
+  const out = execFileSync(
+    'ffprobe',
+    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', wavPath],
+    { encoding: 'utf8' },
+  );
+  return Number(out.trim());
+}
+
+function getVoOffsetDb(cue, speaker) {
+  let offset = 0.0;
+  if (cue.fx === 'whisper-eq') offset -= 2.0;
+  else if (cue.fx === 'helmet-eq' || cue.fx === 'pa-vocoder') offset += 0.0;
+  else if (speaker !== 'KAEL' && (cue.shout || cue.panic)) offset += 1.0;
+
+  if (cue.space === 'alley') {
+    if (cue.distance === 'wide') offset -= 2.0;
+    else if (cue.distance === 'medium') offset -= 1.5;
+  }
+  return offset;
+}
+
+function prepareLeveledVoEntry(cue, wavPath, tmpDir, from, spaceAssets) {
   const speaker = cue.speaker || EP01_LINE_SPEAKERS[cue.lineId] || 'UNKNOWN';
   const fxFilters = [...getVoFxFilters(cue.fx)];
   if (speaker === 'KAEL') {
@@ -127,7 +266,56 @@ function prepareLeveledVoEntry(cue, wavPath, tmpDir, from) {
     fxFilters.push('highshelf=f=4000:t=q:w=0.7:g=-2', 'deesser=i=0.25:m=0.4:f=0.5:s=o');
   }
 
-  const postFxLufs = measureLufsWithFilters(wavPath, fxFilters);
+  const space = cue.space || 'none';
+  if (space === 'shop') {
+    // Small cluttered room warmth
+    fxFilters.push('equalizer=f=240:t=q:w=1.2:g=2.0');
+  } else if (space === 'alley' && (cue.distance === 'wide' || cue.distance === 'medium')) {
+    // Gentle HF roll-off above ~8 kHz for wide/medium shots
+    fxFilters.push('highshelf=f=8000:t=q:w=0.7:g=-5.0');
+  }
+
+  const spaceWavPath = path.join(tmpDir, `vo_space_${cue.lineId}.wav`);
+  const irPath = spaceAssets.irs[space] || null;
+  if (irPath) {
+    const wetGain = space === 'shop' ? '0.10' : '1.0';
+    const preChain = fxFilters.length > 0 ? `${fxFilters.join(',')},` : '';
+    const fc = `[0:a]aformat=channel_layouts=stereo,${preChain}anull[dry];[dry][1:a]afir=dry=1.0:wet=${wetGain}:irnorm=-1:irgain=1.0[out]`;
+    runFfmpeg([
+      '-i',
+      wavPath,
+      '-i',
+      irPath,
+      '-filter_complex',
+      fc,
+      '-map',
+      '[out]',
+      '-ar',
+      String(SAMPLE_RATE),
+      '-ac',
+      '2',
+      '-c:a',
+      'pcm_s24le',
+      spaceWavPath,
+    ]);
+  } else {
+    const chain = fxFilters.length > 0 ? fxFilters : ['anull'];
+    runFfmpeg([
+      '-i',
+      wavPath,
+      '-af',
+      chain.join(','),
+      '-ar',
+      String(SAMPLE_RATE),
+      '-ac',
+      '2',
+      '-c:a',
+      'pcm_s24le',
+      spaceWavPath,
+    ]);
+  }
+
+  const postFxLufs = getIntegratedLufs(spaceWavPath);
   const offsetDb = getVoOffsetDb(cue, speaker);
   const targetLufs = VO_TARGET_LUFS + offsetDb;
   let gainDb = 0;
@@ -136,24 +324,49 @@ function prepareLeveledVoEntry(cue, wavPath, tmpDir, from) {
   }
 
   const leveledWavPath = path.join(tmpDir, `vo_leveled_${cue.lineId}.wav`);
-  const chain = [
-    ...fxFilters,
+  const levelChain = [
     `volume=${gainDb.toFixed(2)}dB`,
     `alimiter=limit=${VO_TRUE_PEAK_LIMIT}:attack=5:release=50:level=disabled`,
   ];
-  runFfmpeg([
-    '-i',
-    wavPath,
-    '-af',
-    chain.join(','),
-    '-ar',
-    String(SAMPLE_RATE),
-    '-ac',
-    '2',
-    '-c:a',
-    'pcm_s24le',
-    leveledWavPath,
-  ]);
+
+  if (space === 'alley') {
+    const dur = getWavDuration(spaceWavPath);
+    const bleedPath = path.join(tmpDir, `vo_rain_bleed_${cue.lineId}.wav`);
+    renderAmbience('rain_wash', Math.max(0.2, dur), bleedPath);
+    const fadeOutSt = Math.max(0, dur - 0.04);
+    const bleedFilter = `[0:a]${levelChain.join(',')}[v];[1:a]atrim=0:${dur.toFixed(4)},afade=t=in:st=0:d=0.04,afade=t=out:st=${fadeOutSt.toFixed(4)}:d=0.04,volume=-28dB[rb];[v][rb]amix=inputs=2:duration=first:normalize=0[out]`;
+    runFfmpeg([
+      '-i',
+      spaceWavPath,
+      '-i',
+      bleedPath,
+      '-filter_complex',
+      bleedFilter,
+      '-map',
+      '[out]',
+      '-ar',
+      String(SAMPLE_RATE),
+      '-ac',
+      '2',
+      '-c:a',
+      'pcm_s24le',
+      leveledWavPath,
+    ]);
+  } else {
+    runFfmpeg([
+      '-i',
+      spaceWavPath,
+      '-af',
+      levelChain.join(','),
+      '-ar',
+      String(SAMPLE_RATE),
+      '-ac',
+      '2',
+      '-c:a',
+      'pcm_s24le',
+      leveledWavPath,
+    ]);
+  }
 
   return {
     wavPath: leveledWavPath,
@@ -165,6 +378,7 @@ function prepareLeveledVoEntry(cue, wavPath, tmpDir, from) {
     fx: 'none',
     lineId: cue.lineId,
     speaker,
+    space,
     postFxLufs,
     targetLufs,
     levelGainDb: gainDb,
@@ -286,6 +500,36 @@ function mixStem(entries, dur, outWav) {
   return true;
 }
 
+function buildEnvelopeFilters(windows, dur, isVacuum) {
+  if (windows.length === 0) return [];
+  const filters = ['asetnsamples=n=256'];
+  for (const win of windows) {
+    const fi = Math.max(0, win.fadeIn);
+    const fo = Math.max(0, win.fadeOut);
+    const a = Math.max(0, win.s0 - fi);
+    const b = Math.min(dur, win.s1 + fo);
+    const d = isVacuum ? 0 : Math.pow(10, win.dipDb / 20);
+    const dStr = d.toFixed(6);
+
+    let afterS1 = '1';
+    if (b > win.s1) {
+      const upExpr = `${dStr}+(1-${dStr})*(t-${win.s1.toFixed(4)})/${(b - win.s1).toFixed(4)}`;
+      afterS1 = `if(lt(t,${b.toFixed(4)}),${upExpr},1)`;
+    }
+
+    const fromS0 = `if(lt(t,${win.s1.toFixed(4)}),${dStr},${afterS1})`;
+    let expr;
+    if (win.s0 > a) {
+      const downExpr = `1-(1-${dStr})*(t-${a.toFixed(4)})/${(win.s0 - a).toFixed(4)}`;
+      expr = `if(lt(t,${a.toFixed(4)}),1,if(lt(t,${win.s0.toFixed(4)}),${downExpr},${fromS0}))`;
+    } else {
+      expr = `if(lt(t,${win.s0.toFixed(4)}),1,${fromS0})`;
+    }
+    filters.push(`volume='${expr}':eval=frame`);
+  }
+  return filters;
+}
+
 function collectBedEntries(cuesList, from, to, tmpDir, prefix) {
   const entries = [];
   const { ambience } = listRecipes();
@@ -335,8 +579,36 @@ function main() {
     // 1. Ambience beds -> stem_beds.wav
     const bedEntries = collectBedEntries(cues.ambience, from, to, tmpDir, 'bed');
 
-    // 2. Music cues -> stem_music.wav
-    const musicEntries = collectBedEntries(cues.music, from, to, tmpDir, 'music');
+    // 2. Music cues -> stem_music.wav (or external --music stem)
+    const musicWav = path.join(tmpDir, 'stem_music.wav');
+    let musicEntries = [];
+    let hasMusic = false;
+    if (opts.musicFile) {
+      if (!fs.existsSync(opts.musicFile)) {
+        throw new Error(`External music file not found: ${opts.musicFile}`);
+      }
+      runFfmpeg([
+        '-ss',
+        from.toFixed(4),
+        '-t',
+        dur.toFixed(4),
+        '-i',
+        opts.musicFile,
+        '-af',
+        `aresample=${SAMPLE_RATE},apad=whole_dur=${dur.toFixed(4)},atrim=0:${dur.toFixed(4)}`,
+        '-ar',
+        String(SAMPLE_RATE),
+        '-ac',
+        '2',
+        '-c:a',
+        'pcm_s24le',
+        musicWav,
+      ]);
+      hasMusic = true;
+    } else {
+      musicEntries = collectBedEntries(cues.music, from, to, tmpDir, 'music');
+      hasMusic = mixStem(musicEntries, dur, musicWav);
+    }
 
     // 3. One-shot SFX -> stem_sfx.wav
     const sfxEntries = [];
@@ -365,24 +637,27 @@ function main() {
     // 4. Optional VO lines -> stem_vo.wav (skip with warning if wav missing)
     const voEntries = [];
     if (!opts.noVo) {
+      const spaceAssets = {
+        irs: {
+          shop: generateSpaceIr('shop', path.join(tmpDir, 'ir_shop.wav')),
+          alley: generateSpaceIr('alley', path.join(tmpDir, 'ir_alley.wav')),
+        },
+      };
       const voDir = path.resolve(REPO_ROOT, cues.voDir || path.join(__dirname, 'vo'));
       (cues.vo || []).forEach((cue) => {
         if (cue.t < from || cue.t >= to) return;
-        const wavPath = path.join(voDir, `${cue.lineId}.wav`);
+        const wavPath = opts.voOverrides[cue.lineId] || path.join(voDir, `${cue.lineId}.wav`);
         if (!fs.existsSync(wavPath)) {
           console.warn(`[WARN] Missing VO file, skipping: ${wavPath}`);
           return;
         }
 
-        voEntries.push(prepareLeveledVoEntry(cue, wavPath, tmpDir, from));
+        voEntries.push(prepareLeveledVoEntry(cue, wavPath, tmpDir, from, spaceAssets));
       });
     }
 
     const bedsWav = path.join(tmpDir, 'stem_beds.wav');
     const hasBeds = mixStem(bedEntries, dur, bedsWav);
-
-    const musicWav = path.join(tmpDir, 'stem_music.wav');
-    const hasMusic = mixStem(musicEntries, dur, musicWav);
 
     const sfxWav = path.join(tmpDir, 'stem_sfx.wav');
     const hasSfx = mixStem(sfxEntries, dur, sfxWav);
@@ -426,10 +701,41 @@ function main() {
       voIdx = inputIdx++;
     }
 
+    const dipWindows = [];
+    const vacuumWindows = [];
+    for (const sil of cues.silences || []) {
+      const s0 = Math.max(sil.start, from) - from;
+      const s1 = Math.min(sil.end, to) - from;
+      if (s1 <= s0) continue;
+      const mode = sil.mode || 'dip';
+      if (mode === 'vacuum') {
+        vacuumWindows.push({
+          s0,
+          s1,
+          fadeIn: sil.fadeIn ?? 0,
+          fadeOut: sil.fadeOut ?? 0,
+          dipDb: -Infinity,
+        });
+      } else {
+        dipWindows.push({
+          s0,
+          s1,
+          fadeIn: sil.fadeIn ?? 0.08,
+          fadeOut: sil.fadeOut ?? 0.08,
+          dipDb: sil.dipDb ?? -16,
+        });
+      }
+    }
+
     if (inputIdx === 0) {
       args.push('-f', 'lavfi', '-i', `anullsrc=r=${SAMPLE_RATE}:cl=stereo:d=${dur.toFixed(4)}`);
       filterParts.push('[0:a]anull[pre]');
     } else {
+      let bedsLabel = hasBeds ? `[${bedsIdx}:a]` : null;
+      let musicLabel = hasMusic ? `[${musicIdx}:a]` : null;
+      let sfxLabel = hasSfx ? `[${sfxIdx}:a]` : null;
+      let voLabel = hasVo ? `[${voIdx}:a]` : null;
+
       if (hasVo && (hasBeds || hasMusic)) {
         const duckTargets = (hasBeds ? 1 : 0) + (hasMusic ? 1 : 0);
         if (duckTargets === 2) {
@@ -440,29 +746,43 @@ function main() {
           filterParts.push(
             `[${musicIdx}:a][vo_sc_m]sidechaincompress=threshold=0.025:ratio=4:attack=45:release=200[music_d]`,
           );
-          mixInputs.push('[beds_d]', '[music_d]', '[vo_out]');
+          bedsLabel = '[beds_d]';
+          musicLabel = '[music_d]';
+          voLabel = '[vo_out]';
         } else {
           filterParts.push(`[${voIdx}:a]asplit=2[vo_out][vo_sc]`);
           if (hasBeds) {
             filterParts.push(
               `[${bedsIdx}:a][vo_sc]sidechaincompress=threshold=0.025:ratio=4:attack=45:release=200[beds_d]`,
             );
-            mixInputs.push('[beds_d]');
+            bedsLabel = '[beds_d]';
           }
           if (hasMusic) {
             filterParts.push(
               `[${musicIdx}:a][vo_sc]sidechaincompress=threshold=0.025:ratio=4:attack=45:release=200[music_d]`,
             );
-            mixInputs.push('[music_d]');
+            musicLabel = '[music_d]';
           }
-          mixInputs.push('[vo_out]');
+          voLabel = '[vo_out]';
         }
-      } else {
-        if (hasBeds) mixInputs.push(`[${bedsIdx}:a]`);
-        if (hasMusic) mixInputs.push(`[${musicIdx}:a]`);
-        if (hasVo) mixInputs.push(`[${voIdx}:a]`);
       }
-      if (hasSfx) mixInputs.push(`[${sfxIdx}:a]`);
+
+      if (dipWindows.length > 0) {
+        const dipChain = buildEnvelopeFilters(dipWindows, dur, false).join(',');
+        if (musicLabel) {
+          filterParts.push(`${musicLabel}${dipChain}[music_dip]`);
+          musicLabel = '[music_dip]';
+        }
+        if (sfxLabel) {
+          filterParts.push(`${sfxLabel}${dipChain}[sfx_dip]`);
+          sfxLabel = '[sfx_dip]';
+        }
+      }
+
+      if (bedsLabel) mixInputs.push(bedsLabel);
+      if (musicLabel) mixInputs.push(musicLabel);
+      if (voLabel) mixInputs.push(voLabel);
+      if (sfxLabel) mixInputs.push(sfxLabel);
 
       if (mixInputs.length === 1) {
         filterParts.push(`${mixInputs[0]}anull[pre]`);
@@ -473,18 +793,10 @@ function main() {
       }
     }
 
-    // Apply explicit silence windows
-    const silenceFilters = [];
-    for (const sil of cues.silences || []) {
-      const s0 = Math.max(sil.start, from) - from;
-      const s1 = Math.min(sil.end, to) - from;
-      if (s1 > s0) {
-        silenceFilters.push(`volume=enable='between(t,${s0.toFixed(4)},${s1.toFixed(4)})':volume=0`);
-      }
-    }
-
+    // Apply explicit vacuum windows to the full mix
+    const vacuumFilters = buildEnvelopeFilters(vacuumWindows, dur, true);
     const preMasterWav = path.join(tmpDir, 'pre_master.wav');
-    const preChain = silenceFilters.length > 0 ? silenceFilters.join(',') : 'anull';
+    const preChain = vacuumFilters.length > 0 ? vacuumFilters.join(',') : 'anull';
     filterParts.push(`[pre]${preChain},apad=whole_dur=${dur.toFixed(4)},atrim=0:${dur.toFixed(4)}[pre_sil]`);
 
     runFfmpeg([
@@ -566,7 +878,7 @@ function main() {
     }
 
     console.log(
-      `Built EP01 audio [${from.toFixed(2)}s..${to.toFixed(2)}s] -> ${opts.out} (beds=${bedEntries.length}, music=${musicEntries.length}, sfx=${sfxEntries.length}, vo=${voEntries.length}, gain=${gainDb.toFixed(2)}dB)`,
+      `Built EP01 audio [${from.toFixed(2)}s..${to.toFixed(2)}s] -> ${opts.out} (beds=${bedEntries.length}, music=${opts.musicFile ? 'external' : musicEntries.length}, sfx=${sfxEntries.length}, vo=${voEntries.length}, gain=${gainDb.toFixed(2)}dB)`,
     );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

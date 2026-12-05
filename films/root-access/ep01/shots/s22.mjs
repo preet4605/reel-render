@@ -1,7 +1,9 @@
 /**
  * S22 · 0:50.9–0:52.5 (48 f) · CU · White Hatch Unseals
  * Behind the grunts, a sleek sterile white hatch (#F4F7FA) on the transport
- * unseals; cold white pressurized vapor spills onto black wet asphalt.
+ * unseals; red warning strips pulse along the frame, pressurized steam jets burst
+ * from the seal edges before the hatch jolts and lifts with heavy ease-in,
+ * spilling cold white vapor onto black wet asphalt.
  * Layers: vapor (1.6x), hatch (1.0x), alley (0.4x).
  * TransitionOut: steamWipe:8f (vapor rolls to fill lower frame).
  */
@@ -22,7 +24,7 @@ import * as rainAlley from '../../assets/envs/rain_alley.mjs';
 import * as hoverTransport from '../../assets/props/hover_transport.mjs';
 import * as rainSystem from '../../assets/fx/rain_system.mjs';
 import * as steamFrost from '../../assets/fx/steam_and_frost.mjs';
-import { ease, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { ease, handheldShake, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
 
 export const meta = {
   id: 'S22',
@@ -55,11 +57,116 @@ function drawWarningStripes(ctx, x, y, w, h, stripeW = 28) {
   });
 }
 
+function hatchSlideOffset(f) {
+  if (f < 10) return 0;
+  if (f < 14) {
+    // Short mechanical jolt downward as hydraulic latches release (f10..f13)
+    const joltSeq = [10, 15, 7, 11];
+    return joltSeq[f - 10] ?? 10;
+  }
+  // Heavy ease-in lift (f14..f42)
+  const u = clamp01((f - 14) / 28);
+  const heavyEase = 0.72 * ease(u, 'easeInCubic') + 0.28 * ease(u, 'easeInQuad');
+  return lerp(11, -560, heavyEase);
+}
+
+function drawWarningLightStrips(ctx, t) {
+  const pulse = 0.28 + 0.72 * Math.pow(0.5 + 0.5 * Math.sin(t * 15.0), 1.5);
+
+  withCleanCtx(ctx, () => {
+    ctx.globalCompositeOperation = 'lighter';
+
+    // Left & right vertical warning light strips along the hatch frame
+    const stripCoords = [
+      { x: 126, y: 390, w: 12, h: 720 },
+      { x: 942, y: 390, w: 12, h: 720 },
+      { x: 200, y: 314, w: 680, h: 12 },
+    ];
+    for (const s of stripCoords) {
+      ctx.fillStyle = hexToRgba(PALETTE.WARDEN_RED, 0.35 + 0.65 * pulse);
+      ctx.fillRect(s.x, s.y, s.w, s.h);
+      ctx.fillStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, 0.35 * pulse);
+      ctx.fillRect(s.x + 2, s.y + 2, Math.max(2, s.w - 4), Math.max(2, s.h - 4));
+    }
+
+    // Pulsing red glow halos along the jambs and lintel
+    for (const gy of [460, 740, 1020]) {
+      drawGlow(ctx, 132, gy, 150, PALETTE.ALERT_RED, 0.52 * pulse);
+      drawGlow(ctx, 948, gy, 150, PALETTE.ALERT_RED, 0.52 * pulse);
+    }
+    drawGlow(ctx, 540, 320, 240, PALETTE.ALERT_RED, 0.45 * pulse);
+  });
+}
+
+function drawSealBurstJets(ctx, f, t, seed) {
+  if (f < 5 || f > 24) return;
+  const burstIn = clamp01((f - 5) / 3);
+  const burstOut = 1 - clamp01((f - 14) / 10);
+  const strength = burstIn * burstOut;
+  if (strength <= 0.01) return;
+
+  const rng = mulberry32(hashSeed(seed, 's22_seal_jets'));
+  withCleanCtx(ctx, () => {
+    ctx.globalCompositeOperation = 'lighter';
+
+    // Side seal jets shooting horizontally from left (x=145) & right (x=935) seams
+    const jetYs = [520, 740, 960, 1180];
+    for (let i = 0; i < jetYs.length; i++) {
+      const jy = jetYs[i];
+      const reach = (110 + 180 * burstIn + (f - 5) * 14) * (0.85 + rng() * 0.3);
+
+      // Left jet
+      const gL = ctx.createLinearGradient(148, jy, 148 - reach, jy);
+      gL.addColorStop(0, hexToRgba(PALETTE.PURE_WHITE, 0.85 * strength));
+      gL.addColorStop(0.45, hexToRgba(PALETTE.SLIT_WHITE, 0.48 * strength));
+      gL.addColorStop(1, hexToRgba(PALETTE.ROOT_CYAN_PALE, 0));
+      ctx.fillStyle = gL;
+      ctx.beginPath();
+      ctx.moveTo(148, jy - 10);
+      ctx.lineTo(148 - reach, jy - 46 - 16 * Math.sin(t * 18 + i));
+      ctx.lineTo(148 - reach, jy + 46 + 16 * Math.cos(t * 16 + i));
+      ctx.lineTo(148, jy + 10);
+      ctx.closePath();
+      ctx.fill();
+
+      // Right jet
+      const gR = ctx.createLinearGradient(932, jy, 932 + reach, jy);
+      gR.addColorStop(0, hexToRgba(PALETTE.PURE_WHITE, 0.85 * strength));
+      gR.addColorStop(0.45, hexToRgba(PALETTE.SLIT_WHITE, 0.48 * strength));
+      gR.addColorStop(1, hexToRgba(PALETTE.ROOT_CYAN_PALE, 0));
+      ctx.fillStyle = gR;
+      ctx.beginPath();
+      ctx.moveTo(932, jy - 10);
+      ctx.lineTo(932 + reach, jy - 46 - 16 * Math.cos(t * 17 + i));
+      ctx.lineTo(932 + reach, jy + 46 + 16 * Math.sin(t * 19 + i));
+      ctx.lineTo(932, jy + 10);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Bottom seal pressurized blast shooting down/outward before the hatch lifts
+    for (let k = 0; k < 10; k++) {
+      const bx = 200 + k * 75 + (rng() - 0.5) * 24;
+      const spread = (bx - 540) * 0.45 * burstIn;
+      const by = 1340 + (45 + rng() * 110) * burstIn + (f - 5) * 8;
+      const rad = (52 + rng() * 58) * (0.5 + 0.7 * burstIn);
+      const gB = ctx.createRadialGradient(bx + spread, by, 0, bx + spread, by, rad);
+      gB.addColorStop(0, hexToRgba(PALETTE.PURE_WHITE, 0.58 * strength));
+      gB.addColorStop(0.55, hexToRgba(PALETTE.SLIT_WHITE, 0.28 * strength));
+      gB.addColorStop(1, hexToRgba(PALETTE.SLIT_WHITE, 0));
+      ctx.fillStyle = gB;
+      ctx.beginPath();
+      ctx.arc(bx + spread, by, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+}
+
 function drawWhiteHatchCloseUp(ctx, f, t) {
-  // Pneumatic locks disengage at f6; hatch slides upward f10..f28
-  const lockU = ease(clamp01((f - 6) / 5), 'easeOutCubic');
-  const openU = ease(clamp01((f - 10) / 18), 'easeInOutCubic');
-  const slideY = -openU * 520;
+  // Pneumatic locks disengage at f6..f10; jolt at f10..f13; heavy ease-in lift at f14..f42
+  const lockU = ease(clamp01((f - 6) / 4), 'easeOutCubic');
+  const slideY = hatchSlideOffset(f);
+  const openU = clamp01(-slideY / 560);
 
   // Transport hull backing frame (1.0x)
   ctx.fillStyle = PALETTE.RAIN_BG;
@@ -83,8 +190,8 @@ function drawWhiteHatchCloseUp(ctx, f, t) {
 
   // Interior cold sterile backlight glowing as hatch rises
   if (openU > 0.02) {
-    drawGlow(ctx, 540, 1120, 460, PALETTE.SLIT_WHITE, 0.42 * openU);
-    drawGlow(ctx, 540, 1240, 280, PALETTE.ROOT_CYAN_PALE, 0.22 * openU);
+    drawGlow(ctx, 540, 1120, 460, PALETTE.SLIT_WHITE, 0.45 * openU);
+    drawGlow(ctx, 540, 1240, 280, PALETTE.ROOT_CYAN_PALE, 0.25 * openU);
   }
 
   // Sliding sterile white hatch door (#F4F7FA) with panel seams & bevels
@@ -181,23 +288,22 @@ function drawWhiteHatchCloseUp(ctx, f, t) {
     // Pneumatic side locks (retract outward at f6..f10)
     const boltRetract = lockU * 46;
     for (const yBolt of [620, 1060]) {
-      // Left bolt
       ctx.fillStyle = PALETTE.SHOP_STEEL;
       ctx.fillRect(115 - boltRetract, yBolt, 85, 34);
       ctx.strokeStyle = PALETTE.INK_BLACK;
       ctx.lineWidth = 4;
       ctx.strokeRect(115 - boltRetract, yBolt, 85, 34);
-      // Right bolt
       ctx.fillRect(880 + boltRetract, yBolt, 85, 34);
       ctx.strokeRect(880 + boltRetract, yBolt, 85, 34);
     }
 
-    // Center seam & status LED (amber -> white-cyan on unseal)
-    ctx.fillStyle = lockU > 0.5 ? PALETTE.SLIT_WHITE : PALETTE.WARDEN_RED;
+    // Center seam & status LED (pulsing red -> white-cyan on unseal)
+    const ledColor = lockU > 0.5 ? PALETTE.SLIT_WHITE : PALETTE.WARDEN_RED;
+    ctx.fillStyle = ledColor;
     ctx.beginPath();
     ctx.arc(540, 1210, 12, 0, Math.PI * 2);
     ctx.fill();
-    drawGlow(ctx, 540, 1210, 48, lockU > 0.5 ? PALETTE.SLIT_WHITE : PALETTE.WARDEN_RED, 0.7);
+    drawGlow(ctx, 540, 1210, 56, ledColor, 0.75 + 0.25 * Math.sin(t * 14));
   });
 
   // Outer armored transport bezel framing the hatch (with panel seams & recessed jambs)
@@ -277,15 +383,18 @@ function drawWhiteHatchCloseUp(ctx, f, t) {
   ctx.strokeRect(145, 360, 790, 990);
   ctx.strokeRect(120, 335, 840, 1030);
 
+  // Pulsing red warning light strips along the frame (active from f0)
+  drawWarningLightStrips(ctx, t);
+
   // Specular highlights on wet white ceramic
   ctx.fillStyle = hexToRgba(PALETTE.PURE_WHITE, 0.36 + 0.08 * Math.sin(t * 5));
   ctx.fillRect(160, 380, 14, 920);
 }
 
 function drawPressurizedVaporRoll(ctx, f, t, seed) {
-  if (f < 8) return;
-  const spillU = ease(clamp01((f - 8) / 22), 'easeOutCubic');
-  const rollU = ease(clamp01((f - 28) / 19), 'easeInOutCubic');
+  if (f < 5) return;
+  const spillU = ease(clamp01((f - 5) / 24), 'easeOutCubic');
+  const rollU = ease(clamp01((f - 26) / 21), 'easeInOutCubic');
 
   // Steam & frost base jet
   steamFrost.draw(ctx, {
@@ -293,7 +402,7 @@ function drawPressurizedVaporRoll(ctx, f, t, seed) {
     y: 1350,
     width: W,
     height: H,
-    scale: 3.1 * (0.4 + 0.6 * spillU),
+    scale: 3.1 * (0.42 + 0.58 * spillU),
     state: 'boiler_fog',
     pose: 'idle',
     t: t * 1.5,
@@ -327,7 +436,7 @@ function drawPressurizedVaporRoll(ctx, f, t, seed) {
       const fogGrad = ctx.createLinearGradient(0, 920, 0, H);
       fogGrad.addColorStop(0, hexToRgba(PALETTE.SYSTEM_WHITE, 0));
       fogGrad.addColorStop(0.45, hexToRgba(PALETTE.SYSTEM_WHITE, 0.42 * rollU));
-      fogGrad.addColorStop(1, hexToRgba(PALETTE.PURE_WHITE, 0.78 * rollU));
+      fogGrad.addColorStop(1, hexToRgba(PALETTE.PURE_WHITE, 0.8 * rollU));
       ctx.fillStyle = fogGrad;
       ctx.fillRect(0, 920, W, H - 920);
     }
@@ -342,11 +451,18 @@ export function draw(ctx, f, env) {
   // Cadence: 1s (vapor/hatch), 2s (puddle)
   const f2 = kit.camera_fx.onTwos(f, 2);
 
-  // Contract: 85mm locked slow push 1.00 -> 1.03 linear
+  // Low-angle slow push-in (12% zoom) + upward tilt + seal-break rumble shake (f6..f18)
+  const uCam = ease(clamp01(f / 47), 'easeInOutQuad');
+  let rumbleAmp = 0;
+  if (f >= 6 && f <= 18) {
+    rumbleAmp = 6.5 * (1 - (f - 6) / 12);
+  }
+  const rumble = handheldShake(t, rumbleAmp, 14.0, seed + 31);
+
   const cam = {
-    x: 0,
-    y: 0,
-    zoom: lerp(1.0, 1.03, clamp01(f / 47)),
+    x: rumble.x,
+    y: lerp(28, -22, uCam) + rumble.y,
+    zoom: lerp(1.0, 1.12, uCam),
     dutchDeg: 0,
   };
 
@@ -391,7 +507,7 @@ export function draw(ctx, f, env) {
       ctx.fillStyle = asphaltGrad;
       ctx.fillRect(0, 1340, W, H - 1340);
 
-      const spillU = ease(clamp01((f - 10) / 18), 'easeInOutCubic');
+      const spillU = clamp01(-hatchSlideOffset(f) / 560);
       if (spillU > 0.02) {
         withCleanCtx(ctx, () => {
           const spillGrad = ctx.createLinearGradient(540, 1340, 540, H);
@@ -415,31 +531,31 @@ export function draw(ctx, f, env) {
         x: 540,
         y: 1520,
         frame: f2,
-        at: 10,
+        at: 2,
         radius: 220,
         count: 5,
         seed: seed + 7,
         color: PALETTE.SLIT_WHITE,
       });
 
-      // 3. Rain: f0-f5 dead stillness (quiver_halt), then 1s rain streaks
-      const rainState = f <= 5 ? 'quiver_halt' : 'falling_3layer';
+      // 3. Continuous rain streaks from f0
       rainSystem.drawRainLayer(ctx, 'mid', { x: 0, y: 0, w: W, h: H }, {
-        state: rainState,
+        state: 'falling_3layer',
         pose: 'heavy',
-        t: f <= 5 ? 0 : t,
+        t,
         seed,
         cam,
       });
 
-      // 4. Pressurized vapor (1.6x) rolling toward lens
+      // 4. Pressurized steam jets from seal edges (f5..f24) + rolling vapor (1.6x)
+      drawSealBurstJets(ctx, f, t, seed);
       drawPressurizedVaporRoll(ctx, f, t, seed);
 
       // Foreground rain streaks across hatch & steam
       rainSystem.drawRainLayer(ctx, 'fg', { x: 0, y: 0, w: W, h: H }, {
-        state: rainState,
+        state: 'falling_3layer',
         pose: 'heavy',
-        t: f <= 5 ? 0 : t,
+        t,
         seed: seed + 13,
         cam,
       });

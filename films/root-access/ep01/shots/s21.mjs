@@ -10,16 +10,12 @@ import {
   clamp01,
   drawGlow,
   drawSoftShadow,
-  hashSeed,
   hexToRgba,
   lerp,
-  mulberry32,
   withCleanCtx,
 } from '../../assets/core.mjs';
 import * as rainAlley from '../../assets/envs/rain_alley.mjs';
 import * as rainSystem from '../../assets/fx/rain_system.mjs';
-import * as gruntsChar from '../../assets/characters/grunts.mjs';
-import * as kaelChar from '../../assets/characters/kael.mjs';
 import {
   ease,
   handheldShake,
@@ -66,42 +62,546 @@ function getKaelMouth(env, f) {
   return shapes[idx];
 }
 
+function drawCapsuleLimb(ctx, ax, ay, bx, by, rA, rB, fill, shadow, rimColor, outline = PALETTE.INK_BLACK, lw = 5) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len = Math.hypot(dx, dy) || 1;
+  const ang = Math.atan2(dy, dx);
+  const nx = -dy / len;
+  const ny = dx / len;
+
+  const traceCapsule = (ox = 0, oy = 0) => {
+    ctx.beginPath();
+    ctx.moveTo(ax + ox + nx * rA, ay + oy + ny * rA);
+    ctx.lineTo(bx + ox + nx * rB, by + oy + ny * rB);
+    ctx.arc(bx + ox, by + oy, rB, ang + Math.PI / 2, ang - Math.PI / 2, true);
+    ctx.lineTo(ax + ox - nx * rA, ay + oy - ny * rA);
+    ctx.arc(ax + ox, ay + oy, rA, ang - Math.PI / 2, ang + Math.PI / 2, true);
+    ctx.closePath();
+  };
+
+  withCleanCtx(ctx, () => {
+    traceCapsule(0, 0);
+    ctx.fillStyle = fill;
+    ctx.fill();
+
+    // Cel shadow along lower-left side
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = shadow;
+    ctx.beginPath();
+    ctx.rect(Math.min(ax, bx) - 80, Math.min(ay, by) - 80, Math.abs(dx) + 160, Math.abs(dy) + 160);
+    ctx.moveTo(ax + nx * rA - 8, ay + ny * rA - 5);
+    ctx.lineTo(bx + nx * rB - 8, by + ny * rB - 5);
+    ctx.arc(bx - 8, by - 5, rB, ang + Math.PI / 2, ang - Math.PI / 2, true);
+    ctx.lineTo(ax - nx * rA - 8, ay - ny * rA - 5);
+    ctx.arc(ax - 8, ay - 5, rA, ang - Math.PI / 2, ang + Math.PI / 2, true);
+    ctx.fill('evenodd');
+
+    if (rimColor) {
+      ctx.strokeStyle = hexToRgba(rimColor, 0.55);
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(ax + nx * (rA - 2), ay + ny * (rA - 2));
+      ctx.lineTo(bx + nx * (rB - 2), by + ny * (rB - 2));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    traceCapsule(0, 0);
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = lw;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  });
+}
+
+function drawGruntBody(ctx, x, groundY, leanX, shoulderDrop, elbowPos, wristPos, t) {
+  const hipY = groundY - 560;
+  const shY = groundY - 940 + shoulderDrop;
+  const headX = x + 16 + leanX * 1.1;
+  const headY = groundY - 1085 + shoulderDrop;
+
+  const armor = PALETTE.GRUNT_ARMOR;
+  const shadow = PALETTE.GRUNT_ARMOR_SHADOW;
+  const rim = PALETTE.HEAT_ORANGE;
+
+  withCleanCtx(ctx, () => {
+    // Back (left) leg
+    drawCapsuleLimb(ctx, x - 62, hipY, x - 92, groundY - 270, 44, 34, shadow, PALETTE.ECLIPSE_BLACK, null);
+    drawCapsuleLimb(ctx, x - 92, groundY - 270, x - 98, groundY - 18, 34, 28, shadow, PALETTE.ECLIPSE_BLACK, null);
+    // Back boot
+    ctx.fillStyle = PALETTE.INK_BLACK;
+    ctx.beginPath();
+    ctx.roundRect(x - 142, groundY - 48, 92, 54, 12);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.ECLIPSE_BLACK;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // Back (left) arm braced down/back
+    drawCapsuleLimb(ctx, x - 118 + leanX * 0.6, shY + 18, x - 148 + leanX * 0.4, shY + 190, 32, 26, shadow, PALETTE.ECLIPSE_BLACK, null);
+    drawCapsuleLimb(ctx, x - 148 + leanX * 0.4, shY + 190, x - 122 + leanX * 0.3, shY + 355, 25, 22, shadow, PALETTE.ECLIPSE_BLACK, null);
+
+    // Front (right) leg planted forward for leverage
+    drawCapsuleLimb(ctx, x + 52, hipY, x + 76, groundY - 265, 48, 36, armor, shadow, rim);
+    drawCapsuleLimb(ctx, x + 76, groundY - 265, x + 64, groundY - 16, 36, 30, armor, shadow, rim);
+    // Knee pad
+    ctx.fillStyle = PALETTE.SHOP_STEEL;
+    ctx.beginPath();
+    ctx.roundRect(x + 42, groundY - 302, 66, 68, 12);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    // Front boot
+    ctx.fillStyle = armor;
+    ctx.beginPath();
+    ctx.roundRect(x + 24, groundY - 48, 112, 56, 12);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // Broad masculine V-torso leaning in toward Kael
+    ctx.beginPath();
+    ctx.moveTo(x - 138 + leanX, shY - 18);
+    ctx.lineTo(x + 148 + leanX, shY - 22);
+    ctx.lineTo(x + 92 + leanX * 0.35, hipY + 14);
+    ctx.lineTo(x - 88 + leanX * 0.35, hipY + 14);
+    ctx.closePath();
+    ctx.fillStyle = armor;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = shadow;
+    ctx.fillRect(x - 160, shY - 40, 175, 460);
+    ctx.strokeStyle = hexToRgba(rim, 0.52);
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(x + 146 + leanX, shY - 20);
+    ctx.lineTo(x + 90 + leanX * 0.35, hipY + 12);
+    ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // Heavy chest armor plate & shoulder pauldrons
+    ctx.fillStyle = PALETTE.SHOP_STEEL;
+    ctx.beginPath();
+    ctx.roundRect(x - 96 + leanX * 0.85, shY + 12, 204, 155, 16);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // Left & right massive pauldrons
+    for (const [px, pw] of [[x - 154 + leanX, 74], [x + 88 + leanX, 82]]) {
+      ctx.fillStyle = armor;
+      ctx.beginPath();
+      ctx.roundRect(px, shY - 34, pw, 86, 18);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.INK_BLACK;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+    }
+
+    // Utility belt
+    ctx.fillStyle = PALETTE.INK_BLACK;
+    ctx.beginPath();
+    ctx.roundRect(x - 94 + leanX * 0.35, hipY - 24, 192, 46, 8);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.SHOP_STEEL_LIGHT;
+    ctx.fillRect(x + 4 + leanX * 0.35, hipY - 16, 36, 30);
+
+    // Armored neck connecting torso to helmet
+    ctx.fillStyle = PALETTE.INK_BLACK;
+    ctx.beginPath();
+    ctx.roundRect(headX - 30, headY + 38, 60, shY - headY - 24, 10);
+    ctx.fill();
+
+    // Visored Helmet
+    ctx.fillStyle = armor;
+    ctx.beginPath();
+    ctx.roundRect(headX - 66, headY - 82, 134, 148, 32);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // Helmet antenna
+    ctx.strokeStyle = PALETTE.SHOP_STEEL_LIGHT;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(headX - 62, headY - 30);
+    ctx.lineTo(headX - 72, headY - 128);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.HEAT_AMBER;
+    ctx.beginPath();
+    ctx.arc(headX - 72, headY - 128, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Flat horizontal visor bar with paired amber dots
+    ctx.fillStyle = PALETTE.ECLIPSE_BLACK;
+    ctx.beginPath();
+    ctx.roundRect(headX - 38, headY - 24, 96, 34, 8);
+    ctx.fill();
+    const eyePulse = 0.88 + 0.12 * Math.sin(t * 7);
+    drawGlow(ctx, headX - 6, headY - 7, 22, PALETTE.HEAT_AMBER, 0.45 * eyePulse);
+    drawGlow(ctx, headX + 34, headY - 7, 22, PALETTE.HEAT_AMBER, 0.45 * eyePulse);
+    ctx.fillStyle = PALETTE.HEAT_AMBER;
+    ctx.beginPath();
+    ctx.arc(headX - 6, headY - 7, 7, 0, Math.PI * 2);
+    ctx.arc(headX + 34, headY - 7, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Right arm extending to Kael's collar (upper arm + forearm up to wrist)
+    const rShX = x + 128 + leanX;
+    const rShY = shY + 14;
+    drawCapsuleLimb(ctx, rShX, rShY, elbowPos.x, elbowPos.y, 35, 29, armor, shadow, rim);
+    drawCapsuleLimb(ctx, elbowPos.x, elbowPos.y, wristPos.x, wristPos.y, 29, 25, armor, shadow, rim);
+  });
+}
+
+function drawGruntGauntletOverCollar(ctx, wristPos, collarPos) {
+  const ang = Math.atan2(collarPos.y - wristPos.y, collarPos.x - wristPos.x);
+  withCleanCtx(ctx, () => {
+    ctx.translate(collarPos.x, collarPos.y);
+    ctx.rotate(ang);
+
+    // Heavy armored gauntlet cuff & fist clamping the collar
+    ctx.fillStyle = PALETTE.GRUNT_ARMOR;
+    ctx.beginPath();
+    ctx.roundRect(-42, -28, 66, 56, 12);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // Knuckle plates & curled fingers gripping over the yellow/dark collar
+    ctx.fillStyle = PALETTE.SHOP_STEEL;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.roundRect(-2 + i * 2, -24 + i * 12, 28, 11, 5);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.INK_BLACK;
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    }
+
+    // Thumb clamping from top
+    ctx.fillStyle = PALETTE.GRUNT_ARMOR;
+    ctx.beginPath();
+    ctx.roundRect(-14, -34, 30, 16, 7);
+    ctx.fill();
+    ctx.stroke();
+  });
+}
+
+function drawKaelHoisted(ctx, collarPos, wristPos, swayAngle, kickL, kickR, headTiltBack, mouth, blink, t) {
+  withCleanCtx(ctx, () => {
+    // Pivot Kael from the collar grab point so his body swings like a pendulum
+    ctx.translate(collarPos.x, collarPos.y);
+    ctx.rotate(swayAngle);
+
+    // Local coordinates relative to collar (collar is at [0, 0])
+    const neckX = 8;
+    const neckY = 12;
+    const shLX = -44;
+    const shLY = 42;
+    const shRX = 52;
+    const shRY = 46;
+    const hipY = 258;
+    const hipLX = -22;
+    const hipRX = 26;
+
+    // Legs kicking weakly (thigh -> knee -> shin -> boot)
+    const thighLen = 138;
+    const shinLen = 136;
+
+    const lThighA = Math.PI * 0.5 + kickL.hip;
+    const lKnX = hipLX + Math.cos(lThighA) * thighLen;
+    const lKnY = hipY + Math.sin(lThighA) * thighLen;
+    const lShinA = lThighA + kickL.knee;
+    const lFtX = lKnX + Math.cos(lShinA) * shinLen;
+    const lFtY = lKnY + Math.sin(lShinA) * shinLen;
+
+    const rThighA = Math.PI * 0.5 + kickR.hip;
+    const rKnX = hipRX + Math.cos(rThighA) * thighLen;
+    const rKnY = hipY + Math.sin(rThighA) * thighLen;
+    const rShinA = rThighA + kickR.knee;
+    const rFtX = rKnX + Math.cos(rShinA) * shinLen;
+    const rFtY = rKnY + Math.sin(rShinA) * shinLen;
+
+    // Draw legs
+    for (const [hx, kx, ky, fx, fy, isFront] of [
+      [hipLX, lKnX, lKnY, lFtX, lFtY, false],
+      [hipRX, rKnX, rKnY, rFtX, rFtY, true],
+    ]) {
+      const pant = isFront ? PALETTE.VAL_HOODIE : PALETTE.VAL_HOODIE_SHADOW;
+      drawCapsuleLimb(ctx, hx, hipY, kx, ky, 22, 18, pant, PALETTE.INK_BLACK, null, PALETTE.INK_BLACK, 4.5);
+      drawCapsuleLimb(ctx, kx, ky, fx, fy, 15, 13, PALETTE.SKIN_KAEL, PALETTE.SKIN_KAEL_SHADOW, null, PALETTE.INK_BLACK, 4.5);
+
+      // Muddy sneaker/boot
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.rotate(isFront ? kickR.knee * 0.4 : kickL.knee * 0.4);
+      ctx.fillStyle = PALETTE.SHOP_RUST;
+      ctx.beginPath();
+      ctx.roundRect(-34, -12, 54, 28, 9);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.INK_BLACK;
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.SYSTEM_SILVER;
+      ctx.fillRect(-30, 8, 46, 7);
+      ctx.restore();
+    }
+
+    // Yellow raincoat poncho (swaying slightly with body)
+    const hemSwing = swayAngle * -95 + Math.sin(t * 5.2) * 8;
+    ctx.beginPath();
+    ctx.moveTo(shLX - 18, shLY - 8);
+    ctx.lineTo(shRX + 22, shRY - 6);
+    ctx.lineTo(shRX + 54 + hemSwing * 0.5, hipY + 46);
+    ctx.lineTo(24 + hemSwing, hipY + 74);
+    ctx.lineTo(-4 + hemSwing, hipY + 44);
+    ctx.lineTo(-34 + hemSwing, hipY + 76);
+    ctx.lineTo(shLX - 44 + hemSwing * 0.5, hipY + 48);
+    ctx.closePath();
+    ctx.fillStyle = PALETTE.KAEL_PONCHO;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = PALETTE.KAEL_PONCHO_SHADOW;
+    ctx.fillRect(-130, 0, 125, 360);
+    ctx.restore();
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // Dark collar pulled up tight around neck
+    ctx.fillStyle = PALETTE.VAL_HOODIE_SHADOW;
+    ctx.beginPath();
+    ctx.roundRect(-38, -14, 84, 34, 10);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 4.5;
+    ctx.stroke();
+
+    // Courier satchel strap & pouch
+    ctx.strokeStyle = PALETTE.SHOP_RUST;
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(shRX - 10, shRY);
+    ctx.lineTo(-44 + hemSwing * 0.3, hipY - 12);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.COPPER_COLD;
+    ctx.beginPath();
+    ctx.roundRect(-64 + hemSwing * 0.3, hipY - 22, 48, 42, 7);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // Orange burn glow at neck port
+    const burnPulse = 0.78 + 0.22 * Math.sin(t * 14.0);
+    drawGlow(ctx, neckX - 10, neckY + 10, 88, PALETTE.HEAT_ORANGE, 0.72 * burnPulse);
+    drawGlow(ctx, neckX - 10, neckY + 10, 34, PALETTE.HEAT_WHITE_HOT, 0.45 * burnPulse);
+
+    // Head tilted back in held-breath terror (clear above the collar grip)
+    ctx.save();
+    ctx.translate(neckX + 10, neckY - 24);
+    ctx.rotate(headTiltBack);
+
+    // Yellow hood back
+    ctx.fillStyle = PALETTE.KAEL_PONCHO;
+    ctx.beginPath();
+    ctx.arc(4, -56, 66, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // Face
+    ctx.fillStyle = PALETTE.SKIN_KAEL;
+    ctx.beginPath();
+    ctx.ellipse(-6, -54, 48, 52, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 4.5;
+    ctx.stroke();
+
+    // Messy white-silver bangs
+    ctx.fillStyle = PALETTE.HAIR_KAEL;
+    ctx.beginPath();
+    ctx.moveTo(-52, -74);
+    ctx.lineTo(-34, -104);
+    ctx.lineTo(-10, -82);
+    ctx.lineTo(14, -106);
+    ctx.lineTo(38, -76);
+    ctx.lineTo(26, -58);
+    ctx.lineTo(4, -68);
+    ctx.lineTo(-16, -56);
+    ctx.lineTo(-36, -68);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // Eyes (wide terrified or squeezed in pain)
+    if (blink) {
+      ctx.strokeStyle = PALETTE.INK_BLACK;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-34, -56);
+      ctx.lineTo(-16, -56);
+      ctx.moveTo(4, -56);
+      ctx.lineTo(22, -56);
+      ctx.stroke();
+    } else {
+      for (const ex of [-25, 11]) {
+        ctx.fillStyle = PALETTE.PURE_WHITE;
+        ctx.beginPath();
+        ctx.ellipse(ex, -56, 11, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.INK_BLACK;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.INK_BLACK;
+        ctx.beginPath();
+        ctx.arc(ex - 2, -58, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Mouth (lipsynced)
+    ctx.fillStyle = PALETTE.WARDEN_CRIMSON;
+    ctx.strokeStyle = PALETTE.INK_BLACK;
+    ctx.lineWidth = 3;
+    if (mouth === 'closed' || mouth === 'M') {
+      ctx.beginPath();
+      ctx.moveTo(-18, -26);
+      ctx.lineTo(2, -24);
+      ctx.stroke();
+    } else if (mouth === 'O') {
+      ctx.beginPath();
+      ctx.ellipse(-8, -24, 9, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.ellipse(-8, -24, 14, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Compute Grunt's wrist in Kael's local rotated space so BOTH hands grip the wrist!
+    const dxW = wristPos.x - collarPos.x;
+    const dyW = wristPos.y - collarPos.y;
+    const cosA = Math.cos(-swayAngle);
+    const sinA = Math.sin(-swayAngle);
+    const lwX = dxW * cosA - dyW * sinA;
+    const lwY = dxW * sinA + dyW * cosA;
+
+    // Left arm (bandaged forearm) reaching up to grip the grunt's wrist
+    const lElX = (shLX + lwX) * 0.5 - 32;
+    const lElY = (shLY + lwY) * 0.5 + 26;
+    drawCapsuleLimb(ctx, shLX, shLY, lElX, lElY, 17, 14, PALETTE.KAEL_PONCHO, PALETTE.KAEL_PONCHO_SHADOW, null, PALETTE.INK_BLACK, 4);
+    drawCapsuleLimb(ctx, lElX, lElY, lwX - 8, lwY + 6, 14, 12, PALETTE.SYSTEM_SILVER, PALETTE.LAB_SHADOW, null, PALETTE.INK_BLACK, 4);
+
+    // Right arm reaching up to grip the grunt's wrist
+    const rElX = (shRX + lwX) * 0.5 + 34;
+    const rElY = (shRY + lwY) * 0.5 + 28;
+    drawCapsuleLimb(ctx, shRX, shRY, rElX, rElY, 17, 14, PALETTE.KAEL_PONCHO, PALETTE.KAEL_PONCHO_SHADOW, null, PALETTE.INK_BLACK, 4);
+    drawCapsuleLimb(ctx, rElX, rElY, lwX + 6, lwY - 4, 14, 12, PALETTE.SKIN_KAEL, PALETTE.SKIN_KAEL_SHADOW, null, PALETTE.INK_BLACK, 4);
+
+    // Both hands wrapped around the grunt's wrist
+    for (const [hx, hy] of [[lwX - 8, lwY + 6], [lwX + 6, lwY - 4]]) {
+      ctx.fillStyle = PALETTE.SKIN_KAEL;
+      ctx.beginPath();
+      ctx.ellipse(hx, hy, 17, 13, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.INK_BLACK;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+  });
+}
+
 export function draw(ctx, f, env) {
   const t = env.t;
   const seed = env.seed ?? 2101;
   const { kit, motion } = env;
 
-  // Cadence: 2s for hoist/kicks, 1s for rain/burn/camera
-  const f2 = kit.camera_fx.onTwos(f, 2);
-  const t2 = f2 / env.fps;
-
-  // Camera: closer/lower 35mm 4.5 px handheld + tilt-up following hoist f6..f28 + visible push-in
-  const shake = handheldShake(t, 4.5, 1.4, seed);
-  const drift = sway(t, 5, 4, 0.32, seed + 7);
-  const hoistU = ease(clamp01((f - 6) / 22), 'easeOutCubic');
-  const tiltUpY = lerp(-105, -185, hoistU);
-  const camZoom = lerp(1.22, 1.35, ease(clamp01(f / 83), 'easeInOutQuad'));
+  // Continuous 10% camera push-in + subtle handheld + hoist tilt-up (no frozen frames)
+  const shake = handheldShake(t, 4.0, 1.35, seed);
+  const drift = sway(t, 4.5, 3.5, 0.35, seed + 7);
+  const hoistU = ease(clamp01(f / 22), 'easeOutCubic');
+  const tiltUpY = lerp(-90, -155, hoistU);
+  const camZoom = lerp(1.16, 1.28, ease(clamp01(f / 83), 'easeInOutSine'));
 
   const cam = {
     x: shake.x + drift.x,
     y: tiltUpY + shake.y + drift.y,
     zoom: camZoom,
-    dutchDeg: lerp(0, -1.2, hoistU),
+    dutchDeg: lerp(0, -1.1, hoistU),
   };
 
-  // Choreo:
-  // f0-f8: gauntlet clamps collar, heels lift
-  // f9-f30: hoisted chest-high by f26, muddy boots kick weakly on 2s
-  // f31-f68: pure begging terror, free hand claws at wrist
-  // f69-f83: kicks slow, head hangs forward
-  const lift2U = ease(clamp01((f2 - 6) / 20), 'easeOutCubic');
-  const kaelLiftY = lerp(0, -235, lift2U);
-  const kickDecay = f >= 69 ? lerp(1.0, 0.22, clamp01((f - 69) / 14)) : 1.0;
-  const kickWave = Math.sin(t2 * 13.5) * 14 * kickDecay * clamp01((f2 - 8) / 6);
-  const headHang = f >= 69 ? lerp(0, 16, ease(clamp01((f - 69) / 14), 'easeInOutQuad')) : 0;
+  // Hoist & pendulum sway:
+  // Kael's feet lift ~15% of his height (~125-145 px) off the flooded street,
+  // with overshoot & damped pendulum settle + continuous tension micro-sway.
+  const liftRaw = ease(clamp01(f / 20), 'easeOutBack');
+  const kaelLiftY = lerp(55, 138, liftRaw) + Math.sin(t * 2.6) * 4;
+  const swayAngle =
+    Math.sin(Math.max(0, f - 6) * 0.17) * 0.13 * Math.exp(-Math.max(0, f - 6) * 0.025) +
+    Math.sin(t * 2.4) * 0.022;
 
-  const br = motion.breath(t2, { rate: 0.72, amp: 1.8 });
+  // 3 weak kicks with follow-through (f10..f28, f32..f52, f56..f76)
+  const kick1 = Math.sin(clamp01((f - 8) / 22) * Math.PI * 2) * 0.42;
+  const kick2 = Math.sin(clamp01((f - 30) / 22) * Math.PI * 2) * 0.34;
+  const kick3 = Math.sin(clamp01((f - 54) / 24) * Math.PI * 2) * 0.24;
+  const kickAmp = kick1 + kick2 + kick3;
+  const kickL = {
+    hip: 0.18 + kickAmp * 0.85 + Math.sin(t * 4.5) * 0.04,
+    knee: 0.32 - kickAmp * 0.65,
+  };
+  const kickR = {
+    hip: -0.14 - kickAmp * 0.78 - Math.sin(t * 4.5) * 0.04,
+    knee: 0.44 + kickAmp * 0.55,
+  };
+
+  // Head tilts back as he gasps/struggles
+  const headTiltBack = lerp(0.08, 0.28, ease(clamp01(f / 26), 'easeOutCubic')) + Math.sin(t * 3.1) * 0.03;
+
+  const br = motion.breath(t, { rate: 0.85, amp: 2.0 });
   const blk = motion.blink(t, seed + 19);
+
+  // Grunt leans in heavily as he hoists
+  const gruntX = 375;
+  const groundY = 1720;
+  const leanX = lerp(8, 28, hoistU) + Math.sin(t * 1.8) * 2.5;
+  const shoulderDrop = lerp(12, -8, hoistU) + br.shoulderY * 0.5;
+
+  // Collar & wrist world coordinates (locked together)
+  const collarPos = {
+    x: 642 + Math.sin(swayAngle) * 16,
+    y: groundY - 620 - kaelLiftY + br.shoulderY * 0.4,
+  };
+  const wristPos = {
+    x: collarPos.x - 58,
+    y: collarPos.y + 18,
+  };
+  const elbowPos = {
+    x: lerp(gruntX + 128 + leanX, wristPos.x, 0.52) - 12,
+    y: lerp(groundY - 940 + shoulderDrop + 14, wristPos.y, 0.52) + 46,
+  };
+
+  const mouth = getKaelMouth(env, f);
 
   withLogical1080(ctx, env, () => {
     withCameraTransform(ctx, W, H, cam, () => {
@@ -121,12 +621,11 @@ export function draw(ctx, f, env) {
       rainAlley.drawLayer(ctx, 'far', alleyOpts);
       rainAlley.drawLayer(ctx, 'mid', alleyOpts);
 
-      // Wet street puddle & orange burn bounce on asphalt
-      const groundY = 1720;
-      drawSoftShadow(ctx, 410, groundY + 14, 175, 32, 0.56, PALETTE.INK_BLACK);
-      drawSoftShadow(ctx, 650, groundY + 18, 110, 24, 0.38 * (1 - lift2U * 0.5), PALETTE.INK_BLACK);
+      // Wet street shadows (Grunt planted, Kael hovering above puddle)
+      drawSoftShadow(ctx, gruntX + 10, groundY + 14, 185, 34, 0.62, PALETTE.INK_BLACK);
+      drawSoftShadow(ctx, collarPos.x + 12, groundY + 18, 120, 26, 0.34, PALETTE.INK_BLACK);
 
-      // 2. Physics env (back/mid rain + splashes under boots)
+      // 2. Physics env (back rain + splashes & ripples under Kael's hoisted boots)
       rainSystem.drawRainLayer(ctx, 'back', { x: 0, y: 0, w: W, h: H }, {
         state: 'falling_3layer',
         pose: 'heavy',
@@ -136,24 +635,24 @@ export function draw(ctx, f, env) {
         groundY,
       });
 
-      if (f < 22) {
+      if (f < 26) {
         kit.physics.splash(ctx, {
-          x: 650,
-          y: groundY + 6,
+          x: collarPos.x + 10,
+          y: groundY + 8,
           frame: f,
-          at: 7,
-          size: 1.35,
+          at: 4,
+          size: 1.45,
           seed: seed + 3,
           color: PALETTE.RAIN_FROZEN,
         });
       }
       kit.physics.ripples(ctx, {
-        x: 650,
-        y: groundY + 8,
+        x: collarPos.x + 10,
+        y: groundY + 10,
         frame: f,
-        at: 6,
-        radius: 130,
-        count: 4,
+        at: 2,
+        radius: 145,
+        count: 5,
         seed: seed + 11,
         color: PALETTE.RAIN_STREAK,
       });
@@ -163,56 +662,14 @@ export function draw(ctx, f, env) {
       const sctx = subCanvas.getContext('2d');
       withLogical1080(sctx, env, () => {
         withCameraTransform(sctx, W, H, cam, () => {
-          // Massive black-armored Grunt (left-center, towering)
-          gruntsChar.draw(sctx, {
-            x: 390,
-            y: groundY + 10,
-            width: W,
-            height: H,
-            scale: 2.68,
-            facing: 1,
-            view: '3/4',
-            state: 'patrol',
-            pose: 'corner_lift_kael',
-            expression: 'visored_blank',
-            light: LIGHT_ALLEY_HOIST,
-            t: t2,
-            seed: seed + 5,
-            data: { liftProgress: lift2U },
-          });
+          // Grunt body + right arm reaching to wristPos
+          drawGruntBody(sctx, gruntX, groundY, leanX, shoulderDrop, elbowPos, wristPos, t);
 
-          // Kael hoisted off the street (right-center, dangling & kicking on 2s)
-          const kaelExpr = f < 31 ? 'fear' : f < 65 ? 'pain_convulse' : 'crying';
-          const kaelX = 650 + Math.sin(t2 * 4.2) * 5;
-          const kaelY = groundY - 20 + kaelLiftY + kickWave * 0.35 + br.shoulderY * 0.4;
-          const mouth = getKaelMouth(env, f);
+          // Kael hoisted, swaying, kicking, head tilted back, both hands gripping wristPos
+          drawKaelHoisted(sctx, collarPos, wristPos, swayAngle, kickL, kickR, headTiltBack, mouth, blk, t);
 
-          kaelChar.draw(sctx, {
-            x: kaelX,
-            y: kaelY,
-            width: W,
-            height: H,
-            scale: 2.25,
-            facing: -1,
-            view: '3/4',
-            state: 'burning_orange',
-            pose: 'dangling_lifted',
-            expression: kaelExpr,
-            light: LIGHT_ALLEY_HOIST,
-            t: t2,
-            seed: seed + 13,
-            data: {
-              blink: blk,
-              mouth,
-              kickPhase: t2 * 12 * kickDecay,
-              headDrop: headHang,
-            },
-          });
-
-          // Orange burn flare glowing through rain at Kael's neck port (1s cadence)
-          const burnPulse = 0.78 + 0.22 * Math.sin(t * 14.0);
-          drawGlow(sctx, kaelX - 20, kaelY - 560 + headHang * 0.5, 130, PALETTE.HEAT_ORANGE, 0.68 * burnPulse);
-          drawGlow(sctx, kaelX - 20, kaelY - 560 + headHang * 0.5, 56, PALETTE.HEAT_WHITE_HOT, 0.42 * burnPulse);
+          // Grunt's heavy gauntlet drawn OVER Kael's coat collar
+          drawGruntGauntletOverCollar(sctx, wristPos, collarPos);
         });
       });
 

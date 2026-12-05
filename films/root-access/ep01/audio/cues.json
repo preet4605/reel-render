@@ -9,10 +9,10 @@
     {
       "name": "rain_wash",
       "shot": "S01-S02",
-      "start": 2.0,
+      "start": 0.0,
       "end": 5.5,
       "gainDb": -14,
-      "fadeIn": 0.467,
+      "fadeIn": 0.05,
       "fadeOut": 0.05
     },
     {
@@ -35,9 +35,9 @@
     },
     {
       "name": "rain_wash",
-      "shot": "S03",
+      "shot": "S03-S04",
       "start": 5.5,
-      "end": 8.0,
+      "end": 10.0,
       "gainDb": -15,
       "fadeIn": 0.05,
       "fadeOut": 0.1
@@ -59,6 +59,15 @@
       "gainDb": -10,
       "fadeIn": 0.1,
       "fadeOut": 0.05
+    },
+    {
+      "name": "rain_muffled",
+      "shot": "S04-S05",
+      "start": 10.0,
+      "end": 13.4,
+      "gainDb": -18,
+      "fadeIn": 0.1,
+      "fadeOut": 0.1
     },
     {
       "name": "shop_room_tone",
@@ -170,12 +179,30 @@
     },
     {
       "name": "rain_wash",
+      "shot": "S22-S23",
+      "start": 50.9,
+      "end": 55.7,
+      "gainDb": -16,
+      "fadeIn": 0.05,
+      "fadeOut": 0.05
+    },
+    {
+      "name": "rain_wash",
       "shot": "S24-S25",
       "start": 55.7,
       "end": 60.0,
       "gainDb": -18,
       "fadeIn": 0.05,
       "fadeOut": 0.05
+    },
+    {
+      "name": "rain_wash",
+      "shot": "S26",
+      "start": 60.0,
+      "end": 63.7,
+      "gainDb": -18,
+      "fadeIn": 0.05,
+      "fadeOut": 0.1
     },
     {
       "name": "overclock_whine",
@@ -808,42 +835,68 @@
       "start": 1.6,
       "end": 1.667,
       "shot": "S01",
+      "mode": "dip",
+      "dipDb": -16,
+      "fadeIn": 0.08,
+      "fadeOut": 0.08,
       "reason": "2-frame black eye-ring flicker (f48-f49)"
     },
     {
       "start": 10.8,
       "end": 11.0,
       "shot": "S05",
-      "reason": "6-frame total silence vacuum before ROOT ACCESS slam (f24-f29)"
+      "mode": "dip",
+      "dipDb": -16,
+      "fadeIn": 0.08,
+      "fadeOut": 0.08,
+      "reason": "6-frame dip before ROOT ACCESS slam (f24-f29)"
     },
     {
       "start": 51.48,
       "end": 51.68,
       "shot": "S22",
-      "reason": "6-frame pre-impact silence in S22 (moved from 50.9-51.1 to preserve >=0.15s gap after L09 ends at 51.329s, before S23 at 52.500s)"
+      "mode": "dip",
+      "dipDb": -16,
+      "fadeIn": 0.08,
+      "fadeOut": 0.08,
+      "reason": "6-frame pre-impact dip in S22 (moved from 50.9-51.1 to preserve >=0.15s gap after L09 ends at 51.329s, before S23 at 52.500s)"
     },
     {
       "start": 52.5,
       "end": 52.633,
       "shot": "S23",
-      "reason": "4-frame silence before Iden entrance (f0-f3)"
+      "mode": "dip",
+      "dipDb": -16,
+      "fadeIn": 0.08,
+      "fadeOut": 0.08,
+      "reason": "4-frame dip before Iden entrance (f0-f3)"
     },
     {
       "start": 62.8,
       "end": 63.0,
       "shot": "S26",
-      "reason": "6-frame silence before ARMED insert (f84-f89)"
+      "mode": "dip",
+      "dipDb": -16,
+      "fadeIn": 0.08,
+      "fadeOut": 0.08,
+      "reason": "6-frame dip before ARMED insert (f84-f89)"
     },
     {
       "start": 75.533,
       "end": 75.733,
       "shot": "S31",
+      "mode": "vacuum",
+      "fadeIn": 0.12,
+      "fadeOut": 0.0,
       "reason": "6-frame total silence vacuum before cyan ignition (f10-f15)"
     },
     {
       "start": 91.067,
       "end": 91.367,
       "shot": "S34-END",
+      "mode": "vacuum",
+      "fadeIn": 0.08,
+      "fadeOut": 0.0,
       "reason": "hard cut to silence at S34 f104 through END f8"
     }
   ],
@@ -854,6 +907,8 @@
       "shot": "S02-S03",
       "gainDb": -1,
       "fx": "none",
+      "space": "none",
+      "distance": "close",
       "text": "Neo-Kyoto के Cut में कुछ फेंका नहीं जाता। Machine को patch मिलता है… इंसान को बस heat।"
     },
     {
@@ -862,6 +917,8 @@
       "shot": "S06",
       "gainDb": -1,
       "fx": "none",
+      "space": "shop",
+      "distance": "close",
       "text": "हिलना मत, Ser। नस आँख से जुड़ जाएगी।"
     },
     {
@@ -870,6 +927,8 @@
       "shot": "S07",
       "gainDb": -1,
       "fx": "none",
+      "space": "shop",
+      "distance": "close",
       "text": "किस कबाड़ी से लिया? पाँच second और… spine heater बन जाती।"
     },
     {
@@ -878,6 +937,8 @@
       "shot": "S08",
       "gainDb": 0,
       "fx": "none",
+      "space": "shop",
+      "distance": "close",
       "text": "Lecture बाद में। Quota फिर बढ़ गया।"
     },
     {
@@ -886,6 +947,8 @@
       "shot": "S09",
       "gainDb": 0,
       "fx": "none",
+      "space": "shop",
+      "distance": "close",
       "text": "Target नहीं हुआ, तो shift गई। Shift गई… तो बच्चों का ration।"
     },
     {
@@ -894,6 +957,8 @@
       "shot": "S12",
       "gainDb": 0,
       "fx": "whisper-eq",
+      "space": "shop",
+      "distance": "close",
       "text": "ये police की गाड़ी नहीं…"
     },
     {
@@ -902,6 +967,8 @@
       "shot": "S13",
       "gainDb": -1,
       "fx": "whisper-eq",
+      "space": "shop",
+      "distance": "close",
       "text": "अंदर रह। Light बंद कर।"
     },
     {
@@ -910,6 +977,8 @@
       "shot": "S16",
       "gainDb": -1,
       "fx": "pa-vocoder",
+      "space": "alley",
+      "distance": "close",
       "text": "Audit है। Surrender करो।"
     },
     {
@@ -918,6 +987,8 @@
       "shot": "S17",
       "gainDb": -1,
       "fx": "none",
+      "space": "alley",
+      "distance": "medium",
       "text": "भाई, कसम से… मैंने कुछ नहीं चुराया—"
     },
     {
@@ -926,6 +997,8 @@
       "shot": "S19",
       "gainDb": -1,
       "fx": "none",
+      "space": "alley",
+      "distance": "medium",
       "text": "जल रहा है… stop ही नहीं हो रहा!"
     },
     {
@@ -934,6 +1007,8 @@
       "shot": "S21",
       "gainDb": -1,
       "fx": "none",
+      "space": "alley",
+      "distance": "medium",
       "text": "Fuse खींचो! Wipe मत करो!"
     },
     {
@@ -942,6 +1017,8 @@
       "shot": "S25",
       "gainDb": -1,
       "fx": "helmet-eq",
+      "space": "alley",
+      "distance": "medium",
       "text": "Illegal overclock। Port जल चुका।"
     },
     {
@@ -950,6 +1027,8 @@
       "shot": "S26",
       "gainDb": -1,
       "fx": "helmet-eq",
+      "space": "alley",
+      "distance": "close",
       "text": "Port नहीं बचेगा। …Wipe शुरू कर रही हूँ।"
     },
     {
@@ -958,6 +1037,8 @@
       "shot": "S28",
       "gainDb": 0,
       "fx": "whisper-eq",
+      "space": "shop",
+      "distance": "close",
       "text": "Val, मत! Warden का audit है… पूरा block मिट जाएगा!"
     },
     {
@@ -966,6 +1047,8 @@
       "shot": "S29",
       "gainDb": -1,
       "fx": "none",
+      "space": "shop",
+      "distance": "close",
       "text": "दरवाज़ा बंद रखना, Ser।"
     },
     {
@@ -974,6 +1057,8 @@
       "shot": "S32",
       "gainDb": -1,
       "fx": "helmet-eq",
+      "space": "alley",
+      "distance": "medium",
       "text": "किसी का clock अभी टूटा। …वहाँ से। Step out।"
     },
     {
@@ -982,6 +1067,8 @@
       "shot": "S33",
       "gainDb": -1,
       "fx": "none",
+      "space": "alley",
+      "distance": "medium",
       "text": "बस मोहल्ले का mechanic। जो तुम लोग तोड़ते हो… मैं जोड़ता हूँ।"
     }
   ]
