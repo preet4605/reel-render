@@ -44,11 +44,23 @@ function drawOscilloscopeBg(ctx, f, t, blurAmt) {
 
   withDofBlur(ctx, W, H, blurAmt, (c) => {
     withCleanCtx(c, () => {
-      // Blurred dark bench shelves
+      // Blurred dark bench shelves & warm shop bokeh on both sides
       c.fillStyle = PALETTE.RAIN_BG;
       c.fillRect(0, 0, W, H);
       c.fillStyle = PALETTE.SHOP_RUST;
       c.fillRect(0, 620, W, 1300);
+
+      // Left-side shop shelf & warm tungsten bottle/lamp bokeh (visible left of neck)
+      c.fillStyle = PALETTE.SHOP_STEEL;
+      c.fillRect(20, 320, 260, 22);
+      c.fillRect(20, 560, 260, 22);
+      drawGlow(c, 130, 270, 150, PALETTE.HEAT_AMBER, 0.28);
+      c.fillStyle = hexToRgba(PALETTE.HEAT_AMBER, 0.35);
+      c.fillRect(65, 220, 48, 100);
+      c.fillStyle = hexToRgba(PALETTE.ROOT_CYAN_DIM, 0.35);
+      c.fillRect(145, 245, 38, 75);
+      c.fillStyle = hexToRgba(PALETTE.SHOP_STEEL_LIGHT, 0.25);
+      c.fillRect(80, 455, 70, 105);
 
       // Oscilloscope housing in upper-right background (0.4x)
       const sx = 540;
@@ -110,25 +122,26 @@ function drawSerNapeAndPort(ctx, f, t, tenseY, blurAmt) {
     withCleanCtx(c, () => {
       c.translate(0, tenseY);
 
-      // 1. Curved neck & sloping trapezius/shoulder silhouette (real anatomical OTS macro)
+      // 1. Real anatomical OTS nape: natural neck proportion + sloping trapezius/shoulder into collar
       const neckPath = () => {
         c.beginPath();
-        c.moveTo(110, 440); // behind ear / occiput left
-        c.bezierCurveTo(135, 650, 175, 840, 145, 1020); // left nape curve
-        c.bezierCurveTo(120, 1170, 50, 1280, -30, 1380); // left trapezius slope
-        c.lineTo(740, 1440); // right shoulder base
-        c.bezierCurveTo(640, 1240, 575, 1060, 560, 860); // right neck / sternocleidomastoid curve
-        c.bezierCurveTo(552, 720, 568, 560, 520, 420); // jaw / mastoid curve
+        c.moveTo(255, 555); // left occiput / behind ear
+        c.bezierCurveTo(275, 675, 282, 775, 265, 865); // left nape hollow
+        c.bezierCurveTo(235, 965, 140, 1065, -20, 1185); // left trapezius / shoulder slope
+        c.lineTo(-40, 1340);
+        c.lineTo(1120, 1360); // right shoulder extends off-frame
+        c.bezierCurveTo(860, 1180, 650, 1030, 565, 885); // right trapezius slope
+        c.bezierCurveTo(535, 780, 535, 665, 535, 545); // right neck / mastoid curve
         c.closePath();
       };
 
-      // Multi-stop cylindrical skin shading (cool/dark left shadow -> warm tungsten lit right curve)
-      const neckGrad = c.createLinearGradient(85, 860, 585, 920);
+      // Strong warm tungsten key from right + cool/dark shadow on left
+      const neckGrad = c.createLinearGradient(230, 820, 580, 880);
       neckGrad.addColorStop(0, PALETTE.SKIN_SER_SHADOW);
-      neckGrad.addColorStop(0.28, mixHex(PALETTE.SKIN_SER_SHADOW, PALETTE.SKIN_SER, 0.45));
-      neckGrad.addColorStop(0.62, PALETTE.SKIN_SER);
-      neckGrad.addColorStop(0.88, mixHex(PALETTE.SKIN_SER, PALETTE.HEAT_AMBER, 0.28));
-      neckGrad.addColorStop(1, mixHex(PALETTE.SKIN_SER, PALETTE.HEAT_WHITE_HOT, 0.22));
+      neckGrad.addColorStop(0.32, mixHex(PALETTE.SKIN_SER_SHADOW, PALETTE.SKIN_SER, 0.38));
+      neckGrad.addColorStop(0.58, PALETTE.SKIN_SER);
+      neckGrad.addColorStop(0.84, mixHex(PALETTE.SKIN_SER, PALETTE.HEAT_AMBER, 0.32));
+      neckGrad.addColorStop(1, mixHex(PALETTE.SKIN_SER, PALETTE.HEAT_WHITE_HOT, 0.26));
 
       neckPath();
       c.fillStyle = neckGrad;
@@ -138,48 +151,55 @@ function drawSerNapeAndPort(ctx, f, t, tenseY, blurAmt) {
       neckPath();
       c.clip();
 
-      // Subtle sternocleidomastoid & spine-nape cel shadow planes
-      c.fillStyle = hexToRgba(PALETTE.SKIN_SER_SHADOW, 0.42);
+      // Clear one-cel shadow plane on the left half of neck & left trapezius
+      c.fillStyle = hexToRgba(PALETTE.SKIN_SER_SHADOW, 0.62);
       c.beginPath();
-      c.moveTo(310, 620);
-      c.quadraticCurveTo(355, 920, 290, 1320);
-      c.lineTo(100, 1360);
-      c.quadraticCurveTo(210, 960, 190, 620);
+      c.moveTo(240, 500);
+      c.lineTo(392, 500);
+      c.bezierCurveTo(385, 710, 380, 910, 345, 1120);
+      c.bezierCurveTo(310, 1220, 260, 1290, 210, 1365);
+      c.lineTo(-30, 1365);
+      c.lineTo(-30, 1180);
       c.closePath();
       c.fill();
 
-      // Warm rim light along left nape contour & bright key highlight on right curve
-      c.strokeStyle = hexToRgba(PALETTE.HEAT_AMBER, 0.55);
+      // Warm key specular band on right neck & trapezius curve
+      c.fillStyle = hexToRgba(PALETTE.HEAT_AMBER, 0.22);
+      c.beginPath();
+      c.moveTo(455, 515);
+      c.bezierCurveTo(478, 720, 505, 920, 625, 1190);
+      c.lineTo(790, 1360);
+      c.lineTo(660, 1360);
+      c.bezierCurveTo(545, 1100, 465, 860, 445, 515);
+      c.closePath();
+      c.fill();
+
+      // Crisp rim light along the left shadow edge (separates neck from dark left bg)
+      c.strokeStyle = hexToRgba(PALETTE.HEAT_AMBER, 0.72);
+      c.lineWidth = 8;
+      c.beginPath();
+      c.moveTo(274, 560);
+      c.bezierCurveTo(295, 710, 292, 835, 268, 935);
+      c.bezierCurveTo(235, 1035, 145, 1125, 20, 1230);
+      c.stroke();
+
+      // Warm key highlight along right contour
+      c.strokeStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, 0.42);
       c.lineWidth = 10;
       c.beginPath();
-      c.moveTo(132, 610);
-      c.bezierCurveTo(168, 820, 152, 1020, 42, 1305);
+      c.moveTo(514, 540);
+      c.bezierCurveTo(512, 740, 535, 930, 685, 1225);
       c.stroke();
 
-      c.strokeStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, 0.34);
-      c.lineWidth = 14;
-      c.beginPath();
-      c.moveTo(525, 580);
-      c.bezierCurveTo(548, 810, 562, 1030, 650, 1270);
-      c.stroke();
-
-      // Skin texture hint: subtle pores, fine crease lines & heated sweat sheen near port
-      c.strokeStyle = hexToRgba(PALETTE.SKIN_SER_SHADOW, 0.32);
+      // Subtle nape crease lines & skin highlight near port
+      c.strokeStyle = hexToRgba(PALETTE.SKIN_SER_SHADOW, 0.28);
       c.lineWidth = 2;
-      for (let i = 0; i < 6; i++) {
-        const ly = 770 + i * 78;
+      for (let i = 0; i < 4; i++) {
+        const ly = 740 + i * 74;
         c.beginPath();
-        c.moveTo(220 + (i % 2) * 30, ly);
-        c.quadraticCurveTo(360, ly + 18, 495 - (i % 2) * 24, ly + 6);
+        c.moveTo(300 + (i % 2) * 16, ly);
+        c.quadraticCurveTo(410, ly + 14, 505 - (i % 2) * 18, ly + 4);
         c.stroke();
-      }
-      c.fillStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, 0.22);
-      for (let i = 0; i < 18; i++) {
-        const px = 210 + ((i * 73) % 310);
-        const py = 740 + ((i * 119) % 440);
-        c.beginPath();
-        c.arc(px, py, 1.8 + (i % 3) * 0.9, 0, Math.PI * 2);
-        c.fill();
       }
       c.restore();
 
@@ -189,36 +209,66 @@ function drawSerNapeAndPort(ctx, f, t, tenseY, blurAmt) {
       c.lineWidth = 5.5;
       c.stroke();
 
-      // 2. Organic hairline & tied-up hair bun with wispy nape strands
+      // Subtle left ear / jawline silhouette tucked under hair so it reads unmistakably as a head
+      c.fillStyle = mixHex(PALETTE.SKIN_SER_SHADOW, PALETTE.SKIN_SER, 0.35);
+      c.beginPath();
+      c.ellipse(252, 525, 22, 42, -0.18, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = PALETTE.INK_BLACK;
+      c.lineWidth = 4.5;
+      c.stroke();
+
+      // 2. Back of head hair + high hair bun at top in frame + wispy nape strands
+      // Top hair bun
       c.fillStyle = PALETTE.HAIR_SER;
       c.beginPath();
-      c.moveTo(75, 440);
-      c.bezierCurveTo(85, 290, 230, 235, 385, 260);
-      c.bezierCurveTo(520, 280, 575, 405, 545, 560);
-      c.bezierCurveTo(475, 655, 395, 685, 295, 690);
-      c.bezierCurveTo(210, 695, 130, 665, 95, 575);
+      c.ellipse(395, 295, 88, 72, -0.08, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = PALETTE.INK_BLACK;
+      c.lineWidth = 5.5;
+      c.stroke();
+
+      // Hair tie band around bun base
+      c.strokeStyle = PALETTE.SER_JACKET_SHADOW;
+      c.lineWidth = 10;
+      c.beginPath();
+      c.moveTo(324, 348);
+      c.quadraticCurveTo(395, 366, 466, 344);
+      c.stroke();
+
+      // Main cranium / occiput hair mass
+      c.fillStyle = PALETTE.HAIR_SER;
+      c.beginPath();
+      c.moveTo(228, 525);
+      c.bezierCurveTo(215, 380, 295, 325, 398, 330);
+      c.bezierCurveTo(510, 335, 572, 415, 550, 565);
+      c.bezierCurveTo(500, 640, 450, 662, 398, 658);
+      c.bezierCurveTo(338, 655, 282, 632, 240, 560);
       c.closePath();
       c.fill();
       c.strokeStyle = PALETTE.INK_BLACK;
       c.lineWidth = 5.5;
       c.stroke();
 
-      // Hair bun upper highlight & strand lines
-      c.strokeStyle = hexToRgba(PALETTE.SHOP_STEEL_LIGHT, 0.48);
-      c.lineWidth = 4;
+      // Hair cel-shade on left + warm key rim on right of hair & bun
+      c.strokeStyle = hexToRgba(PALETTE.HEAT_AMBER, 0.45);
+      c.lineWidth = 5;
       c.beginPath();
-      c.arc(330, 440, 145, -Math.PI * 0.78, -Math.PI * 0.15);
+      c.arc(395, 295, 72, -Math.PI * 0.45, Math.PI * 0.12);
+      c.stroke();
+      c.beginPath();
+      c.arc(412, 465, 122, -Math.PI * 0.42, Math.PI * 0.14);
       c.stroke();
 
       // Wispy stray hairs curling down the nape
       c.strokeStyle = PALETTE.HAIR_SER;
-      c.lineWidth = 4.5;
+      c.lineWidth = 4;
       c.lineCap = 'round';
       const wisps = [
-        [155, 645, 138, 725, 152, 790],
-        [225, 675, 215, 745, 232, 805],
-        [305, 682, 315, 755, 298, 815],
-        [455, 635, 472, 705, 458, 765],
+        [292, 620, 282, 680, 296, 730],
+        [345, 648, 338, 704, 352, 750],
+        [408, 652, 416, 708, 404, 758],
+        [482, 622, 496, 678, 480, 728],
       ];
       for (const [x0, y0, cx1, cy1, x1, y1] of wisps) {
         c.beginPath();
@@ -227,46 +277,63 @@ function drawSerNapeAndPort(ctx, f, t, tenseY, blurAmt) {
         c.stroke();
       }
 
-      // 3. Layered olive dock jacket collar (curved lapel, seam & cast shadow)
+      // 3. Angled olive dock jacket collar wrapping around sloping shoulders (extends off both edges)
+      // Inner collar dark shadow/lining
       c.fillStyle = PALETTE.SER_JACKET_SHADOW;
       c.beginPath();
-      c.moveTo(-20, 1260);
-      c.quadraticCurveTo(340, 1175, 750, 1280);
-      c.lineTo(780, 1410);
-      c.lineTo(-20, 1410);
+      c.moveTo(135, 1085);
+      c.quadraticCurveTo(405, 1205, 680, 1105);
+      c.lineTo(720, 1260);
+      c.lineTo(110, 1260);
       c.closePath();
       c.fill();
       c.strokeStyle = PALETTE.INK_BLACK;
       c.lineWidth = 5;
       c.stroke();
 
-      const collarGrad = c.createLinearGradient(40, 1250, 680, 1650);
+      const collarGrad = c.createLinearGradient(40, 1130, 960, 1650);
       collarGrad.addColorStop(0, PALETTE.SER_JACKET_SHADOW);
-      collarGrad.addColorStop(0.5, PALETTE.SER_JACKET);
-      collarGrad.addColorStop(1, mixHex(PALETTE.SER_JACKET, PALETTE.HEAT_AMBER, 0.18));
+      collarGrad.addColorStop(0.48, PALETTE.SER_JACKET);
+      collarGrad.addColorStop(1, mixHex(PALETTE.SER_JACKET, PALETTE.HEAT_AMBER, 0.24));
       c.fillStyle = collarGrad;
       c.beginPath();
-      c.moveTo(-30, 1320);
-      c.quadraticCurveTo(360, 1235, 770, 1345);
-      c.lineTo(800, 1740);
-      c.lineTo(-30, 1740);
+      c.moveTo(-40, 1215);
+      c.quadraticCurveTo(85, 1125, 165, 1100);
+      c.quadraticCurveTo(405, 1245, 665, 1118);
+      c.quadraticCurveTo(850, 1175, 1120, 1285);
+      c.lineTo(1120, 1740);
+      c.lineTo(-40, 1740);
       c.closePath();
       c.fill();
       c.stroke();
 
-      // Collar seam stitching & fold highlight
-      c.strokeStyle = hexToRgba(PALETTE.INK_BLACK, 0.55);
+      // Collar seam stitching & left-shoulder cel shadow
+      c.save();
+      c.clip();
+      c.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.28);
+      c.beginPath();
+      c.moveTo(-30, 1220);
+      c.lineTo(290, 1200);
+      c.lineTo(220, 1740);
+      c.lineTo(-30, 1740);
+      c.closePath();
+      c.fill();
+      c.restore();
+
+      c.strokeStyle = hexToRgba(PALETTE.INK_BLACK, 0.58);
       c.lineWidth = 3;
       c.setLineDash([12, 9]);
       c.beginPath();
-      c.moveTo(15, 1350);
-      c.quadraticCurveTo(360, 1268, 730, 1372);
+      c.moveTo(15, 1265);
+      c.quadraticCurveTo(115, 1180, 175, 1155);
+      c.quadraticCurveTo(405, 1288, 640, 1172);
+      c.quadraticCurveTo(715, 1202, 810, 1295);
       c.stroke();
       c.setLineDash([]);
 
       // 4. Circular neck port with 3D metal ring depth, inflamed scar & internal heat glow
-      const px = 385;
-      const py = 960;
+      const px = 408;
+      const py = 895;
       const portGlow = f < 34 ? 0.65 : 0.3;
       drawGlow(c, px, py, 125, PALETTE.ALERT_RED, portGlow);
 
@@ -440,24 +507,24 @@ export function draw(ctx, f, env) {
       // Tweezers + chip motion (2s cadence)
       const f2 = env.kit.camera_fx.onTwos(f, 2);
       const t2 = f2 / env.fps;
-      let twX = 520;
-      let twY = 1020;
-      let chipX = 385;
-      let chipY = 960 + tenseY;
+      let twX = 540;
+      let twY = 955;
+      let chipX = 408;
+      let chipY = 895 + tenseY;
       let gripping = true;
 
       if (f >= 25 && f < 64) {
         const u = ease((f2 - 25) / 38, 'easeOutCubic');
-        twX = lerp(520, 680, u);
-        twY = lerp(1020, 1080, u);
-        chipX = lerp(385, 560, u);
-        chipY = lerp(960, 1040, u);
+        twX = lerp(540, 690, u);
+        twY = lerp(955, 1050, u);
+        chipX = lerp(408, 570, u);
+        chipY = lerp(895, 1010, u);
       } else if (f >= 64 && f < 86) {
         const u = ease((f2 - 64) / 22, 'easeInOutQuad');
-        twX = lerp(680, 820, u);
-        twY = lerp(1080, 1260, u);
-        chipX = lerp(560, 775, u);
-        chipY = lerp(1040, 1260, u);
+        twX = lerp(690, 820, u);
+        twY = lerp(1050, 1260, u);
+        chipX = lerp(570, 775, u);
+        chipY = lerp(1010, 1260, u);
       } else if (f >= 86) {
         gripping = false;
         const dropU = clamp01((f - 86) / 6);

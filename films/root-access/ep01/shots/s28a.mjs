@@ -17,6 +17,7 @@ import {
   mixHex,
   shadeHex,
   withCleanCtx,
+  withDofBlur,
 } from '../../assets/core.mjs';
 import { ease, handheldShake, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
 import { drawShopScene } from './_shop_common.mjs';
@@ -111,6 +112,19 @@ function drawArticulatedFinger(ctx, segs, baseW, tipW, skinCol, shadCol, nailCol
   }
   ctx.restore();
 
+  // Crisp warm key-light highlight along upper edge of finger for clear separation
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(PALETTE.HEAT_WHITE_HOT, 0.55);
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(ptsTop[0][0] + 4, ptsTop[0][1] + 2);
+  for (let i = 1; i < ptsTop.length; i++) {
+    ctx.lineTo(ptsTop[i][0], ptsTop[i][1] + 2);
+  }
+  ctx.stroke();
+  ctx.restore();
+
   // Crisp anime ink outline
   ctx.strokeStyle = PALETTE.INK_BLACK;
   ctx.lineWidth = 4.5;
@@ -141,29 +155,30 @@ function drawSleeveAndHands(ctx, f2) {
   const freeU = f2 >= 19 ? ease(clamp01((f2 - 19) / 4), 'easeOutCubic') : 0;
 
   const creaseTension = 1 - peelU;
-  const sleeveColor = mixHex(PALETTE.VAL_DUSTER || PALETTE.CHARCOAL_DARK, PALETTE.SHOP_STEEL, 0.42);
+  const sleeveColor = mixHex(PALETTE.VAL_DUSTER || PALETTE.CHARCOAL_DARK, PALETTE.SHOP_STEEL_LIGHT, 0.48);
+  const sleeveLit = mixHex(sleeveColor, PALETTE.HEAT_AMBER, 0.22);
   const sleeveShadow = PALETTE.VAL_DUSTER_SHADOW || shadeHex(sleeveColor, 0.55);
-  const sleeveRim = PALETTE.HEAT_AMBER;
+  const sleeveRim = PALETTE.HEAT_WHITE_HOT;
 
   withCleanCtx(ctx, () => {
-    // Scale hands + sleeve ~1.72x around frame center so hands fill ~60% of the 9:16 frame
-    ctx.translate(540, 950);
-    ctx.scale(1.72, 1.72);
-    ctx.rotate(-0.12);
-    ctx.translate(-510, -935);
+    // Scale & angle hands + sleeve so they fill >= 60% of the 9:16 frame at every frame
+    ctx.translate(540, 960);
+    ctx.scale(2.35, 2.35);
+    ctx.rotate(-0.32);
+    ctx.translate(-480, -935);
     // 1. Val's dark outer-layer duster sleeve diagonal across frame
     ctx.save();
     ctx.translate(420, 980);
-    ctx.rotate(-0.2);
+    ctx.rotate(-0.14);
 
     // Tapered forearm sleeve silhouette
     ctx.beginPath();
-    ctx.moveTo(-540, -185);
-    ctx.quadraticCurveTo(-80, -210, 420, -168);
-    ctx.lineTo(435, 162);
-    ctx.quadraticCurveTo(-80, 205, -540, 185);
+    ctx.moveTo(-580, -215);
+    ctx.quadraticCurveTo(-80, -238, 460, -195);
+    ctx.lineTo(475, 195);
+    ctx.quadraticCurveTo(-80, 238, -580, 215);
     ctx.closePath();
-    ctx.fillStyle = sleeveColor;
+    ctx.fillStyle = sleeveLit;
     ctx.fill();
 
     // One cel shadow band along lower half of sleeve
@@ -255,8 +270,8 @@ function drawSleeveAndHands(ctx, f2) {
     ctx.lineTo(156, 94);
     ctx.stroke();
 
-    // Ser's slim anatomical back-of-hand (warm shop-lit SKIN_SER, clear knuckles)
-    const serSkin = mixHex(PALETTE.SKIN_SER, PALETTE.HEAT_AMBER, 0.18 + 0.12 * creaseTension);
+    // Ser's slim anatomical back-of-hand (bright warm shop-lit SKIN_SER, clear knuckles)
+    const serSkin = mixHex(PALETTE.SKIN_SER, PALETTE.HEAT_AMBER, 0.24 + 0.1 * creaseTension);
     const serShade = PALETTE.SKIN_SER_SHADOW;
     ctx.beginPath();
     ctx.moveTo(132, -38); // wrist top
@@ -316,12 +331,12 @@ function drawSleeveAndHands(ctx, f2) {
     );
     ctx.restore();
 
-    // Four distinct articulated fingers peeling off one by one (index -> pinky stagger)
+    // Four distinct articulated fingers peeling off one by one (index -> pinky stagger, wider separation)
     const fingerSpecs = [
-      { y: -38, baseW: 25, tipW: 16, lens: [46, 36, 26], gripAng: -0.32 },
-      { y: -10, baseW: 26, tipW: 17, lens: [52, 40, 28], gripAng: -0.35 },
-      { y: 20, baseW: 24, tipW: 16, lens: [48, 36, 26], gripAng: -0.34 },
-      { y: 48, baseW: 21, tipW: 14, lens: [38, 28, 20], gripAng: -0.30 },
+      { y: -44, baseW: 25, tipW: 16, lens: [46, 36, 26], gripAng: -0.32 },
+      { y: -12, baseW: 26, tipW: 17, lens: [52, 40, 28], gripAng: -0.35 },
+      { y: 22, baseW: 24, tipW: 16, lens: [48, 36, 26], gripAng: -0.34 },
+      { y: 54, baseW: 21, tipW: 14, lens: [38, 28, 20], gripAng: -0.30 },
     ];
     for (let i = 0; i < 4; i++) {
       const sp = fingerSpecs[i];
@@ -354,16 +369,16 @@ function drawSleeveAndHands(ctx, f2) {
     ctx.restore();
 
     // 3. Val's hand (fingerless glove, SKIN_VAL) covering & peeling Ser's fingers off one by one
-    const valHandX = lerp(345, 475, coverU) - freeU * 145;
-    const valHandY = lerp(825, 895, coverU) - peelU * 42 - freeU * 95;
-    const valAlpha = 1 - freeU * 0.3;
+    const valHandX = lerp(345, 475, coverU) - freeU * 110;
+    const valHandY = lerp(825, 895, coverU) - peelU * 42 - freeU * 70;
+    const valAlpha = 1 - freeU * 0.2;
     ctx.save();
     ctx.globalAlpha = valAlpha;
     ctx.translate(valHandX, valHandY);
     ctx.rotate(lerp(-0.22, -0.06, peelU));
 
-    // Val's bare forearm/wrist tapering into fingerless glove (warm shop key light)
-    const valSkin = mixHex(PALETTE.SKIN_VAL, PALETTE.HEAT_AMBER, 0.16);
+    // Val's bare forearm/wrist tapering into fingerless glove (bright warm shop key light)
+    const valSkin = mixHex(PALETTE.SKIN_VAL, PALETTE.HEAT_AMBER, 0.24);
     ctx.beginPath();
     ctx.moveTo(-290, -44);
     ctx.quadraticCurveTo(-210, -52, -138, -50);
@@ -487,13 +502,20 @@ export function draw(ctx, f, env) {
   const sctx = sub.getContext('2d');
 
   withLogical1080(ctx, env, () => {
-    drawShopScene(ctx, { state: 'warm_tungsten', cam, t, seed, skipNear: true, skipFg: true });
+    // Blurred, lighter warm-lit shop background so dark sleeve and fingers separate cleanly
+    withDofBlur(ctx, W, H, 0.58, (bctx) => {
+      drawShopScene(bctx, { state: 'warm_tungsten', cam, t, seed, skipNear: true, skipFg: true });
+      bctx.fillStyle = hexToRgba(PALETTE.HEAT_AMBER, 0.24);
+      bctx.fillRect(0, 0, W, H);
+      bctx.fillStyle = hexToRgba(PALETTE.SYSTEM_WHITE, 0.14);
+      bctx.fillRect(0, 0, W, H);
+    });
 
     // Warm tungsten shop overhead key light illuminating the hands
     withCleanCtx(ctx, () => {
       ctx.globalCompositeOperation = 'lighter';
-      drawGlow(ctx, 480, 740, 720, PALETTE.HEAT_AMBER, 0.32);
-      drawGlow(ctx, 540, 920, 440, PALETTE.HEAT_WHITE_HOT, 0.18);
+      drawGlow(ctx, 480, 720, 820, PALETTE.HEAT_AMBER, 0.36);
+      drawGlow(ctx, 540, 920, 520, PALETTE.HEAT_WHITE_HOT, 0.22);
     });
 
     sctx.save();

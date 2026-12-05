@@ -49,8 +49,8 @@ function drawCoweringCitizens(ctx, shrinkPx) {
   // Two shadowed steel pillars flanking the alley with cowering citizen silhouettes
   withCleanCtx(ctx, () => {
     const pillars = [
-      { px: 42, pw: 108, cx: 120 + shrinkPx * -1, flip: 1 },
-      { px: 930, pw: 108, cx: 960 + shrinkPx, flip: -1 },
+      { px: 65, pw: 96, cx: 132 + shrinkPx * -1, flip: 1 },
+      { px: 919, pw: 96, cx: 948 + shrinkPx, flip: -1 },
     ];
     for (const p of pillars) {
       // Cowering silhouette tucked behind pillar
@@ -95,10 +95,10 @@ export function draw(ctx, f, env) {
   const { fps, t, seed, kit } = env;
   const { onThrees } = kit.camera_fx;
 
-  // Contract: TB slow pull-back scale 1.04 -> 1.00 linear
+  // Contract: TB slow pull-back linear, closer/lower framing so main figures fill 55-70% height
   const t01 = f / Math.max(1, meta.frames - 1);
-  const zoom = lerp(1.04, 1.0, t01);
-  const cam = { x: 0, y: 0, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  const zoom = lerp(1.26, 1.21, t01);
+  const cam = { x: 0, y: -145, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   // Cadence: 1s (whine/smoke/burn pulse), 3s (Kael squeeze)
   const f3 = onThrees(f);
@@ -167,7 +167,7 @@ export function draw(ctx, f, env) {
       grunts.draw(sctx, {
         x: 335,
         y: 1715,
-        scale: 2.35,
+        scale: 2.55,
         view: '3/4',
         state: 'patrol',
         pose: 'corner_lift_kael',
@@ -180,8 +180,8 @@ export function draw(ctx, f, env) {
       // Kael hoisted, burning shoulder, eyes squeezing shut on 3s
       kaelChar.draw(sctx, {
         x: 475,
-        y: 1555 + squeezeU * 2,
-        scale: 2.05,
+        y: 1545 + squeezeU * 2,
+        scale: 2.20,
         view: '3/4',
         state: 'burning_orange',
         pose: 'dangling_lifted',
@@ -213,7 +213,7 @@ export function draw(ctx, f, env) {
         idenChar.draw(sctx, {
           x: ix,
           y: iy,
-          scale: 2.45,
+          scale: 2.65,
           view: '3/4',
           state: 'armored',
           pose: idenPose,

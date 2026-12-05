@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { EP01_LINE_SPEAKERS } from '../lib/lipsync.mjs';
 import { listRecipes, renderAmbience, renderSfx, SAMPLE_RATE } from './sfx.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -29,6 +30,8 @@ const DEFAULT_PREVIEW_PATH = path.join(DEFAULT_OUT_DIR, 'sfx_music_preview.wav')
 
 const TARGET_LUFS = -14.0;
 const TRUE_PEAK_LIMIT = 0.85; // ensures true peak <= -1.0 dBTP
+const VO_TARGET_LUFS = -18.0;
+const VO_TRUE_PEAK_LIMIT = 0.891; // -1.0 dBTP per-line ceiling
 
 function parseArgs(argv) {
   let from = null;
@@ -37,6 +40,8 @@ function parseArgs(argv) {
   let cuesPath = DEFAULT_CUES_PATH;
   let noVo = false;
   let aacOut = null;
+  let voStem = null;
+  let voReel = null;
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -46,13 +51,18 @@ function parseArgs(argv) {
     else if (a === '--cues' && argv[i + 1]) cuesPath = path.resolve(argv[++i]);
     else if (a === '--no-vo') noVo = true;
     else if (a === '--aac' && argv[i + 1]) aacOut = path.resolve(argv[++i]);
+    else if (a === '--vo-stem' && argv[i + 1]) voStem = path.resolve(argv[++i]);
+    else if (a === '--vo-reel' && argv[i + 1]) voReel = path.resolve(argv[++i]);
   }
 
   if (!out) {
     out = noVo ? DEFAULT_PREVIEW_PATH : DEFAULT_OUT_PATH;
   }
+  if (!voReel && !noVo && from === null && to === null) {
+    voReel = path.join(path.dirname(out), 'vo_reel.wav');
+  }
 
-  return { from, to, out, cuesPath, noVo, aacOut };
+  return { from, to, out, cuesPath, noVo, aacOut, voStem, voReel };
 }
 
 function runFfmpeg(args) {
@@ -84,6 +94,114 @@ function getIntegratedLufs(wavPath) {
   } catch {
     return null;
   }
+}
+
+function measureLufsWithFilters(wavPath, filters = []) {
+  try {
+    const af = [...filters, 'ebur128=peak=true'].join(',');
+    const res = execFileSync(
+      'bash',
+      ['-lc', `timeout 120 ffmpeg -hide_banner -i "${wavPath}" -af "${af}" -f null - 2>&1`],
+      { encoding: 'utf8' },
+    );
+    const match = res.match(/Summary:[\s\S]*?I:\s+(-?\d+(?:\.\d+)?)\s+LUFS/);
+    return match ? Number(match[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function getVoOffsetDb(cue, speaker) {
+  if (cue.fx === 'whisper-eq') return -2.0;
+  if (cue.fx === 'helmet-eq' || cue.fx === 'pa-vocoder') return 0.0;
+  if (speaker === 'KAEL') return 0.0;
+  if (cue.shout || cue.panic) return 1.0;
+  return 0.0;
+}
+
+function prepareLeveledVoEntry(cue, wavPath, tmpDir, from) {
+  const speaker = cue.speaker || EP01_LINE_SPEAKERS[cue.lineId] || 'UNKNOWN';
+  const fxFilters = [...getVoFxFilters(cue.fx)];
+  if (speaker === 'KAEL') {
+    // Tame bright kid voice above 4 kHz and soften sibilance before leveling
+    fxFilters.push('highshelf=f=4000:t=q:w=0.7:g=-2', 'deesser=i=0.25:m=0.4:f=0.5:s=o');
+  }
+
+  const postFxLufs = measureLufsWithFilters(wavPath, fxFilters);
+  const offsetDb = getVoOffsetDb(cue, speaker);
+  const targetLufs = VO_TARGET_LUFS + offsetDb;
+  let gainDb = 0;
+  if (postFxLufs !== null && Number.isFinite(postFxLufs) && postFxLufs > -60) {
+    gainDb = Math.max(-18, Math.min(18, targetLufs - postFxLufs));
+  }
+
+  const leveledWavPath = path.join(tmpDir, `vo_leveled_${cue.lineId}.wav`);
+  const chain = [
+    ...fxFilters,
+    `volume=${gainDb.toFixed(2)}dB`,
+    `alimiter=limit=${VO_TRUE_PEAK_LIMIT}:attack=5:release=50:level=disabled`,
+  ];
+  runFfmpeg([
+    '-i',
+    wavPath,
+    '-af',
+    chain.join(','),
+    '-ar',
+    String(SAMPLE_RATE),
+    '-ac',
+    '2',
+    '-c:a',
+    'pcm_s24le',
+    leveledWavPath,
+  ]);
+
+  return {
+    wavPath: leveledWavPath,
+    offsetSec: cue.t - from,
+    dur: 0,
+    gainDb: 0,
+    fadeIn: 0,
+    fadeOut: 0,
+    fx: 'none',
+    lineId: cue.lineId,
+    speaker,
+    postFxLufs,
+    targetLufs,
+    levelGainDb: gainDb,
+  };
+}
+
+function buildVoReel(voEntries, outPath) {
+  if (voEntries.length === 0) return;
+  const args = [];
+  const filterParts = [];
+  const concatInputs = [];
+  voEntries.forEach((entry, idx) => {
+    args.push('-i', entry.wavPath);
+    if (idx < voEntries.length - 1) {
+      filterParts.push(`[${idx}:a]apad=pad_dur=0.5[v${idx}]`);
+      concatInputs.push(`[v${idx}]`);
+    } else {
+      filterParts.push(`[${idx}:a]anull[v${idx}]`);
+      concatInputs.push(`[v${idx}]`);
+    }
+  });
+  filterParts.push(`${concatInputs.join('')}concat=n=${voEntries.length}:v=0:a=1[out]`);
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  runFfmpeg([
+    ...args,
+    '-filter_complex',
+    filterParts.join(';'),
+    '-map',
+    '[out]',
+    '-ar',
+    String(SAMPLE_RATE),
+    '-ac',
+    '2',
+    '-c:a',
+    'pcm_s24le',
+    outPath,
+  ]);
 }
 
 function getVoFxFilters(fx) {
@@ -256,15 +374,7 @@ function main() {
           return;
         }
 
-        voEntries.push({
-          wavPath,
-          offsetSec: cue.t - from,
-          dur: 0,
-          gainDb: cue.gainDb ?? 0,
-          fadeIn: 0,
-          fadeOut: 0,
-          fx: cue.fx ?? 'none',
-        });
+        voEntries.push(prepareLeveledVoEntry(cue, wavPath, tmpDir, from));
       });
     }
 
@@ -279,6 +389,14 @@ function main() {
 
     const voWav = path.join(tmpDir, 'stem_vo.wav');
     const hasVo = mixStem(voEntries, dur, voWav);
+
+    if (hasVo && opts.voStem) {
+      fs.mkdirSync(path.dirname(opts.voStem), { recursive: true });
+      fs.copyFileSync(voWav, opts.voStem);
+    }
+    if (hasVo && opts.voReel) {
+      buildVoReel(voEntries, opts.voReel);
+    }
 
     // Combine stems with VO ducking (-8 dB on beds & music when VO is active)
     const args = [];
