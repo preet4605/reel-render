@@ -527,21 +527,23 @@ function drawTorso(c, R, rig) {
     lw: 0.9,
   });
 
-  if (R.unhelmeted && !isBack) {
-    // Exposed skin neck + healed circular port scar (EP10 S21)
+  if (R.unhelmeted) {
+    // Exposed skin neck; healed circular port scar is at the back of the neck only (EP10 S21)
     cel(c, R, rrect(neck[0] - 12, neck[1] - 26, 24, 28, 6), P.SKIN_VAL, P.SKIN_VAL_SHADOW, {
       off: 4,
       rim: false,
       lw: 0.85,
     });
-    const sx = neck[0] + (isFront ? 5 : 4);
-    const sy = neck[1] - 11;
-    cel(c, R, ell(sx, sy, 5.2, 4.4), P.SCAR_PALE, P.SKIN_VAL_SHADOW, {
-      off: 2,
-      rim: false,
-      lw: 0.7,
-    });
-    strokePath(c, ell(sx, sy, 3.0, 2.5), P.SCAR_METAL, 0.9, 0.7);
+    if (isBack) {
+      const sx = neck[0];
+      const sy = neck[1] - 11;
+      cel(c, R, ell(sx, sy, 5.2, 4.4), P.SCAR_PALE, P.SKIN_VAL_SHADOW, {
+        off: 2,
+        rim: false,
+        lw: 0.7,
+      });
+      strokePath(c, ell(sx, sy, 3.0, 2.5), P.SCAR_METAL, 0.9, 0.7);
+    }
   }
 
   // Tapered armored soldier torso (broad shoulders, tapered waist, flared hip tassets)
@@ -1143,11 +1145,12 @@ function drawCUView(c, R) {
     R.unhelmeted ? P.SKIN_VAL_SHADOW : P.INK_BLACK,
     { off: 8, lw: 1.05 },
   );
-  if (R.unhelmeted) {
+  const cuView = R.d?.cuView || '3/4';
+  if (R.unhelmeted && cuView === 'back') {
     cel(c, R, ell(cx + 12, shY - 40, 9, 8), P.SCAR_PALE, P.SKIN_VAL_SHADOW, { off: 3, rim: false, lw: 0.85 });
   }
 
-  const cuR = { ...R, view: '3/4' };
+  const cuR = { ...R, view: cuView };
   if (R.unhelmeted) drawYoungCutFace(c, cuR, cx, headY, 2.3);
   else drawHelmetHead(c, cuR, cx, headY, 2.3);
 }

@@ -1997,19 +1997,20 @@ function drawCUView(c, R) {
     strokePath(c, (q) => { q.moveTo(cx - 34, shY - 30); q.quadraticCurveTo(cx, shY - 20, cx + 34, shY - 30); }, P.HEAT_ORANGE, 2.0, 0.85);
   }
 
-  // Neck + healed circular port scar
+  const cuView = R.d.cuView || '3/4';
+  // Neck (port/scar is at the back of the neck only, never front or 3/4)
   const neckCol = R.hasHelmet && !R.visorLifted && R.expression !== 'damaged' ? P.SHOP_STEEL : P.SKIN_IDEN;
   const neckShad = R.hasHelmet && !R.visorLifted && R.expression !== 'damaged' ? P.IDEN_UNDERSUIT : P.SKIN_IDEN_SHADOW;
   cel(c, R, rrect(cx - 28, headY + 46, 56, 84, 12), neckCol, neckShad, { off: 10, rim: true, rimW: 2.2, rimK: 0.55, lw: 1.15 });
 
-  if (!R.hasHelmet || R.visorLifted || !R.isArmored || R.expression === 'damaged') {
+  if (cuView === 'back' && (!R.hasHelmet || R.visorLifted || !R.isArmored || R.expression === 'damaged')) {
     const sx = cx + 17;
     const sy = shY - 54;
     cel(c, R, ell(sx, sy, 10.5, 9), P.SCAR_PALE, P.SKIN_IDEN_SHADOW, { off: 3, lw: 0.9 });
     strokePath(c, ell(sx, sy, 6.2, 5.2), P.SCAR_METAL, 1.4, 0.72);
   }
 
-  const cuHeadR = { ...R, view: R.d.cuView || '3/4' };
+  const cuHeadR = { ...R, view: cuView };
   const headScale = 2.65;
   if (R.hasHelmet) drawHelmet(c, cuHeadR, cx, headY, headScale, true);
   else drawUnmaskedFace(c, cuHeadR, cx, headY, headScale, true);

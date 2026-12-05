@@ -334,28 +334,44 @@ function drawKaelHoisted(ctx, collarPos, wristPos, swayAngle, kickL, kickR, head
     const rFtX = rKnX + Math.cos(rShinA) * shinLen;
     const rFtY = rKnY + Math.sin(rShinA) * shinLen;
 
-    // Draw legs
+    // Draw legs (real teen volume: baggy cargo shorts, visible knees, calves with muscle, matching sneakers)
     for (const [hx, kx, ky, fx, fy, isFront] of [
       [hipLX, lKnX, lKnY, lFtX, lFtY, false],
       [hipRX, rKnX, rKnY, rFtX, rFtY, true],
     ]) {
       const pant = isFront ? PALETTE.VAL_HOODIE : PALETTE.VAL_HOODIE_SHADOW;
-      drawCapsuleLimb(ctx, hx, hipY, kx, ky, 22, 18, pant, PALETTE.INK_BLACK, null, PALETTE.INK_BLACK, 4.5);
-      drawCapsuleLimb(ctx, kx, ky, fx, fy, 15, 13, PALETTE.SKIN_KAEL, PALETTE.SKIN_KAEL_SHADOW, null, PALETTE.INK_BLACK, 4.5);
+      const shortX = lerp(hx, kx, 0.86);
+      const shortY = lerp(hipY, ky, 0.86);
+      // Calf with gastrocnemius volume
+      drawCapsuleLimb(ctx, kx, ky, fx, fy, 18, 13, PALETTE.SKIN_KAEL, PALETTE.SKIN_KAEL_SHADOW, null, PALETTE.INK_BLACK, 4.5);
+      // Crew sock
+      const sockX = lerp(kx, fx, 0.72);
+      const sockY = lerp(ky, fy, 0.72);
+      drawCapsuleLimb(ctx, sockX, sockY, fx, fy, 14.5, 13.5, isFront ? PALETTE.SYSTEM_SILVER : PALETTE.LAB_SHADOW, PALETTE.INK_BLACK, null, PALETTE.INK_BLACK, 4);
+      // Visible teen knee
+      ctx.fillStyle = PALETTE.SKIN_KAEL;
+      ctx.beginPath();
+      ctx.ellipse(kx, ky, 16, 17, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.INK_BLACK;
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+      // Baggy cargo shorts (~0.5x head width)
+      drawCapsuleLimb(ctx, hx, hipY, shortX, shortY, 29, 24, pant, PALETTE.INK_BLACK, null, PALETTE.INK_BLACK, 4.5);
 
-      // Muddy sneaker/boot
+      // Muddy sneaker/boot sized to match
       ctx.save();
       ctx.translate(fx, fy);
       ctx.rotate(isFront ? kickR.knee * 0.4 : kickL.knee * 0.4);
       ctx.fillStyle = PALETTE.SHOP_RUST;
       ctx.beginPath();
-      ctx.roundRect(-34, -12, 54, 28, 9);
+      ctx.roundRect(-38, -14, 64, 32, 10);
       ctx.fill();
       ctx.strokeStyle = PALETTE.INK_BLACK;
       ctx.lineWidth = 4.5;
       ctx.stroke();
       ctx.fillStyle = PALETTE.SYSTEM_SILVER;
-      ctx.fillRect(-30, 8, 46, 7);
+      ctx.fillRect(-34, 9, 56, 8);
       ctx.restore();
     }
 
@@ -553,10 +569,10 @@ export function draw(ctx, f, env) {
   };
 
   // Hoist & pendulum sway:
-  // Kael's feet lift ~15% of his height (~125-145 px) off the flooded street,
+  // Kael's feet lift clearly (30%+ of his height) off the flooded street,
   // with overshoot & damped pendulum settle + continuous tension micro-sway.
   const liftRaw = ease(clamp01(f / 20), 'easeOutBack');
-  const kaelLiftY = lerp(55, 138, liftRaw) + Math.sin(t * 2.6) * 4;
+  const kaelLiftY = lerp(135, 255, liftRaw) + Math.sin(t * 2.6) * 5;
   const swayAngle =
     Math.sin(Math.max(0, f - 6) * 0.17) * 0.13 * Math.exp(-Math.max(0, f - 6) * 0.025) +
     Math.sin(t * 2.4) * 0.022;
@@ -581,24 +597,24 @@ export function draw(ctx, f, env) {
   const br = motion.breath(t, { rate: 0.85, amp: 2.0 });
   const blk = motion.blink(t, seed + 19);
 
-  // Grunt leans in heavily as he hoists
+  // Grunt leans weight back as he hoists Kael high with a raised bent elbow
   const gruntX = 375;
   const groundY = 1720;
-  const leanX = lerp(8, 28, hoistU) + Math.sin(t * 1.8) * 2.5;
-  const shoulderDrop = lerp(12, -8, hoistU) + br.shoulderY * 0.5;
+  const leanX = lerp(-4, -26, hoistU) + Math.sin(t * 1.8) * 2.5;
+  const shoulderDrop = lerp(10, -14, hoistU) + br.shoulderY * 0.5;
 
   // Collar & wrist world coordinates (locked together)
   const collarPos = {
-    x: 642 + Math.sin(swayAngle) * 16,
+    x: 636 + Math.sin(swayAngle) * 18,
     y: groundY - 620 - kaelLiftY + br.shoulderY * 0.4,
   };
   const wristPos = {
-    x: collarPos.x - 58,
-    y: collarPos.y + 18,
+    x: collarPos.x - 56,
+    y: collarPos.y + 14,
   };
   const elbowPos = {
-    x: lerp(gruntX + 128 + leanX, wristPos.x, 0.52) - 12,
-    y: lerp(groundY - 940 + shoulderDrop + 14, wristPos.y, 0.52) + 46,
+    x: lerp(gruntX + 128 + leanX, wristPos.x, 0.46) - 18,
+    y: lerp(groundY - 940 + shoulderDrop + 14, wristPos.y, 0.46) + 74,
   };
 
   const mouth = getKaelMouth(env, f);

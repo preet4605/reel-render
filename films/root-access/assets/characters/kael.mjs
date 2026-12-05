@@ -1487,62 +1487,71 @@ function drawLeg2(c, R, rig, i, view) {
   const kn = rig.kn[i];
   const ft = rig.ft[i];
   const far = view === '3/4' && i === 0 ? 0.93 : 1;
-  const ankle = [lerp(kn[0], ft[0], 0.86), lerp(kn[1], ft[1], 0.86)];
-  const shortHem = [lerp(hip[0], kn[0], 0.92), lerp(hip[1], kn[1], 0.92)];
+  const ankle = [lerp(kn[0], ft[0], 0.85), lerp(kn[1], ft[1], 0.85)];
+  const shortHem = [lerp(hip[0], kn[0], 0.88), lerp(hip[1], kn[1], 0.88)];
 
-  // Skinny-teen calf & ankle with subtle calf curve below knobbly knee
-  cl(c, R, limbPath(kn, ankle, 5.5 * far, 3.8 * far, 0, 0.85), COL.skin(), COL.skinSh(), { off: 3.2, lw: 0.75 });
-  // Knobbly teen knee joint
-  cl(c, R, ell(kn[0], kn[1] - 1, 6.2 * far, 6.8 * far), COL.skin(), COL.skinSh(), { off: 2.6, lw: 0.72 });
-  stroke(c, (cc) => { cc.moveTo(kn[0] - 3.4 * far, kn[1] - 2); cc.quadraticCurveTo(kn[0], kn[1] + 2.2, kn[0] + 3.4 * far, kn[1] - 2); }, P.INK_BLACK, 0.75, 0.45);
+  // Teen calf & ankle with real muscle volume tapering from knee to ankle
+  cl(c, R, limbPath(kn, ankle, 8.8 * far, 6.2 * far, 0, 1.5), COL.skin(), COL.skinSh(), { off: 3.6, lw: 0.82 });
+  // Visible teen knee joint
+  cl(c, R, ell(kn[0], kn[1] - 1, 8.2 * far, 8.6 * far), COL.skin(), COL.skinSh(), { off: 2.8, lw: 0.78 });
+  stroke(c, (cc) => { cc.moveTo(kn[0] - 4.2 * far, kn[1] - 2); cc.quadraticCurveTo(kn[0], kn[1] + 2.6, kn[0] + 4.2 * far, kn[1] - 2); }, P.INK_BLACK, 0.85, 0.48);
   // Scuffed crew sock
-  const sockTop = [lerp(kn[0], ft[0], 0.72), lerp(kn[1], ft[1], 0.72)];
-  cl(c, R, limbPath(sockTop, [ft[0], ft[1] - 7], 4.6 * far, 4.4 * far), i === 0 ? P.SYSTEM_SILVER : COL.bandage(), COL.pantsSh(), { off: 2.2, lw: 0.65 });
+  const sockTop = [lerp(kn[0], ft[0], 0.70), lerp(kn[1], ft[1], 0.70)];
+  cl(c, R, limbPath(sockTop, [ft[0], ft[1] - 8], 7.0 * far, 6.6 * far), i === 0 ? P.SYSTEM_SILVER : COL.bandage(), COL.pantsSh(), { off: 2.6, lw: 0.72 });
 
-  // Baggy cargo shorts ending just above the knobbly knee
-  cl(c, R, limbPath(hip, shortHem, 12.6 * far, 11.4 * far, 0, 0.6), COL.pants(), COL.pantsSh(), { off: 6.5, lw: 0.9 });
+  // Slightly baggy cargo shorts (~0.5x head width at thigh) with fabric folds ending above the knee
+  cl(c, R, limbPath(hip, shortHem, 14.8 * far, 12.6 * far, 0, 1.0), COL.pants(), COL.pantsSh(), { off: 7.2, lw: 0.95 });
+  // Subtle fabric fold creases on cargo thigh
+  stroke(c, (cc) => {
+    const f1 = [lerp(hip[0], shortHem[0], 0.38), lerp(hip[1], shortHem[1], 0.38)];
+    const f2 = [lerp(hip[0], shortHem[0], 0.72), lerp(hip[1], shortHem[1], 0.72)];
+    cc.moveTo(f1[0] - 8.5 * far, f1[1] - 2);
+    cc.quadraticCurveTo(f1[0], f1[1] + 3.2, f1[0] + 7.5 * far, f1[1] - 1);
+    cc.moveTo(f2[0] - 7.0 * far, f2[1] - 1);
+    cc.quadraticCurveTo(f2[0] + 1, f2[1] + 2.8, f2[0] + 8.0 * far, f2[1] - 1.5);
+  }, P.INK_BLACK, 0.85, 0.45);
   if (view !== 'back') {
     const sg = i === 0 ? -1 : 1;
-    const px = lerp(hip[0], kn[0], 0.52) + sg * 8.0 * far;
-    const py = lerp(hip[1], kn[1], 0.52);
-    cl(c, R, rrect(px - 4.5, py - 8, 9, 15, 2), COL.pants(), COL.pantsSh(), { off: 2.5, lw: 0.7 });
-    stroke(c, (cc) => { cc.moveTo(px - 4, py - 3); cc.lineTo(px + 4, py - 3); }, P.INK_BLACK, 0.9, 0.7);
+    const px = lerp(hip[0], kn[0], 0.50) + sg * 9.2 * far;
+    const py = lerp(hip[1], kn[1], 0.50);
+    cl(c, R, rrect(px - 5.2, py - 8.5, 10.4, 16.5, 2.2), COL.pants(), COL.pantsSh(), { off: 2.8, lw: 0.75 });
+    stroke(c, (cc) => { cc.moveTo(px - 4.5, py - 3); cc.lineTo(px + 4.5, py - 3); }, P.INK_BLACK, 0.95, 0.72);
   }
   // Frayed/rolled cargo short cuff
-  cl(c, R, rrect(shortHem[0] - 11.8 * far, shortHem[1] - 5.5, 23.6 * far, 7.0, 2.2), COL.cuff(), COL.cuffSh(), { off: 3.0, hi: COL.ponchoHi(), hiA: 0.25, lw: 0.8 });
+  cl(c, R, rrect(shortHem[0] - 13.0 * far, shortHem[1] - 5.5, 26.0 * far, 7.2, 2.2), COL.cuff(), COL.cuffSh(), { off: 3.2, hi: COL.ponchoHi(), hiA: 0.25, lw: 0.85 });
 
-  // Mismatched street sneakers (left: slate-grey; right: rust-brown with silver duct tape!)
+  // Mismatched street sneakers sized to match thicker calves/ankles
   const dir = view === 'profile' ? 1 : i === 0 ? -0.3 : 0.45;
   const fx = ft[0];
   const fy = ft[1];
   const shoe = (cc) => {
-    cc.moveTo(fx - 10 + dir * 2, fy - 13);
-    cc.quadraticCurveTo(fx - 2 + dir * 2, fy - 15, fx + 7 + dir * 3, fy - 12);
-    cc.quadraticCurveTo(fx + 14 + dir * 7, fy - 10, fx + 16 + dir * 8, fy - 3.5);
-    cc.lineTo(fx + 15 + dir * 8, fy - 1);
-    cc.lineTo(fx - 11 + dir * 1, fy - 1);
+    cc.moveTo(fx - 12.5 + dir * 2.5, fy - 15.5);
+    cc.quadraticCurveTo(fx - 2.5 + dir * 2.5, fy - 18, fx + 8.5 + dir * 3.8, fy - 14.5);
+    cc.quadraticCurveTo(fx + 17.5 + dir * 8.5, fy - 12, fx + 20 + dir * 9.5, fy - 4.2);
+    cc.lineTo(fx + 18.5 + dir * 9.5, fy - 1);
+    cc.lineTo(fx - 13.5 + dir * 1.5, fy - 1);
     cc.closePath();
   };
   const shoeCol = i === 0 ? COL.sneakerL() : COL.sneakerR();
-  cl(c, R, shoe, shoeCol, P.INK_BLACK, { off: 4.0, hi: P.SHOP_STEEL_LIGHT, hiA: 0.28, lw: 0.9 });
+  cl(c, R, shoe, shoeCol, P.INK_BLACK, { off: 4.5, hi: P.SHOP_STEEL_LIGHT, hiA: 0.28, lw: 0.95 });
   // Scuffed rubber midsole + toe cap
-  fillA(c, rrect(fx - 11 + dir * 1, fy - 4.0, 27 + dir * 7, 3.6, 1.4), COL.sneakerSole(), 0.94);
-  fillA(c, ell(fx + 11.5 + dir * 6, fy - 5.2, 4.5, 2.8), COL.sneakerSole(), 0.88);
-  stroke(c, (cc) => { cc.moveTo(fx - 11 + dir * 1, fy - 0.6); cc.lineTo(fx + 15 + dir * 8, fy - 0.6); }, P.INK_BLACK, 1.5, 0.95);
+  fillA(c, rrect(fx - 13.5 + dir * 1.5, fy - 4.6, 33 + dir * 8.5, 4.2, 1.6), COL.sneakerSole(), 0.94);
+  fillA(c, ell(fx + 14.2 + dir * 7.5, fy - 6.2, 5.5, 3.4), COL.sneakerSole(), 0.88);
+  stroke(c, (cc) => { cc.moveTo(fx - 13.5 + dir * 1.5, fy - 0.6); cc.lineTo(fx + 18.5 + dir * 9.5, fy - 0.6); }, P.INK_BLACK, 1.6, 0.95);
   // Duct-tape wrap on the right sneaker (i === 1)
   if (i === 1) {
     cl(c, R, poly([
-      [fx + 3 + dir * 4, fy - 12.5],
-      [fx + 10 + dir * 5, fy - 11.5],
-      [fx + 12 + dir * 6, fy - 1.5],
-      [fx + 5 + dir * 4, fy - 1.5],
-    ]), COL.tape(), P.SHOP_STEEL, { off: 1.5, lw: 0.75 });
+      [fx + 3.5 + dir * 4.5, fy - 15],
+      [fx + 12 + dir * 6, fy - 13.8],
+      [fx + 14.5 + dir * 7.2, fy - 1.5],
+      [fx + 6 + dir * 5, fy - 1.5],
+    ]), COL.tape(), P.SHOP_STEEL, { off: 1.8, lw: 0.8 });
   }
   // Laces
   stroke(c, (cc) => {
-    cc.moveTo(fx + 1 + dir * 3, fy - 11.5); cc.lineTo(fx + 6 + dir * 4, fy - 10);
-    cc.moveTo(fx + 2 + dir * 3, fy - 9); cc.lineTo(fx + 7 + dir * 4, fy - 7.5);
-  }, i === 0 ? P.HEAT_AMBER : P.SYSTEM_SILVER, 1.1, 0.85);
+    cc.moveTo(fx + 1.2 + dir * 3.5, fy - 14); cc.lineTo(fx + 7.5 + dir * 4.8, fy - 12);
+    cc.moveTo(fx + 2.5 + dir * 3.5, fy - 10.8); cc.lineTo(fx + 8.8 + dir * 4.8, fy - 9);
+  }, i === 0 ? P.HEAT_AMBER : P.SYSTEM_SILVER, 1.25, 0.85);
 }
 
 function drawHand2(c, R, w, dir, near) {
@@ -1732,7 +1741,9 @@ function drawNeck2(c, R, rig, view) {
   const portX = nx + (view === 'back' ? 2 : view === 'profile' ? -4 : 11);
   const portY = ny - 6;
   drawFractalVeins(c, R, portX, portY, 0.42, 0.55);
-  drawNeckPortSocket(c, R, portX, portY, 5.2);
+  if (view === 'back') {
+    drawNeckPortSocket(c, R, portX, portY, 5.2);
+  }
   return [portX, portY];
 }
 
@@ -2191,9 +2202,8 @@ function drawCU2(c, R, scale) {
     cl(o, R, poly([[-28, -138], [28, -138], [34, -64], [-34, -64]]), COL.skin(), COL.skinSh(), { off: 10, lw: 1.1 });
     cl(o, R, poly([[-62, -78], [-12, -54], [52, -62], [60, -34], [-66, -34]]), COL.hoodie(), COL.hoodieSh(), { off: 10, lw: 1.1 });
 
-    // Fractal burn veins + neck port socket
+    // Fractal burn veins wrapping from back of neck (socket itself is at the nape, hidden from front)
     drawFractalVeins(o, R, portX, portY, 0.95, 0.6);
-    drawNeckPortSocket(o, R, portX, portY, 11.5);
 
     // Shared v2 head at k = 2.85
     drawHead2(o, R, hc, cuView, R.expression, k, true);

@@ -2914,13 +2914,6 @@ function drawCollar(c, R, rig, view) {
     cl(c, R, hoodRollL, COL.hoodie(), COL.hoodieSh(), { off: 2.5, hi: COL.hoodieHi(), hiA: 0.35, lw: 0.8 });
     cl(c, R, hoodRollR, COL.hoodie(), COL.hoodieSh(), { off: 2.5, hi: COL.hoodieHi(), hiA: 0.35, lw: 0.8 });
   }
-  // port cut-out window
-  const px = n[0] - 15;
-  const py = n[1] - 6;
-  fillA(c, rrect(px - 3.8, py - 4.8, 7.6, 9.6, 2.4), P.INK_BLACK, 1);
-  fillA(c, circ(px, py, 2.5), P.SHOP_STEEL_LIGHT, 1);
-  fillA(c, circ(px, py, 1.3), portColor(R), 1);
-  drawGlow(c, px, py, R.root ? 22 : 11, portColor(R), R.root ? 0.9 : 0.55);
   // buckle tab
   const jRot = (R.tagJiggle || 0) * 0.18;
   withCleanCtx(c, (q) => {

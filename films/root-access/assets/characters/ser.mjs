@@ -1753,10 +1753,6 @@ function drawNeck2(c, R, rig, view) {
       q.quadraticCurveTo(n[0] + 5, n[1] + 15.5, n[0] + 12, n[1] + 13);
     }, P.SKIN_SER_SHADOW, 0.75, 0.55);
   }
-  if (view !== 'back') {
-    const sx = view === 'profile' ? n[0] - 3.5 : n[0] - 6.8;
-    drawNeckRingScar(c, R, sx, n[1] - 11.5, 4.8, 4.3);
-  }
 }
 
 function drawCollar(c, R, rig, view) {
