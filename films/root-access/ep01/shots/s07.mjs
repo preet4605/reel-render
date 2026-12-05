@@ -23,6 +23,7 @@ import * as burntChip from '../../assets/props/burnt_chip.mjs';
 import * as tweezersTray from '../../assets/props/tweezers_tray.mjs';
 import { drawSteamOrFrost } from '../../assets/fx/steam_and_frost.mjs';
 import { ease, pushIn, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { drawHudTag, drawRuleCard as drawRuleCardShared, fadeAlpha } from '../lib/labels.mjs';
 import { LIGHT_WARM_SHOP } from './_shop_common.mjs';
 
 export const meta = {
@@ -62,11 +63,11 @@ function drawOscilloscopeBg(ctx, f, t, blurAmt) {
       c.fillStyle = hexToRgba(PALETTE.SHOP_STEEL_LIGHT, 0.25);
       c.fillRect(60, 455, 70, 105);
 
-      // Oscilloscope housing in upper-right background (0.4x), clear of Ser's head
-      const sx = 575;
-      const sy = 260;
-      const sw = 445;
-      const sh = 265;
+      // Oscilloscope housing in upper-right background (0.4x), clear of Ser's head and top rule card
+      const sx = 555;
+      const sy = 330;
+      const sw = 465;
+      const sh = 290;
 
       c.fillStyle = PALETTE.SHOP_STEEL;
       c.strokeStyle = PALETTE.INK_BLACK;
@@ -76,42 +77,35 @@ function drawOscilloscopeBg(ctx, f, t, blurAmt) {
 
       // CRT Screen
       c.fillStyle = PALETTE.INK_BLACK;
-      c.fillRect(sx + 24, sy + 24, sw - 48, sh - 48);
+      c.fillRect(sx + 20, sy + 20, sw - 40, sh - 40);
       drawGlow(c, sx + sw * 0.5, sy + sh * 0.5, 220, PALETTE.ROOT_CYAN_DIM, 0.25);
 
       // Waveform trace on 1s
       c.strokeStyle = PALETTE.ROOT_CYAN;
       c.lineWidth = 3;
       c.beginPath();
-      for (let x = 0; x <= sw - 70; x += 12) {
-        const px = sx + 35 + x;
-        const amp = f >= 90 ? 14 : 26;
-        const py = sy + 185 + Math.sin(x * 0.06 + t * 9) * amp;
+      for (let x = 0; x <= sw - 64; x += 12) {
+        const px = sx + 32 + x;
+        const amp = f >= 90 ? 12 : 22;
+        const py = sy + 224 + Math.sin(x * 0.06 + t * 9) * amp;
         if (x === 0) c.moveTo(px, py);
         else c.lineTo(px, py);
       }
       c.stroke();
 
-      drawSafeText(c, 'SER · CLOCK 142%', sx + 42, sy + 72, {
-        s: 1,
-        size: 26,
-        bold: true,
-        color: PALETTE.SYSTEM_WHITE,
-        strokeColor: PALETTE.INK_BLACK,
-        strokeWidth: 4,
-        align: 'left',
-        baseline: 'alphabetic',
-      });
-
-      drawSafeText(c, `HEAT ${tempStr}`, sx + 42, sy + 118, {
-        s: 1,
-        size: 32,
-        bold: true,
-        color: tempCol,
-        strokeColor: PALETTE.INK_BLACK,
-        strokeWidth: 4,
-        align: 'left',
-        baseline: 'alphabetic',
+      drawHudTag(c, {
+        lines: ['SER · CLOCK 142%', `HEAT ${tempStr}`],
+        lineColors: [PALETTE.SYSTEM_WHITE, tempCol],
+        x: sx + 24,
+        y: sy + 24,
+        size: 44,
+        accentColor: tempCol,
+        borderColor: hexToRgba(PALETTE.ROOT_CYAN, 0.5),
+        maxWidth: sw - 88,
+        padLeft: 24,
+        padRight: 20,
+        padY: 14,
+        clampSafe: false,
       });
     });
   });
@@ -811,28 +805,15 @@ function drawValHandAndTweezers(ctx, tipX, tipY, angleRad, gripping) {
 }
 
 function drawRuleCard(ctx, f) {
-  if (f < 52 || f > 152) return;
-  ensureFontsLoaded();
-  const alpha = Math.min(clamp01((f - 52) / 8), clamp01((152 - f) / 8));
+  const alpha = fadeAlpha(f, 52, 152, 6);
   if (alpha <= 0.01) return;
-
-  withCleanCtx(ctx, () => {
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.84);
-    ctx.fillRect(54, 152, 870, 62);
-    ctx.fillStyle = PALETTE.ALERT_RED;
-    ctx.fillRect(54, 152, 8, 62);
-
-    drawSafeText(ctx, 'PORT = SPEED LIMIT · 41°C = BRAIN DAMAGE', 80, 194, {
-      s: 1,
-      size: 27,
-      bold: true,
-      color: PALETTE.SYSTEM_WHITE,
-      strokeColor: PALETTE.INK_BLACK,
-      strokeWidth: 4,
-      align: 'left',
-      baseline: 'alphabetic',
-    });
+  drawRuleCardShared(ctx, {
+    lines: ['PORT = SPEED LIMIT', '41°C = BRAIN DAMAGE'],
+    x: 60,
+    y: 165,
+    alpha,
+    accentColor: PALETTE.ALERT_RED,
+    size: 44,
   });
 }
 

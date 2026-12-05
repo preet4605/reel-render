@@ -19,6 +19,7 @@ import {
 } from '../../assets/core.mjs';
 import * as deleteBar from '../../assets/hud/delete_bar.mjs';
 import { ease, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { drawHudTag } from '../lib/labels.mjs';
 
 export const meta = {
   id: 'S26',
@@ -62,27 +63,31 @@ function drawMacroTabletScreen(ctx, f, f2, t) {
   }
 
   // Top telemetry header
-  drawSafeText(ctx, 'WARDEN OS // TERMINAL 114-K09', 132, 290, {
+  drawSafeText(ctx, 'WARDEN OS // TERMINAL 114-K09', 124, 274, {
     s: 1,
-    size: 24,
+    size: 28,
     bold: true,
     color: PALETTE.SYSTEM_SILVER,
     strokeWidth: 0,
     align: 'left',
   });
-  drawSafeText(ctx, 'TARGET: KAEL · PORT 88% CRITICAL', 132, 340, {
-    s: 1,
-    size: 26,
-    bold: true,
+  drawHudTag(ctx, {
+    text: 'TARGET: KAEL · PORT 88% CRITICAL',
+    x: 118,
+    y: 298,
+    size: 38,
     color: PALETTE.HEAT_ORANGE,
-    strokeWidth: 0,
-    align: 'left',
+    accentColor: PALETTE.HEAT_ORANGE,
+    maxWidth: 800,
+    padLeft: 24,
+    padRight: 24,
+    padY: 14,
   });
 
   // Delete bar HUD countdown/progress (assets/hud/delete_bar.mjs)
   deleteBar.draw(ctx, {
     x: 60,
-    y: 40,
+    y: 70,
     width: W,
     height: H,
     state: 'deleting',
@@ -91,13 +96,17 @@ function drawMacroTabletScreen(ctx, f, f2, t) {
     data: { progress: 0.88 },
   });
 
-  drawSafeText(ctx, 'SCOPE: BLOCK 7 · ALL LINKED PORTS', 132, 825, {
-    s: 1,
-    size: 24,
-    bold: true,
-    color: PALETTE.SYSTEM_SILVER,
-    strokeWidth: 0,
-    align: 'left',
+  drawHudTag(ctx, {
+    text: 'SCOPE: BLOCK 7 · ALL LINKED PORTS',
+    x: 118,
+    y: 790,
+    size: 38,
+    color: PALETTE.SYSTEM_WHITE,
+    accentColor: PALETTE.WARDEN_RED,
+    maxWidth: 800,
+    padLeft: 24,
+    padRight: 24,
+    padY: 14,
   });
 
   // Crimson pulse on 2s cadence

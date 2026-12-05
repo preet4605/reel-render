@@ -279,15 +279,6 @@
   ],
   "music": [
     {
-      "name": "title_sting",
-      "shot": "S05",
-      "start": 11.0,
-      "end": 12.8,
-      "gainDb": -4,
-      "fadeIn": 0.0,
-      "fadeOut": 0.0
-    },
-    {
       "name": "sub_bass_drone",
       "shot": "S12",
       "start": 36.5,
@@ -306,15 +297,6 @@
       "fadeOut": 0.05
     },
     {
-      "name": "iden_motif",
-      "shot": "S23-S25",
-      "start": 67.133,
-      "end": 73.3,
-      "gainDb": -16,
-      "fadeIn": 0.15,
-      "fadeOut": 0.1
-    },
-    {
       "name": "sub_bass_drone",
       "shot": "S26",
       "start": 73.3,
@@ -322,24 +304,6 @@
       "gainDb": -16,
       "fadeIn": 0.1,
       "fadeOut": 0.05
-    },
-    {
-      "name": "val_motif",
-      "shot": "S31-S33",
-      "start": 89.567,
-      "end": 100.9,
-      "gainDb": -13,
-      "fadeIn": 0.1,
-      "fadeOut": 0.1
-    },
-    {
-      "name": "val_motif_sustained",
-      "shot": "S34",
-      "start": 100.9,
-      "end": 103.9,
-      "gainDb": -15,
-      "fadeIn": 0.05,
-      "fadeOut": 0.15
     }
   ],
   "sfx": [
@@ -351,27 +315,9 @@
     },
     {
       "t": 0.0,
-      "name": "tweezer_tick",
-      "shot": "S01",
-      "gainDb": -5
-    },
-    {
-      "t": 0.0,
       "name": "sub_bass_pulse",
       "shot": "S01",
       "gainDb": -6
-    },
-    {
-      "t": 1.6,
-      "name": "eye_ring_flicker",
-      "shot": "S01",
-      "gainDb": -6
-    },
-    {
-      "t": 1.667,
-      "name": "limiter_tick",
-      "shot": "S01",
-      "gainDb": -8
     },
     {
       "t": 3.7,
@@ -395,18 +341,6 @@
       "t": 8.533,
       "name": "steam_whisper",
       "shot": "S04",
-      "gainDb": -10
-    },
-    {
-      "t": 9.333,
-      "name": "reverse_swell_title",
-      "shot": "S04",
-      "gainDb": -6
-    },
-    {
-      "t": 13.533,
-      "name": "tweezer_tick",
-      "shot": "S05-S06",
       "gainDb": -10
     },
     {
@@ -650,12 +584,6 @@
       "gainDb": -12
     },
     {
-      "t": 60.633,
-      "name": "ui_error_buzz",
-      "shot": "S20",
-      "gainDb": -14
-    },
-    {
       "t": 61.567,
       "name": "fabric_rustle",
       "shot": "S21",
@@ -704,40 +632,10 @@
       "gainDb": -10
     },
     {
-      "t": 70.667,
-      "name": "beam_lock_chime",
-      "shot": "S24",
-      "gainDb": -8
-    },
-    {
-      "t": 71.367,
-      "name": "port_click",
-      "shot": "S25",
-      "gainDb": -12
-    },
-    {
-      "t": 71.833,
-      "name": "ui_port_scan",
-      "shot": "S25",
-      "gainDb": -12
-    },
-    {
       "t": 75.567,
       "name": "pipe_drip",
       "shot": "S26",
       "gainDb": -16
-    },
-    {
-      "t": 77.3,
-      "name": "ui_armed_pulse",
-      "shot": "S26a",
-      "gainDb": -6
-    },
-    {
-      "t": 77.633,
-      "name": "electronic_sweep_rise",
-      "shot": "S26a-S27",
-      "gainDb": -8
     },
     {
       "t": 80.667,
@@ -800,12 +698,6 @@
       "gainDb": -6
     },
     {
-      "t": 92.8,
-      "name": "beam_lock_chime",
-      "shot": "S32",
-      "gainDb": -8
-    },
-    {
       "t": 96.7,
       "name": "val_step_puddle",
       "shot": "S33",
@@ -834,12 +726,6 @@
       "name": "pipe_drip",
       "shot": "S34",
       "gainDb": -18
-    },
-    {
-      "t": 105.733,
-      "name": "limiter_tick",
-      "shot": "END",
-      "gainDb": -12
     },
     {
       "t": 106.25,

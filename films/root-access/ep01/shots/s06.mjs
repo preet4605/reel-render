@@ -23,6 +23,7 @@ import * as valChar from '../../assets/characters/val.mjs';
 import * as crayonDrawing from '../../assets/props/crayon_drawing.mjs';
 import * as solderingIron from '../../assets/props/soldering_iron.mjs';
 import { ease, handheldShake, pushIn, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { drawNameCard as drawNameCardShared, fadeAlpha } from '../lib/labels.mjs';
 import {
   drawBlurredForeground,
   drawSceneCharacterLight,
@@ -64,28 +65,15 @@ function sampleValMouth(f, env) {
 }
 
 function drawNameCard(ctx, f) {
-  if (f < 12 || f > 57) return;
-  ensureFontsLoaded();
-  const alpha = Math.min(clamp01((f - 12) / 6), clamp01((57 - f) / 6));
+  const alpha = fadeAlpha(f, 10, 64, 6);
   if (alpha <= 0.01) return;
-
-  withCleanCtx(ctx, () => {
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.78);
-    ctx.fillRect(56, 1410, 410, 68);
-    ctx.fillStyle = PALETTE.HEAT_ORANGE;
-    ctx.fillRect(56, 1410, 7, 68);
-
-    drawSafeText(ctx, 'VAL · Repair Tech', 82, 1456, {
-      s: 1,
-      size: 30,
-      bold: true,
-      color: PALETTE.SYSTEM_WHITE,
-      strokeColor: PALETTE.INK_BLACK,
-      strokeWidth: 4,
-      align: 'left',
-      baseline: 'alphabetic',
-    });
+  drawNameCardShared(ctx, {
+    name: 'VAL',
+    role: 'Repair Tech',
+    x: 60,
+    y: 1340,
+    alpha,
+    accentColor: PALETTE.HEAT_ORANGE,
   });
 }
 

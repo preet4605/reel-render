@@ -25,6 +25,7 @@ import {
   withCameraTransform,
   withLogical1080,
 } from '../lib/camera.mjs';
+import { drawHudTag } from '../lib/labels.mjs';
 
 const W = 1080;
 const H = 1920;
@@ -137,54 +138,49 @@ export function draw(ctx, f, env) {
 
     ensureFontsLoaded();
     withCleanCtx(ctx, () => {
-      const hx = 60;
-      const hy = 252;
-      const hw = 640;
-      const hh = 82;
-      ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.84);
-      ctx.fillRect(hx, hy, hw, hh);
-      ctx.fillStyle = PALETTE.ALERT_RED;
-      ctx.fillRect(hx, hy, 8, hh);
-
-      drawSafeText(ctx, `NQ-217 · CLOCK 188% · HEAT ${tempVal.toFixed(1)}°C`, hx + 24, hy + 34, {
-        s: 1,
-        size: 25,
-        bold: true,
-        color: f >= 26 ? PALETTE.SYSTEM_WHITE : PALETTE.HEAT_AMBER,
-        strokeColor: PALETTE.INK_BLACK,
-        strokeWidth: 4,
-        align: 'left',
-        baseline: 'alphabetic',
+      const tempCol = f >= 26 ? PALETTE.SYSTEM_WHITE : PALETTE.HEAT_AMBER;
+      const box = drawHudTag(ctx, {
+        lines: ['NQ-217 · CLOCK 188%', `HEAT ${tempVal.toFixed(1)}°C`],
+        lineColors: [tempCol, PALETTE.ALERT_RED],
+        x: 60,
+        y: 252,
+        size: 44,
+        accentColor: PALETTE.ALERT_RED,
+        minWidth: 700,
+        extraBottom: 54,
+        clampSafe: true,
       });
 
-      // Clock bar (0..200%) with thin 100% marker line
-      const bx = hx + 24;
-      const by = hy + 48;
-      const bw = 540;
-      const bh = 14;
-      const x100 = bx + bw * 0.5;
-      const fillW = bw * (188 / 200);
+      if (box) {
+        // Thicker clock bar (0..200%) with bold 100% marker line
+        const bx = box.x + 28;
+        const by = box.y + box.h - 42;
+        const bw = box.w - 56;
+        const bh = 22;
+        const x100 = bx + bw * 0.5;
+        const fillW = bw * (188 / 200);
 
-      ctx.fillStyle = hexToRgba(PALETTE.RAIN_LIGHT, 0.42);
-      ctx.fillRect(bx, by, bw, bh);
-      ctx.fillStyle = PALETTE.HEAT_ORANGE;
-      ctx.fillRect(bx, by, bw * 0.5, bh);
-      ctx.fillStyle = PALETTE.ALERT_RED;
-      ctx.fillRect(x100, by, fillW - bw * 0.5, bh);
+        ctx.fillStyle = hexToRgba(PALETTE.RAIN_LIGHT, 0.42);
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = PALETTE.HEAT_ORANGE;
+        ctx.fillRect(bx, by, bw * 0.5, bh);
+        ctx.fillStyle = PALETTE.ALERT_RED;
+        ctx.fillRect(x100, by, fillW - bw * 0.5, bh);
 
-      // Thin 100% marker line + label
-      ctx.fillStyle = PALETTE.SYSTEM_WHITE;
-      ctx.fillRect(x100 - 1, by - 5, 2, bh + 10);
-      drawSafeText(ctx, '100%', x100 + 6, by + 12, {
-        s: 1,
-        size: 16,
-        bold: true,
-        color: PALETTE.SYSTEM_SILVER,
-        strokeColor: PALETTE.INK_BLACK,
-        strokeWidth: 3,
-        align: 'left',
-        baseline: 'alphabetic',
-      });
+        // Thick 100% marker line + readable label
+        ctx.fillStyle = PALETTE.SYSTEM_WHITE;
+        ctx.fillRect(x100 - 2, by - 6, 4, bh + 12);
+        drawSafeText(ctx, '100%', x100 + 10, by + bh * 0.5, {
+          s: 1,
+          size: 28,
+          bold: true,
+          color: PALETTE.SYSTEM_WHITE,
+          strokeColor: PALETTE.INK_BLACK,
+          strokeWidth: 4,
+          align: 'left',
+          baseline: 'middle',
+        });
+      }
     });
   });
 }

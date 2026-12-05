@@ -25,6 +25,7 @@ import {
   withCameraTransform,
   withLogical1080,
 } from '../lib/camera.mjs';
+import { drawRuleCard as drawRuleCardShared, fadeAlpha } from '../lib/labels.mjs';
 
 export const meta = {
   id: 'S21',
@@ -552,28 +553,15 @@ function drawKaelHoisted(ctx, collarPos, wristPos, swayAngle, kickL, kickR, head
 }
 
 function drawRuleCard(ctx, f) {
-  if (f < 60 || f > 98) return;
-  ensureFontsLoaded();
-  const alpha = clamp01((f - 60) / 6);
+  const alpha = fadeAlpha(f, 48, 98, 6);
   if (alpha <= 0.01) return;
-
-  withCleanCtx(ctx, () => {
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.84);
-    ctx.fillRect(54, 152, 870, 62);
-    ctx.fillStyle = PALETTE.ALERT_RED;
-    ctx.fillRect(54, 152, 8, 62);
-
-    drawSafeText(ctx, 'WIPE = PORT DELETED · REMOTELY', 80, 194, {
-      s: 1,
-      size: 27,
-      bold: true,
-      color: PALETTE.SYSTEM_WHITE,
-      strokeColor: PALETTE.INK_BLACK,
-      strokeWidth: 4,
-      align: 'left',
-      baseline: 'alphabetic',
-    });
+  drawRuleCardShared(ctx, {
+    lines: ['WIPE = PORT DELETED', 'REMOTELY'],
+    x: 60,
+    y: 165,
+    alpha,
+    accentColor: PALETTE.ALERT_RED,
+    size: 44,
   });
 }
 

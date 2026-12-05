@@ -22,6 +22,7 @@ import * as rainAlley from '../../assets/envs/rain_alley.mjs';
 import { drawRainLayer } from '../../assets/fx/rain_system.mjs';
 import { drawSteamOrFrost } from '../../assets/fx/steam_and_frost.mjs';
 import { crane, withLogical1080 } from '../lib/camera.mjs';
+import { drawRuleCard, fadeAlpha } from '../lib/labels.mjs';
 
 export const meta = {
   id: 'S02',
@@ -169,30 +170,15 @@ function drawSwayingCablesFg(ctx, craneY, t) {
 }
 
 function drawLocationCard(ctx, f) {
-  if (f < 10 || f > 75) return;
-  ensureFontsLoaded();
-  const alphaIn = clamp01((f - 10) / 8);
-  const alphaOut = clamp01((75 - f) / 8);
-  const alpha = Math.min(alphaIn, alphaOut);
+  const alpha = fadeAlpha(f, 10, 75, 6);
   if (alpha <= 0.01) return;
-
-  withCleanCtx(ctx, () => {
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.72);
-    ctx.fillRect(54, 228, 690, 56);
-    ctx.fillStyle = PALETTE.HEAT_AMBER;
-    ctx.fillRect(54, 228, 6, 56);
-
-    drawSafeText(ctx, 'NEO-KYOTO · LOWER SECTORS · THE CUT', 76, 265, {
-      s: 1,
-      size: 26,
-      bold: true,
-      color: PALETTE.SYSTEM_WHITE,
-      strokeColor: PALETTE.INK_BLACK,
-      strokeWidth: 4,
-      align: 'left',
-      baseline: 'alphabetic',
-    });
+  drawRuleCard(ctx, {
+    text: 'NEO-KYOTO · LOWER SECTORS · THE CUT',
+    x: 60,
+    y: 185,
+    alpha,
+    accentColor: PALETTE.HEAT_AMBER,
+    size: 44,
   });
 }
 

@@ -17,6 +17,7 @@ import {
 } from '../../assets/core.mjs';
 import * as serChar from '../../assets/characters/ser.mjs';
 import { ease, pushIn, sway, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { drawNameCard as drawNameCardShared, fadeAlpha } from '../lib/labels.mjs';
 import { clamp, lerp } from '../../assets/core.mjs';
 import {
   drawBlurredForeground,
@@ -59,28 +60,15 @@ function sampleSerMouth(f, env) {
 }
 
 function drawNameCard(ctx, f) {
-  if (f < 10 || f > 55) return;
-  ensureFontsLoaded();
-  const alpha = Math.min(clamp01((f - 10) / 6), clamp01((55 - f) / 6));
+  const alpha = fadeAlpha(f, 8, 60, 6);
   if (alpha <= 0.01) return;
-
-  withCleanCtx(ctx, () => {
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.78);
-    ctx.fillRect(56, 1410, 440, 68);
-    ctx.fillStyle = PALETTE.HEAT_AMBER;
-    ctx.fillRect(56, 1410, 7, 68);
-
-    drawSafeText(ctx, 'SER · Dock Worker', 82, 1456, {
-      s: 1,
-      size: 30,
-      bold: true,
-      color: PALETTE.SYSTEM_WHITE,
-      strokeColor: PALETTE.INK_BLACK,
-      strokeWidth: 4,
-      align: 'left',
-      baseline: 'alphabetic',
-    });
+  drawNameCardShared(ctx, {
+    name: 'SER',
+    role: 'Dock Worker',
+    x: 60,
+    y: 1340,
+    alpha,
+    accentColor: PALETTE.HEAT_AMBER,
   });
 }
 

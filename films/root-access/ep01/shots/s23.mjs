@@ -25,6 +25,7 @@ import * as steamFrost from '../../assets/fx/steam_and_frost.mjs';
 import * as gravityDistortion from '../../assets/fx/gravity_distortion.mjs';
 import * as gruntsChar from '../../assets/characters/grunts.mjs';
 import { ease, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { drawNameCard as drawNameCardShared, fadeAlpha } from '../lib/labels.mjs';
 
 export const meta = {
   id: 'S23',
@@ -48,50 +49,15 @@ const LIGHT_IDEN_REVEAL = Object.freeze({
 });
 
 function drawNameCard(ctx, f) {
-  if (f < 50 || f > 90) return;
-  const inU = clamp01((f - 50) / 8);
-  const outU = clamp01((90 - f) / 8);
-  const alpha = Math.min(inU, outU);
+  const alpha = fadeAlpha(f, 42, 92, 6);
   if (alpha <= 0.01) return;
-
-  ensureFontsLoaded();
-  withCleanCtx(ctx, () => {
-    ctx.globalAlpha = alpha;
-    const x = 64;
-    const y = 1380;
-    const w = 520;
-    const h = 112;
-
-    ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.84);
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 8);
-    ctx.fill();
-
-    ctx.fillStyle = PALETTE.WARDEN_RED;
-    ctx.fillRect(x, y, 8, h);
-
-    ctx.strokeStyle = hexToRgba(PALETTE.SYSTEM_WHITE, 0.35);
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x, y, w, h);
-
-    drawSafeText(ctx, 'IDEN', x + 26, y + 44, {
-      s: 1,
-      size: 36,
-      bold: true,
-      color: PALETTE.SYSTEM_WHITE,
-      strokeColor: PALETTE.INK_BLACK,
-      strokeWidth: 4,
-      align: 'left',
-    });
-    drawSafeText(ctx, 'R&D Warden · SN-114-K09', x + 26, y + 86, {
-      s: 1,
-      size: 22,
-      bold: false,
-      color: PALETTE.SYSTEM_SILVER,
-      strokeColor: PALETTE.INK_BLACK,
-      strokeWidth: 3,
-      align: 'left',
-    });
+  drawNameCardShared(ctx, {
+    name: 'IDEN',
+    role: 'R&D Warden · SN-114-K09',
+    x: 60,
+    y: 1340,
+    alpha,
+    accentColor: PALETTE.WARDEN_RED,
   });
 }
 

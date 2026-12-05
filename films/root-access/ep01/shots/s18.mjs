@@ -27,6 +27,7 @@ import {
   withLogical1080,
 } from '../lib/camera.mjs';
 import { drawSceneCharacterLight, organicBreath } from './_shop_common.mjs';
+import { drawHudTag, fadeAlpha } from '../lib/labels.mjs';
 
 const W = 1080;
 const H = 1920;
@@ -49,51 +50,37 @@ const ALLEY_LIGHT = Object.freeze({
 });
 
 function drawClockIllegalHudTag(ctx, portX, portY, f, t) {
-  if (f < 30) return;
-  const alpha = clamp01((f - 30) / 6);
+  const alpha = fadeAlpha(f, 28, 56, 5);
   if (alpha <= 0.01) return;
-  ensureFontsLoaded();
 
-  const boxW = 390;
-  const boxH = 64;
-  const tagX = clamp01((portX + 80) / W) > 0.58 ? portX - boxW - 54 : portX + 74;
-  const tagY = portY - 96;
+  const rawX = 60;
+  const rawY = 1220;
   const pulse = 0.72 + 0.28 * Math.sin(t * 10);
 
-  withCleanCtx(ctx, () => {
-    ctx.globalAlpha = alpha;
-
-    // Leader line from neck port to HUD tag
-    ctx.strokeStyle = hexToRgba(PALETTE.HEAT_ORANGE, 0.9);
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(portX, portY);
-    ctx.lineTo(tagX < portX ? tagX + boxW : tagX, tagY + boxH * 0.5);
-    ctx.stroke();
-
-    // S07-style dark steel/ink HUD plate with left accent bar
-    ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.88);
-    ctx.strokeStyle = hexToRgba(PALETTE.ALERT_RED, 0.82 * pulse);
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.roundRect(tagX, tagY, boxW, boxH, 6);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = PALETTE.ALERT_RED;
-    ctx.fillRect(tagX, tagY, 7, boxH);
-
-    drawSafeText(ctx, 'CLOCK 188% · ILLEGAL', tagX + 22, tagY + boxH * 0.5 + 1, {
-      s: 1,
-      size: 26,
-      bold: true,
-      color: PALETTE.HEAT_AMBER,
-      strokeColor: PALETTE.INK_BLACK,
-      strokeWidth: 3.5,
-      align: 'left',
-      baseline: 'middle',
-    });
+  const box = drawHudTag(ctx, {
+    text: 'CLOCK 188% · ILLEGAL',
+    x: rawX,
+    y: rawY,
+    alpha,
+    color: PALETTE.HEAT_AMBER,
+    accentColor: PALETTE.ALERT_RED,
+    borderColor: hexToRgba(PALETTE.ALERT_RED, 0.85 * pulse),
+    size: 44,
+    clampSafe: true,
   });
+
+  if (box) {
+    withCleanCtx(ctx, () => {
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = hexToRgba(PALETTE.HEAT_ORANGE, 0.92);
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(portX, portY);
+      const targetX = box.x + box.w * 0.5 < portX ? box.x + box.w : box.x;
+      ctx.lineTo(targetX, box.y + box.h * 0.5);
+      ctx.stroke();
+    });
+  }
 }
 
 /**

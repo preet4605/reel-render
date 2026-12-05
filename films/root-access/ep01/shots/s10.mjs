@@ -96,11 +96,13 @@ export function draw(ctx, f, env) {
   const { onTwos, onThrees } = kit.camera_fx;
   const t01 = clamp01(f / (meta.frames - 1));
 
-  // Camera: living sway +/-5 px @ 0.35 Hz + truck left following mug + 1.00 -> 1.14 push-in
+  // Camera: living sway +/-5 px @ 0.35 Hz + truck left following mug + 1.14 -> 1.28 push-in
+  // Framed closer as a medium shot (knees/waist up) so Val reads at phone size (45-50%+ frame height)
+  // while keeping the hanging lamp, steel bench, and sliding mug in frame.
   const sw = camSway(t, 5, 3.5, 0.35, seed);
-  const zoom = pushIn(t01, 0.14, 'easeInOutQuad');
-  const truckX = lerp(24, -28, ease(t01, 'easeInOutQuad'));
-  const cam = { x: sw.x + truckX, y: sw.y, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  const zoom = 1.12 + (pushIn(t01, 0.14, 'easeInOutQuad') - 1.0);
+  const truckX = lerp(18, -24, ease(t01, 'easeInOutQuad'));
+  const cam = { x: sw.x + truckX, y: sw.y - 55, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   // Pose cadences: 2s for hand/mug, 3s for posture
   const f2 = onTwos(f);
@@ -152,20 +154,33 @@ export function draw(ctx, f, env) {
   const subCtx = sub.getContext('2d');
 
   withLogical1080(ctx, env, () => {
-    drawShopScene(ctx, { state: 'tungsten_warm', cam, t, seed }, (midCtx) => {
+    // Skip 'near' in drawShopScene so the lamp cone/pool are drawn BEHIND Val, not washed over him.
+    drawShopScene(ctx, { state: 'tungsten_warm', cam, t, seed, skipNear: true }, (midCtx) => {
       // Far layer (0.4x): Ser's kids' crayon drawing taped by the shop door
       withCameraTransform(midCtx, W, H, { x: cam.x * 0.4, y: cam.y * 0.4, zoom: 1 + (zoom - 1) * 0.4 }, () => {
-        drawCrayonDrawing(midCtx, 235, 760, 0.95);
+        drawCrayonDrawing(midCtx, 245, 760, 0.95);
       });
 
-      // Mid layer (1.0x): Val behind the workbench
+      // Near lamp cone/pool behind Val so the warm light illuminates the room without washing through him
+      valsShop.drawLayer(midCtx, 'near', {
+        width: W,
+        height: H,
+        view: 'interior',
+        state: 'tungsten_warm',
+        pose: 'cam_center',
+        cam,
+        t,
+        seed,
+      });
+
+      // Mid layer (1.0x): Val behind the workbench, fully opaque & scaled for MS framing
       subCtx.save();
       subCtx.scale(env.scale ?? 1, env.scale ?? 1);
       withCameraTransform(subCtx, W, H, { x: cam.x, y: cam.y, zoom }, () => {
         valChar.draw(subCtx, {
-          x: anchors.valSpot.x + 25 + valSway.x,
-          y: anchors.valSpot.y + 45 + valBreath.shoulderY + slumpY,
-          scale: 2.08,
+          x: anchors.valSpot.x + 65 + valSway.x,
+          y: anchors.valSpot.y + 510 + valBreath.shoulderY + slumpY,
+          scale: 2.75,
           view: '3/4',
           state: 'vest',
           pose: 'stool_solder',
@@ -188,11 +203,28 @@ export function draw(ctx, f, env) {
       });
       subCtx.restore();
 
-      // Composite subject layer
+      // Composite subject layer (100% opaque)
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
       ctx.drawImage(sub, 0, 0);
       ctx.restore();
+
+      // Warm rim highlight ON Val from the overhead tungsten lamp (without washing through him)
+      withCameraTransform(midCtx, W, H, { x: cam.x, y: cam.y, zoom }, () => {
+        withCleanCtx(midCtx, () => {
+          midCtx.globalCompositeOperation = 'lighter';
+          const rimGrad = midCtx.createRadialGradient(640, 740, 20, 640, 820, 280);
+          rimGrad.addColorStop(0, hexToRgba(PALETTE.HEAT_AMBER, 0.16));
+          rimGrad.addColorStop(0.55, hexToRgba(PALETTE.HEAT_AMBER, 0.06));
+          rimGrad.addColorStop(1, hexToRgba(PALETTE.HEAT_AMBER, 0));
+          midCtx.fillStyle = rimGrad;
+          midCtx.beginPath();
+          midCtx.arc(640, 820, 280, 0, Math.PI * 2);
+          midCtx.fill();
+        });
+      });
 
       // Near layer (1.3x): Steel bench edge, chip tray, Val's flicking wrist, sliding tin mug
       withCameraTransform(midCtx, W, H, { x: cam.x * 1.3, y: cam.y * 1.3, zoom: 1 + (zoom - 1) * 1.3 }, () => {

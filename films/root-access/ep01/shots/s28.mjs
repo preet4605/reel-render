@@ -90,20 +90,6 @@ function drawDoorwayFrameAndSlit(ctx, f) {
     ctx.lineTo(170, 1060);
     ctx.closePath();
     ctx.fill();
-
-    // Val's fingers tightening on the doorframe at f80
-    const gripClench = f >= 80 ? clamp01((f - 80) / 6) : 0;
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = PALETTE.SKIN_VAL;
-    ctx.strokeStyle = PALETTE.INK_BLACK;
-    ctx.lineWidth = 3.5;
-    for (let k = 0; k < 4; k++) {
-      const fy = 1090 + k * 24 - gripClench * 2;
-      ctx.beginPath();
-      ctx.roundRect(142 - gripClench * 3, fy, 38, 18, 7);
-      ctx.fill();
-      ctx.stroke();
-    }
   });
 }
 
@@ -145,10 +131,10 @@ export function draw(ctx, f, env) {
   const serDrift = microHeadDrift(t, seed + 10, 0.8);
   const mouth = sampleSerMouth(f, env);
 
-  // Emotion shifts from panic (fear/alarmed) to pleading desperation (grief) on "mit jaayega!" (f69+)
-  const serExpr = f >= 69 ? 'grief' : f >= 17 ? 'alarmed' : 'fear';
+  // Emotion shifts from fear (brows up) to pleading desperation (grief with wet eyes) on the line
+  const serExpr = f >= 32 ? 'grief' : 'fear';
   const serBlink = f >= 66 && f <= 69 ? Math.sin(((f - 66) / 3) * Math.PI) : 0;
-  const serHeadTilt = f >= 69 ? lerp(0, -0.11, clamp01((f - 69) / 12)) : lerp(-0.04, 0.04, pullU);
+  const serHeadTilt = f >= 69 ? lerp(0, -0.09, clamp01((f - 69) / 12)) : lerp(-0.04, 0.03, pullU);
 
   const serSub = env.layer('ser_subject');
   const serCtx = serSub.getContext('2d');
@@ -184,23 +170,23 @@ export function draw(ctx, f, env) {
       });
     });
 
-    // 3a. Ser layer (Tight OTS two-shot: Ser's face & upper torso big on right, facing left toward Val)
+    // 3a. Ser layer (OTS MCU: Ser's 3/4-front face & upper torso sharp/in-focus on right, facing left toward Val)
     serCtx.save();
     if (env.scale && Math.abs(env.scale - 1) > 1e-4) serCtx.scale(env.scale, env.scale);
     withCameraTransform(serCtx, W, H, cam, () => {
       withCleanCtx(serCtx, () => {
-        const sx = 680 + serStepX + serPullX + serSw.x + serDrift.x;
+        const sx = 755 + serStepX * 0.55 + serPullX * 0.55 + serSw.x + serDrift.x;
         serCtx.translate(sx, 1180);
         serCtx.rotate(serLeanRad);
         serCtx.translate(0, -1180);
         serCtx.scale(-1, 1);
         serChar.draw(serCtx, {
           x: 0,
-          y: 4740 + serBr.shoulderY + serSw.y + serDrift.y,
-          scale: 10.4,
+          y: 3860 + serBr.shoulderY + serSw.y + serDrift.y,
+          scale: 8.4,
           view: '3/4',
           state: 'default',
-          pose: f2 >= 8 ? 'grab_arm' : 'stand_idle',
+          pose: 'stand_idle',
           expression: serExpr,
           blink: serBlink,
           headTurn: serDrift.turn,
@@ -225,26 +211,26 @@ export function draw(ctx, f, env) {
     // before Val overwrites the shared offscreen canvas in core.mjs's silhouettePool.
     if (typeof serSub.data === 'function') serSub.data();
 
-    // 3b. Val subject layer (Foreground OTS shoulder & dark sleeve on lower-left)
+    // 3b. Val subject layer (Left foreground OTS back of head & shoulder in soft focus, ~25-30% frame width)
     sctx.save();
     if (env.scale && Math.abs(env.scale - 1) > 1e-4) sctx.scale(env.scale, env.scale);
     withCameraTransform(sctx, W, H, cam, () => {
       withCleanCtx(sctx, () => {
-        const vx = 215 + valPullBack;
+        const vx = 100 + valPullBack * 0.6;
         sctx.translate(vx, 1280);
         sctx.rotate(valResistTiltRad);
         sctx.translate(0, -1280);
-        sctx.scale(-1, 1);
         valChar.draw(sctx, {
           x: 0,
-          y: 5620 + valBr.shoulderY,
-          scale: 10.8,
-          view: 'profile',
+          y: 2820 + valBr.shoulderY,
+          scale: 5.0,
+          view: 'back',
           state: 'duster_cold',
           pose: 'stand_idle',
           expression: 'determined',
-          headTurn: valHeadTurn,
+          headTurn: valHeadTurn * 0.35,
           headTilt: -valResistTiltRad * 0.5,
+          dof: 0.42,
           t: t2,
           seed: seed + 3,
           light: {
@@ -261,40 +247,55 @@ export function draw(ctx, f, env) {
         });
       });
 
-      // Ser's foreground hand & olive cuff visibly gripping & tugging Val's dark duster sleeve
-      const gripX = 330 + valPullBack * 0.8 + serPullX * 0.45;
-      const gripY = 1245 + valBr.shoulderY + serSw.y * 0.4;
-      withCleanCtx(sctx, () => {
-        sctx.translate(gripX, gripY);
-        sctx.rotate(lerp(0.18, -0.06, pullU));
-        // Olive cuff reaching from right
-        sctx.fillStyle = PALETTE.SER_JACKET;
-        sctx.strokeStyle = PALETTE.INK_BLACK;
-        sctx.lineWidth = 5.5;
-        sctx.beginPath();
-        sctx.roundRect(74, -46, 230, 108, 18);
-        sctx.fill();
-        sctx.stroke();
-
-        // Ser's palm + 4 fingers clamped onto the duster sleeve
-        sctx.fillStyle = PALETTE.SKIN_SER;
-        sctx.beginPath();
-        sctx.ellipse(38, 8, 52, 46, 0, 0, Math.PI * 2);
-        sctx.fill();
-        sctx.stroke();
-        for (let k = 0; k < 4; k++) {
+      // Ser's two hands & olive sleeves gripping Val's dark duster sleeve BELOW her face (chest height)
+      const gripX = 275 + valPullBack * 0.5 + serPullX * 0.4;
+      const gripY = 1285 + valBr.shoulderY + serSw.y * 0.4;
+      const drawGripHand = (hx, hy, rot, armLen) => {
+        withCleanCtx(sctx, () => {
+          sctx.translate(hx, hy);
+          sctx.rotate(rot);
+          // Olive jacket sleeve reaching from Ser's shoulder on the right (no floating cap in front of chest)
+          sctx.fillStyle = PALETTE.SER_JACKET;
+          sctx.strokeStyle = PALETTE.INK_BLACK;
+          sctx.lineWidth = 4.5;
           sctx.beginPath();
-          sctx.roundRect(-24, -30 + k * 21, 56, 17, 7);
+          sctx.roundRect(54, -28, armLen, 60, 14);
           sctx.fill();
           sctx.stroke();
-        }
-        // Cloth pinch lines under her grip
+
+          // Palm + tight knuckles clamped onto Val's duster sleeve
+          sctx.fillStyle = PALETTE.SKIN_SER;
+          sctx.beginPath();
+          sctx.ellipse(26, 4, 38, 34, 0, 0, Math.PI * 2);
+          sctx.fill();
+          sctx.stroke();
+          for (let k = 0; k < 4; k++) {
+            sctx.beginPath();
+            sctx.roundRect(-22, -24 + k * 16, 42, 14, 6);
+            sctx.fill();
+            sctx.stroke();
+            // Knuckle crease
+            sctx.beginPath();
+            sctx.moveTo(-4, -20 + k * 16);
+            sctx.lineTo(-4, -14 + k * 16);
+            sctx.stroke();
+          }
+        });
+      };
+
+      // Upper (left-side) and lower (right-side) gripping hands at chest height
+      drawGripHand(gripX, gripY - 34, lerp(0.24, 0.12, pullU), 330);
+      drawGripHand(gripX - 12, gripY + 46, lerp(0.18, 0.08, pullU), 490);
+
+      // Cloth pinch lines on Val's sleeve under her grip
+      withCleanCtx(sctx, () => {
+        sctx.translate(gripX, gripY);
         sctx.strokeStyle = hexToRgba(PALETTE.SLIT_WHITE, 0.35 + pullU * 0.25);
         sctx.lineWidth = 3;
         for (let k = 0; k < 3; k++) {
           sctx.beginPath();
-          sctx.moveTo(-48, -18 + k * 22);
-          sctx.quadraticCurveTo(-18, -8 + k * 22, 6, -16 + k * 22);
+          sctx.moveTo(-46, -24 + k * 24);
+          sctx.quadraticCurveTo(-18, -12 + k * 24, 6, -22 + k * 24);
           sctx.stroke();
         }
       });

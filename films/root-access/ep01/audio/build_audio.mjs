@@ -32,11 +32,14 @@ const TARGET_LUFS = -14.0;
 const TRUE_PEAK_LIMIT = 0.78; // ensures inter-sample true peak <= -1.0 dBTP
 const VO_TARGET_LUFS = -18.0;
 const VO_TRUE_PEAK_LIMIT = 0.891; // -1.0 dBTP per-line ceiling
-const EXTERNAL_MUSIC_BASE_GAIN_DB = -7.0;
-const EXTERNAL_MUSIC_RESTORE_GAIN_DB = 6.0;
-const BEDS_DUCK_SIDECHAIN_FILTER = 'sidechaincompress=threshold=0.020:ratio=3.5:attack=20:release=350:mix=0.25';
-const MUSIC_DUCK_SIDECHAIN_FILTER = 'sidechaincompress=threshold=0.0015:ratio=18:attack=20:release=440:level_sc=2.2';
-const SFX_DUCK_SIDECHAIN_FILTER = 'sidechaincompress=threshold=0.012:ratio=5:attack=15:release=300:level_sc=1.4';
+const EXTERNAL_MUSIC_BASE_GAIN_DB = -5.0;
+const VO_DUCK_MUSIC_DB = -7.5;
+const VO_DUCK_BEDS_DB = -3.5;
+const VO_DUCK_SFX_DB = -3.5;
+const VO_DUCK_LEAD_IN_SEC = 0.15;
+const VO_DUCK_FADE_DOWN_SEC = 0.35;
+const VO_DUCK_FADE_UP_SEC = 0.9;
+const VO_DUCK_MERGE_GAP_SEC = 2.5;
 const SHOP_WET_GAIN = '0.035'; // ~ -29.1 dB
 const ALLEY_WET_GAIN = '1.0';
 const ALLEY_CLOSE_WET_GAIN = '0.50';
@@ -49,6 +52,7 @@ function parseArgs(argv) {
   let noVo = false;
   let aacOut = null;
   let voStem = null;
+  let bgStem = null;
   let voReel = null;
   let musicFile = null;
   const voOverrides = {};
@@ -62,6 +66,7 @@ function parseArgs(argv) {
     else if (a === '--no-vo') noVo = true;
     else if (a === '--aac' && argv[i + 1]) aacOut = path.resolve(argv[++i]);
     else if (a === '--vo-stem' && argv[i + 1]) voStem = path.resolve(argv[++i]);
+    else if (a === '--bg-stem' && argv[i + 1]) bgStem = path.resolve(argv[++i]);
     else if (a === '--vo-reel' && argv[i + 1]) voReel = path.resolve(argv[++i]);
     else if (a === '--music' && argv[i + 1]) musicFile = path.resolve(argv[++i]);
     else if (a === '--vo-override' && argv[i + 1]) {
@@ -80,7 +85,7 @@ function parseArgs(argv) {
     voReel = path.join(path.dirname(out), 'vo_reel.wav');
   }
 
-  return { from, to, out, cuesPath, noVo, aacOut, voStem, voReel, musicFile, voOverrides };
+  return { from, to, out, cuesPath, noVo, aacOut, voStem, bgStem, voReel, musicFile, voOverrides };
 }
 
 function runFfmpeg(args) {
@@ -509,17 +514,22 @@ function buildEnvelopeFilters(windows, dur, isVacuum) {
     const b = Math.min(dur, win.s1 + fo);
     const d = isVacuum ? 0 : Math.pow(10, win.dipDb / 20);
     const dStr = d.toFixed(6);
+    const lnD = !isVacuum && d > 0 ? Math.log(d).toFixed(6) : null;
 
     let afterS1 = '1';
     if (b > win.s1) {
-      const upExpr = `${dStr}+(1-${dStr})*(t-${win.s1.toFixed(4)})/${(b - win.s1).toFixed(4)}`;
+      const upExpr = lnD
+        ? `exp(${lnD}*(1-(t-${win.s1.toFixed(4)})/${(b - win.s1).toFixed(4)}))`
+        : `${dStr}+(1-${dStr})*(t-${win.s1.toFixed(4)})/${(b - win.s1).toFixed(4)}`;
       afterS1 = `if(lt(t,${b.toFixed(4)}),${upExpr},1)`;
     }
 
     const fromS0 = `if(lt(t,${win.s1.toFixed(4)}),${dStr},${afterS1})`;
     let expr;
     if (win.s0 > a) {
-      const downExpr = `1-(1-${dStr})*(t-${a.toFixed(4)})/${(win.s0 - a).toFixed(4)}`;
+      const downExpr = lnD
+        ? `exp(${lnD}*(t-${a.toFixed(4)})/${(win.s0 - a).toFixed(4)})`
+        : `1-(1-${dStr})*(t-${a.toFixed(4)})/${(win.s0 - a).toFixed(4)}`;
       expr = `if(lt(t,${a.toFixed(4)}),1,if(lt(t,${win.s0.toFixed(4)}),${downExpr},${fromS0}))`;
     } else {
       expr = `if(lt(t,${win.s0.toFixed(4)}),1,${fromS0})`;
@@ -527,6 +537,36 @@ function buildEnvelopeFilters(windows, dur, isVacuum) {
     filters.push(`volume='${expr}':eval=frame`);
   }
   return filters;
+}
+
+function mergeVoSpans(voEntries, dur) {
+  if (voEntries.length === 0) return [];
+  const spans = voEntries
+    .map((e) => {
+      const d = getWavDuration(e.wavPath);
+      return [Math.max(0, e.offsetSec), Math.min(dur, e.offsetSec + d)];
+    })
+    .sort((a, b) => a[0] - b[0]);
+
+  const merged = [];
+  for (const [s, e] of spans) {
+    if (merged.length && s - merged[merged.length - 1][1] < VO_DUCK_MERGE_GAP_SEC) {
+      merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], e);
+    } else {
+      merged.push([s, e]);
+    }
+  }
+  return merged;
+}
+
+function buildVoDuckWindows(mergedSpans, dur, duckDb) {
+  return mergedSpans.map(([s, e]) => {
+    const a = Math.max(0, s - VO_DUCK_LEAD_IN_SEC);
+    const s0 = Math.min(e, a + VO_DUCK_FADE_DOWN_SEC);
+    const fadeIn = Math.max(0, s0 - a);
+    const fadeOut = Math.min(VO_DUCK_FADE_UP_SEC, Math.max(0, dur - e));
+    return { s0, s1: e, fadeIn, fadeOut, dipDb: duckDb };
+  });
 }
 
 function collectBedEntries(cuesList, from, to, tmpDir, prefix) {
@@ -594,7 +634,7 @@ function main() {
         '-i',
         opts.musicFile,
         '-af',
-        `aresample=${SAMPLE_RATE},volume=${EXTERNAL_MUSIC_BASE_GAIN_DB}dB,apad=whole_dur=${dur.toFixed(4)},atrim=0:${dur.toFixed(4)}`,
+        `aresample=${SAMPLE_RATE},acompressor=threshold=-22dB:ratio=2.5:attack=80:release=600:makeup=2dB,volume=${EXTERNAL_MUSIC_BASE_GAIN_DB}dB,apad=whole_dur=${dur.toFixed(4)},atrim=0:${dur.toFixed(4)}`,
         '-ar',
         String(SAMPLE_RATE),
         '-ac',
@@ -726,81 +766,33 @@ function main() {
       }
     }
 
+    let bedsLabel = hasBeds ? `[${bedsIdx}:a]` : null;
+    let musicLabel = hasMusic ? `[${musicIdx}:a]` : null;
+    let sfxLabel = hasSfx ? `[${sfxIdx}:a]` : null;
+    let voLabel = hasVo ? `[${voIdx}:a]` : null;
+
     if (inputIdx === 0) {
       args.push('-f', 'lavfi', '-i', `anullsrc=r=${SAMPLE_RATE}:cl=stereo:d=${dur.toFixed(4)}`);
       filterParts.push('[0:a]anull[pre]');
     } else {
-      let bedsLabel = hasBeds ? `[${bedsIdx}:a]` : null;
-      let musicLabel = hasMusic ? `[${musicIdx}:a]` : null;
-      let sfxLabel = hasSfx ? `[${sfxIdx}:a]` : null;
-      let voLabel = hasVo ? `[${voIdx}:a]` : null;
-
-      if (hasMusic && opts.musicFile && voEntries.length > 0) {
-        // Restore external music level only in non-dialogue gaps >= 1.0 s (e.g. intro, drops, ignition)
-        const voSpans = voEntries
-          .map((e) => {
-            const d = getWavDuration(e.wavPath);
-            return [Math.max(0, e.offsetSec - 0.25), Math.min(dur, e.offsetSec + d + 0.25)];
-          })
-          .sort((a, b) => a[0] - b[0]);
-        const merged = [];
-        for (const [s, e] of voSpans) {
-          if (merged.length && s <= merged[merged.length - 1][1]) {
-            merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], e);
-          } else {
-            merged.push([s, e]);
-          }
-        }
-        const restoreWindows = [];
-        let cursor = 0;
-        for (const [s, e] of merged) {
-          if (s - cursor >= 1.0) {
-            restoreWindows.push({
-              s0: cursor + (cursor > 0 ? 0.2 : 0),
-              s1: s - 0.2,
-              fadeIn: cursor > 0 ? 0.2 : 0,
-              fadeOut: 0.2,
-              dipDb: EXTERNAL_MUSIC_RESTORE_GAIN_DB,
-            });
-          }
-          cursor = Math.max(cursor, e);
-        }
-        if (dur - cursor >= 1.0) {
-          restoreWindows.push({
-            s0: cursor + 0.2,
-            s1: dur,
-            fadeIn: 0.2,
-            fadeOut: 0,
-            dipDb: EXTERNAL_MUSIC_RESTORE_GAIN_DB,
-          });
-        }
-        if (restoreWindows.length > 0) {
-          const restoreChain = buildEnvelopeFilters(restoreWindows, dur, false).join(',');
-          filterParts.push(`${musicLabel}${restoreChain}[music_restored]`);
-          musicLabel = '[music_restored]';
-        }
-      }
 
       if (hasVo && (hasBeds || hasMusic || hasSfx)) {
-        const scTargets = [];
-        if (hasBeds) scTargets.push('beds');
-        if (hasMusic) scTargets.push('music');
-        if (hasSfx) scTargets.push('sfx');
-        const splitLabels = ['[vo_out]', ...scTargets.map((t) => `[vo_sc_${t}]`)];
-        filterParts.push(`[${voIdx}:a]asplit=${splitLabels.length}${splitLabels.join('')}`);
+        const mergedVoSpans = mergeVoSpans(voEntries, dur);
         if (hasBeds) {
-          filterParts.push(`${bedsLabel}[vo_sc_beds]${BEDS_DUCK_SIDECHAIN_FILTER}[beds_d]`);
+          const bedDuck = buildEnvelopeFilters(buildVoDuckWindows(mergedVoSpans, dur, VO_DUCK_BEDS_DB), dur, false).join(',');
+          filterParts.push(`${bedsLabel}${bedDuck}[beds_d]`);
           bedsLabel = '[beds_d]';
         }
         if (hasMusic) {
-          filterParts.push(`${musicLabel}[vo_sc_music]${MUSIC_DUCK_SIDECHAIN_FILTER}[music_d]`);
+          const musicDuck = buildEnvelopeFilters(buildVoDuckWindows(mergedVoSpans, dur, VO_DUCK_MUSIC_DB), dur, false).join(',');
+          filterParts.push(`${musicLabel}${musicDuck}[music_d]`);
           musicLabel = '[music_d]';
         }
         if (hasSfx) {
-          filterParts.push(`${sfxLabel}[vo_sc_sfx]${SFX_DUCK_SIDECHAIN_FILTER}[sfx_d]`);
+          const sfxDuck = buildEnvelopeFilters(buildVoDuckWindows(mergedVoSpans, dur, VO_DUCK_SFX_DB), dur, false).join(',');
+          filterParts.push(`${sfxLabel}${sfxDuck}[sfx_d]`);
           sfxLabel = '[sfx_d]';
         }
-        voLabel = '[vo_out]';
       }
 
       if (dipWindows.length > 0) {
@@ -860,6 +852,42 @@ function main() {
     }
 
     const masterFilter = `volume=${gainDb.toFixed(2)}dB,alimiter=limit=${TRUE_PEAK_LIMIT}:attack=5:release=50:level=disabled,apad=whole_dur=${dur.toFixed(4)},atrim=0:${dur.toFixed(4)}`;
+
+    if (opts.bgStem) {
+      const bgInputs = [bedsLabel, musicLabel, sfxLabel].filter(Boolean);
+      const bgPreWav = path.join(tmpDir, 'bg_pre.wav');
+      if (bgInputs.length > 0) {
+        const bgFilterParts = [...filterParts.filter((f) => !f.includes('[vo_out]') && !f.includes('[pre]') && !f.includes('[pre_sil]'))];
+        if (bgInputs.length === 1) {
+          bgFilterParts.push(`${bgInputs[0]}volume=${gainDb.toFixed(2)}dB,apad=whole_dur=${dur.toFixed(4)},atrim=0:${dur.toFixed(4)}[bg_out]`);
+        } else {
+          bgFilterParts.push(`${bgInputs.join('')}amix=inputs=${bgInputs.length}:duration=longest:normalize=0,volume=${gainDb.toFixed(2)}dB,apad=whole_dur=${dur.toFixed(4)},atrim=0:${dur.toFixed(4)}[bg_out]`);
+        }
+        const bgAllArgs = [];
+        if (hasBeds) bgAllArgs.push('-i', bedsWav);
+        if (hasMusic) bgAllArgs.push('-i', musicWav);
+        if (hasSfx) bgAllArgs.push('-i', sfxWav);
+        if (hasVo) bgAllArgs.push('-f', 'lavfi', '-i', `anullsrc=r=${SAMPLE_RATE}:cl=stereo:d=${dur.toFixed(4)}`);
+        fs.mkdirSync(path.dirname(opts.bgStem), { recursive: true });
+        runFfmpeg([
+          ...bgAllArgs,
+          '-filter_complex',
+          bgFilterParts.join(';'),
+          '-map',
+          '[bg_out]',
+          '-t',
+          dur.toFixed(4),
+          '-ar',
+          String(SAMPLE_RATE),
+          '-ac',
+          '2',
+          '-c:a',
+          'pcm_s24le',
+          bgPreWav,
+        ]);
+        fs.copyFileSync(bgPreWav, opts.bgStem);
+      }
+    }
     const isAacOut = /\.(m4a|aac)$/i.test(opts.out);
 
     if (isAacOut) {

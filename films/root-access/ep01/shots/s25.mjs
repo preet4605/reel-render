@@ -23,6 +23,7 @@ import * as idenChar from '../../assets/characters/iden.mjs';
 import * as wardenTablet from '../../assets/props/warden_tablet.mjs';
 import { ease, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
 import { drawSceneCharacterLight, organicBreath } from './_shop_common.mjs';
+import { drawHudTag } from '../lib/labels.mjs';
 
 export const meta = {
   id: 'S25',
@@ -96,18 +97,22 @@ function drawTabletWaveOverlay(ctx, x, y, w, h, t, f) {
     ctx.stroke();
     ctx.restore();
 
-    // Diegetic PORT DAMAGE 88% readout
+    // Diegetic PORT DAMAGE 88% readout (large, phone-readable on tablet)
     const warnPulse = f >= 50 ? (0.85 + 0.15 * Math.sin(t * 10)) : 1;
-    drawSafeText(ctx, 'PORT DAMAGE 88%', x + w * 0.5, y + h * 0.78, {
-      s: 1,
-      size: 24,
-      bold: true,
-      color: PALETTE.HEAT_ORANGE,
-      strokeColor: PALETTE.INK_BLACK,
-      strokeWidth: 4,
-      align: 'center',
-      baseline: 'middle',
-      maxWidth: w - 16,
+    drawHudTag(ctx, {
+      lines: ['PORT DAMAGE', '88%'],
+      lineColors: [PALETTE.HEAT_ORANGE, PALETTE.ALERT_RED],
+      x: x + 8,
+      y: y + h * 0.44,
+      size: 42,
+      accentColor: PALETTE.HEAT_ORANGE,
+      borderColor: hexToRgba(PALETTE.ROOT_CYAN, 0.65),
+      maxWidth: Math.max(120, w - 36),
+      minWidth: Math.max(120, w - 16),
+      padLeft: 16,
+      padRight: 10,
+      padY: 10,
+      clampSafe: false,
     });
     drawGlow(ctx, x + w * 0.5, y + h * 0.5, 110, PALETTE.ROOT_CYAN, 0.26 * warnPulse);
   });
@@ -269,7 +274,7 @@ export function draw(ctx, f, env) {
 
           // Cyan-green wave-graph + PORT 88% readout on tablet + reflection on IV BIS chest plate
           if (raiseU > 0.15) {
-            drawTabletWaveOverlay(sctx, tabX - 102 * tabScale, tabY - 122 * tabScale, 204 * tabScale, 244 * tabScale, t, f);
+            drawTabletWaveOverlay(sctx, tabX - 114 * tabScale, tabY - 125 * tabScale, 228 * tabScale, 250 * tabScale, t, f);
             drawGlow(sctx, ix, 860, 195, PALETTE.ROOT_CYAN, 0.24 * clamp01(raiseU));
             drawGlow(sctx, ix, 880, 135, PALETTE.SAFE_GREEN, 0.16 * clamp01(raiseU));
           }

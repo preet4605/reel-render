@@ -28,6 +28,7 @@ import {
   withLogical1080,
 } from '../lib/camera.mjs';
 import { drawSceneCharacterLight, organicBreath } from './_shop_common.mjs';
+import { drawNameCard as drawNameCardShared, fadeAlpha } from '../lib/labels.mjs';
 
 const W = 1080;
 const H = 1920;
@@ -69,33 +70,15 @@ function sampleKaelMouth(f, env) {
 }
 
 function drawNameCard(ctx, f) {
-  if (f < 44 || f > 98) return;
-  const alpha = f < 50 ? (f - 44) / 6 : (f > 92 ? (98 - f) / 6 : 1);
+  const alpha = fadeAlpha(f, 44, 98, 6);
   if (alpha <= 0.01) return;
-  ensureFontsLoaded();
-  withCleanCtx(ctx, () => {
-    ctx.globalAlpha = clamp01(alpha);
-    ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.84);
-    ctx.strokeStyle = hexToRgba(PALETTE.ROOT_CYAN, 0.7);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(64, 1340, 420, 56, 6);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = PALETTE.ROOT_CYAN;
-    ctx.fillRect(64, 1340, 6, 56);
-
-    drawSafeText(ctx, 'KAEL "PATCH" · NQ-217 · 15', 84, 1368, {
-      s: 1,
-      size: 22,
-      bold: true,
-      color: PALETTE.SYSTEM_WHITE,
-      strokeColor: PALETTE.INK_BLACK,
-      strokeWidth: 3,
-      align: 'left',
-      baseline: 'middle',
-    });
+  drawNameCardShared(ctx, {
+    name: 'KAEL "PATCH"',
+    role: 'NQ-217 · 15',
+    x: 60,
+    y: 1340,
+    alpha,
+    accentColor: PALETTE.ROOT_CYAN,
   });
 }
 
