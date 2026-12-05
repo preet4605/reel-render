@@ -53,6 +53,7 @@ function parseArgs(argv) {
   let aacOut = null;
   let voStem = null;
   let bgStem = null;
+  let musicStem = null;
   let voReel = null;
   let musicFile = null;
   const voOverrides = {};
@@ -67,6 +68,7 @@ function parseArgs(argv) {
     else if (a === '--aac' && argv[i + 1]) aacOut = path.resolve(argv[++i]);
     else if (a === '--vo-stem' && argv[i + 1]) voStem = path.resolve(argv[++i]);
     else if (a === '--bg-stem' && argv[i + 1]) bgStem = path.resolve(argv[++i]);
+    else if (a === '--music-stem' && argv[i + 1]) musicStem = path.resolve(argv[++i]);
     else if (a === '--vo-reel' && argv[i + 1]) voReel = path.resolve(argv[++i]);
     else if (a === '--music' && argv[i + 1]) musicFile = path.resolve(argv[++i]);
     else if (a === '--vo-override' && argv[i + 1]) {
@@ -85,7 +87,7 @@ function parseArgs(argv) {
     voReel = path.join(path.dirname(out), 'vo_reel.wav');
   }
 
-  return { from, to, out, cuesPath, noVo, aacOut, voStem, bgStem, voReel, musicFile, voOverrides };
+  return { from, to, out, cuesPath, noVo, aacOut, voStem, bgStem, musicStem, voReel, musicFile, voOverrides };
 }
 
 function runFfmpeg(args) {
@@ -600,6 +602,103 @@ function collectBedEntries(cuesList, from, to, tmpDir, prefix) {
   return entries;
 }
 
+function buildIntroBoostFilter(introBoost, timeOffsetSec = 0) {
+  const rawPoints = introBoost?.points;
+  if (!Array.isArray(rawPoints) || rawPoints.length === 0) return null;
+  const pts = rawPoints
+    .map((p) => ({ t: Number(p.t), db: Number(p.db) }))
+    .filter((p) => Number.isFinite(p.t) && Number.isFinite(p.db))
+    .sort((a, b) => a.t - b.t);
+  if (pts.length === 0) return null;
+  const lnGain = (db) => (db * Math.LN10) / 20;
+  const tt = timeOffsetSec > 0 ? `(t+${timeOffsetSec.toFixed(4)})` : 't';
+  let expr = Math.exp(lnGain(pts[pts.length - 1].db)).toFixed(6);
+  for (let i = pts.length - 2; i >= 0; i--) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const ga = lnGain(a.db).toFixed(6);
+    const gb = lnGain(b.db).toFixed(6);
+    const seg =
+      b.t > a.t
+        ? `exp(${ga}+(${gb}-${ga})*(${tt}-${a.t.toFixed(4)})/${(b.t - a.t).toFixed(4)})`
+        : Math.exp(lnGain(a.db)).toFixed(6);
+    expr = `if(lt(${tt},${b.t.toFixed(4)}),${seg},${expr})`;
+  }
+  return `asetnsamples=n=256,volume='${expr}':eval=frame`;
+}
+
+function buildMusicStem(bedFile, outro, fullDur, from, to, introBoost, outWav) {
+  const dur = to - from;
+  const compChain = `acompressor=threshold=-22dB:ratio=2.5:attack=80:release=600:makeup=2dB,volume=${EXTERNAL_MUSIC_BASE_GAIN_DB}dB`;
+  const trimSlice =
+    from > 0 || to < fullDur
+      ? `,atrim=start=${from.toFixed(4)}:end=${to.toFixed(4)},asetpts=PTS-STARTPTS`
+      : '';
+  const tailChain = `apad=whole_dur=${fullDur.toFixed(4)},atrim=0:${fullDur.toFixed(4)}${trimSlice},apad=whole_dur=${dur.toFixed(4)},atrim=0:${dur.toFixed(4)}`;
+
+  const cfDur = Number(outro?.crossfadeDurSec ?? 0);
+  const cfStart = Number(outro?.crossfadeStartSec ?? NaN);
+  const srcStart = Number(outro?.sourceStartSec ?? NaN);
+  if (!outro?.sourceFile || !(cfDur > 0) || !Number.isFinite(cfStart) || !Number.isFinite(srcStart)) {
+    const boost = buildIntroBoostFilter(introBoost, from);
+    const chain = boost ? `${compChain},${boost}` : compChain;
+    runFfmpeg([
+      '-ss',
+      from.toFixed(4),
+      '-t',
+      dur.toFixed(4),
+      '-i',
+      bedFile,
+      '-af',
+      `${chain},apad=whole_dur=${dur.toFixed(4)},atrim=0:${dur.toFixed(4)}`,
+      '-ar',
+      String(SAMPLE_RATE),
+      '-ac',
+      '2',
+      '-c:a',
+      'pcm_s24le',
+      outWav,
+    ]);
+    return;
+  }
+
+  const endingFile = path.resolve(REPO_ROOT, outro.sourceFile);
+  if (!fs.existsSync(endingFile)) {
+    throw new Error(`Outro ending music file not found: ${endingFile}`);
+  }
+  const cfEnd = cfStart + cfDur;
+  const inGainDb = Number(outro.incomingGainDb ?? 0);
+  const inGainChain = inGainDb !== 0 ? `,volume=${inGainDb.toFixed(2)}dB` : '';
+  const boost = buildIntroBoostFilter(introBoost, 0);
+  const postChain = boost ? `${compChain},${boost}` : compChain;
+  const filterParts = [
+    `[0:a]aresample=${SAMPLE_RATE},aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,apad=whole_dur=${cfEnd.toFixed(4)},atrim=0:${cfEnd.toFixed(4)}[ahead]`,
+    `[1:a]aresample=${SAMPLE_RATE},aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS${inGainChain}[bend]`,
+    `[ahead][bend]acrossfade=d=${cfDur.toFixed(4)}:c1=qsin:c2=qsin[join]`,
+    `[join]${postChain},${tailChain}[out]`,
+  ];
+
+  runFfmpeg([
+    '-i',
+    bedFile,
+    '-ss',
+    srcStart.toFixed(4),
+    '-i',
+    endingFile,
+    '-filter_complex',
+    filterParts.join(';'),
+    '-map',
+    '[out]',
+    '-ar',
+    String(SAMPLE_RATE),
+    '-ac',
+    '2',
+    '-c:a',
+    'pcm_s24le',
+    outWav,
+  ]);
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   const cues = JSON.parse(fs.readFileSync(opts.cuesPath, 'utf8'));
@@ -626,23 +725,7 @@ function main() {
       if (!fs.existsSync(opts.musicFile)) {
         throw new Error(`External music file not found: ${opts.musicFile}`);
       }
-      runFfmpeg([
-        '-ss',
-        from.toFixed(4),
-        '-t',
-        dur.toFixed(4),
-        '-i',
-        opts.musicFile,
-        '-af',
-        `aresample=${SAMPLE_RATE},acompressor=threshold=-22dB:ratio=2.5:attack=80:release=600:makeup=2dB,volume=${EXTERNAL_MUSIC_BASE_GAIN_DB}dB,apad=whole_dur=${dur.toFixed(4)},atrim=0:${dur.toFixed(4)}`,
-        '-ar',
-        String(SAMPLE_RATE),
-        '-ac',
-        '2',
-        '-c:a',
-        'pcm_s24le',
-        musicWav,
-      ]);
+      buildMusicStem(opts.musicFile, cues.outroMusic, cues.durationSec, from, to, cues.introBoost, musicWav);
       hasMusic = true;
     } else {
       musicEntries = collectBedEntries(cues.music, from, to, tmpDir, 'music');
@@ -821,10 +904,22 @@ function main() {
       }
     }
 
-    // Apply explicit vacuum windows to the full mix
+    // Apply explicit vacuum windows and optional masterFade to the full mix
     const vacuumFilters = buildEnvelopeFilters(vacuumWindows, dur, true);
+    const masterFadeFilters = [];
+    if (cues.masterFade && cues.masterFade.outEndSec > cues.masterFade.outStartSec) {
+      const fadeSt = cues.masterFade.outStartSec - from;
+      const fadeEnd = cues.masterFade.outEndSec - from;
+      if (fadeEnd > 0 && fadeSt < dur) {
+        const stClamped = Math.max(0, fadeSt);
+        const fadeDur = Math.max(0.01, fadeEnd - stClamped);
+        const curve = cues.masterFade.curve || 'cbr';
+        masterFadeFilters.push(`afade=t=out:st=${stClamped.toFixed(4)}:d=${fadeDur.toFixed(4)}:curve=${curve}`);
+      }
+    }
     const preMasterWav = path.join(tmpDir, 'pre_master.wav');
-    const preChain = vacuumFilters.length > 0 ? vacuumFilters.join(',') : 'anull';
+    const preFilters = [...vacuumFilters, ...masterFadeFilters];
+    const preChain = preFilters.length > 0 ? preFilters.join(',') : 'anull';
     filterParts.push(`[pre]${preChain},apad=whole_dur=${dur.toFixed(4)},atrim=0:${dur.toFixed(4)}[pre_sil]`);
 
     runFfmpeg([
@@ -887,6 +982,41 @@ function main() {
         ]);
         fs.copyFileSync(bgPreWav, opts.bgStem);
       }
+    }
+    if (opts.musicStem && hasMusic) {
+      const musFilterParts = [];
+      let curMus = '[0:a]';
+      if (hasVo) {
+        const mergedVoSpans = mergeVoSpans(voEntries, dur);
+        const musicDuck = buildEnvelopeFilters(buildVoDuckWindows(mergedVoSpans, dur, VO_DUCK_MUSIC_DB), dur, false).join(',');
+        musFilterParts.push(`${curMus}${musicDuck}[mus_d]`);
+        curMus = '[mus_d]';
+      }
+      if (dipWindows.length > 0) {
+        const dipChain = buildEnvelopeFilters(dipWindows, dur, false).join(',');
+        musFilterParts.push(`${curMus}${dipChain}[mus_dip]`);
+        curMus = '[mus_dip]';
+      }
+      const postFilters = [...vacuumFilters, ...masterFadeFilters, `volume=${gainDb.toFixed(2)}dB`, `apad=whole_dur=${dur.toFixed(4)}`, `atrim=0:${dur.toFixed(4)}`];
+      musFilterParts.push(`${curMus}${postFilters.join(',')}[mus_out]`);
+      fs.mkdirSync(path.dirname(opts.musicStem), { recursive: true });
+      runFfmpeg([
+        '-i',
+        musicWav,
+        '-filter_complex',
+        musFilterParts.join(';'),
+        '-map',
+        '[mus_out]',
+        '-t',
+        dur.toFixed(4),
+        '-ar',
+        String(SAMPLE_RATE),
+        '-ac',
+        '2',
+        '-c:a',
+        'pcm_s24le',
+        opts.musicStem,
+      ]);
     }
     const isAacOut = /\.(m4a|aac)$/i.test(opts.out);
 

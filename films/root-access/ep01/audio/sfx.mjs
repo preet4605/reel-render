@@ -10,6 +10,24 @@ import path from 'node:path';
 
 export const SAMPLE_RATE = 48000;
 
+function deterministicSeed(key) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return (h % 2147483646) + 1;
+}
+
+function seedFilterGraph(name, filterGraph) {
+  let idx = 0;
+  return filterGraph.replace(/(anoisesrc=[^,;\[]+)/g, (match) => {
+    if (/(^|:)seed=/.test(match)) return match;
+    const seed = deterministicSeed(`${name}#${idx++}`);
+    return `${match}:seed=${seed}`;
+  });
+}
+
 function runLavfi(filterGraph, outPath) {
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   execFileSync(
@@ -453,7 +471,7 @@ export function renderAmbience(name, durationSec, outPath) {
     throw new Error(`Unknown ambience recipe: "${name}"`);
   }
   const d = Math.max(0.05, Number(durationSec));
-  runLavfi(recipe(d.toFixed(3)), outPath);
+  runLavfi(seedFilterGraph(`ambience:${name}`, recipe(d.toFixed(3))), outPath);
 }
 
 export function renderSfx(name, outPath) {
@@ -461,7 +479,7 @@ export function renderSfx(name, outPath) {
   if (!recipe) {
     throw new Error(`Unknown SFX recipe: "${name}"`);
   }
-  runLavfi(recipe.filter(), outPath);
+  runLavfi(seedFilterGraph(`sfx:${name}`, recipe.filter()), outPath);
   return recipe.dur;
 }
 

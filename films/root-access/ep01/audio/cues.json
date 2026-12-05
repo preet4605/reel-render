@@ -1,16 +1,35 @@
 {
   "episode": "EP01",
-  "version": "v12",
+  "version": "v13c",
   "title": "Base Clock",
   "fps": 30,
   "durationSec": 113.4,
   "voDir": "films/root-access/ep01/audio/vo",
+  "masterFade": {
+    "outStartSec": 111.4,
+    "outEndSec": 113.2,
+    "curve": "cbr"
+  },
+  "introBoost": {
+    "note": "v13c gain automation ONLY on the original bed (no re-edit): smooth ramp 0->+4.5dB over 0-1.5s so music is audible from the start and under Val opening VO (still ducked -7.5dB per line), +4.5->+5.5dB over 8.8-10.0s, hold +5.5dB for ROOT ACCESS title 10.0-14.4s, ease +5.5->0dB over 14.4-15.7s under first shop line duck (14.5s). Music identical to mix_c from 15.7s on. Points are piecewise-linear in dB.",
+    "points": [
+      { "t": 0.0, "db": 0.0 },
+      { "t": 1.5, "db": 4.5 },
+      { "t": 8.8, "db": 4.5 },
+      { "t": 10.0, "db": 5.5 },
+      { "t": 14.4, "db": 5.5 },
+      { "t": 15.7, "db": 0.0 }
+    ]
+  },
   "outroMusic": {
     "sourceFile": "films/root-access/music/candidates/T6_iron_monsoon.mp3",
-    "sourceStartSec": 143.0,
-    "placedAtSec": 106.3,
+    "sourceStartSec": 142.4,
+    "crossfadeStartSec": 105.7,
+    "crossfadeDurSec": 2.0,
+    "incomingGainDb": 0.0,
+    "placedAtSec": 105.7,
     "finalHitAtSec": 110.3,
-    "note": "Track's natural ending: full phrase source 143.0-147.0 (episode 106.3-110.3), final hit/drop at source 147.0 (episode 110.3), then natural decay tail. Same external-stem processing as the episode bed (acompressor + -5 dB base gain), no VO ducking (no VO in outro). Logo boom (sfx outro_logo_boom) at 105.8. Rain bed continues under the outro (ambience OUTRO entry); everything fades 111.4-113.2 s (afade curve=cbr in the splice builder), last 0.2 s silent. Built by ep01/audio/build_outro.mjs, which splices the outro segment onto mix_b at 105.367 s so 0-105.367 s stays sample-identical (sfx.mjs anoisesrc recipes are unseeded, so a full build_audio.mjs rebuild cannot null-match mix_b; a future rebuild must also implement this outroMusic placement in build_audio.mjs)."
+    "note": "v13c: implemented in build_audio.mjs (no splice script). Original bed timeline (source=episode, T6_v11_bed.wav via --music) runs through S34 smash-to-black dip 105.367-105.667; then ONE 2.0s equal-power (qsin/qsin) acrossfade 105.7-107.7 from the bed tail into the track ending section (candidate source 142.4 at episode 105.7) so final hit (source 147.0) lands at episode 110.3. No incoming trim (both sides measure ~-16dB RMS in mix). Logo boom 105.8, rain bed and masterFade 111.4-113.2 (cbr, last 0.2s silent) kept. build_outro.mjs splice retired."
   },
   "ambience": [
     {
@@ -818,7 +837,7 @@
       "dipDb": -16,
       "fadeIn": 0.08,
       "fadeOut": 0.13,
-      "reason": "smash-to-black dip at S34 f104: beds/music duck -16 dB 105.367-105.667 (fade out by 105.8), rain bed continues quietly; logo boom at 105.8, outro music at 106.3 (see outroMusic)"
+      "reason": "smash-to-black dip at S34 f104: beds/music duck -16 dB 105.367-105.667 (fade out by 105.8), rain bed continues quietly; logo boom at 105.8, outro equal-power crossfade 105.7-107.7 into ending section (final hit 110.3, see outroMusic)"
     }
   ],
   "vo": [

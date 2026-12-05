@@ -50,6 +50,83 @@ const IDEN_LIGHT = Object.freeze({
   ambient: 0.18,
 });
 
+// ─── Held tablet anchoring (single tablet, always in a hand) ─────────────────
+// Raw hand joints (rig units) per pose, mirrored from assets/characters/iden.mjs
+// POSES/BASE_RIG, projected with the same rules as its projectPose() mapPt().
+// Logical hand pos = (ix + projX * IDEN_SCALE, iy + projY * IDEN_SCALE).
+const IDEN_SCALE = 4.1;
+const TABLET_HANDS = {
+  hold_tablet: [[-18, -292], [24, -294]],
+  walk_dry_circle: [[-12, -224], [66, -230]],
+  palm_gravity_one: [[-18, -242], [88, -356]],
+};
+
+function projectHand(raw, side, view, pose) {
+  const xScale = view === 'front' || view === 'back' ? 1 : view === '3/4' ? 0.78 : 0.34;
+  let x = raw[0] * xScale;
+  if (view === 'profile') x += side === 0 ? -4 : 6;
+  if (pose === 'palm_gravity_one' || pose === 'palm_gravity_two') {
+    x = raw[0] * lerp(xScale, 0.92, 0.45);
+  }
+  if (view === 'profile' && Math.abs(raw[0]) < 34) x += side === 0 ? -4 : 4;
+  if (view === '3/4') x += side === 0 ? -2.5 : 1.5;
+  return [x, raw[1]];
+}
+
+function handLogical(raw, side, view, pose, ix, iy) {
+  const [px, py] = projectHand(raw, side, view, pose);
+  return [ix + px * IDEN_SCALE, iy + py * IDEN_SCALE];
+}
+
+// Gloved fingers wrapping a tablet edge: side 0 = left edge (fingers point
+// right/inward), side 1 = right edge (fingers point left/inward). Drawn after
+// the tablet so fingers sit OVER the bezel; thumb rests on the front face
+// below the finger row, clear of the DELETE button.
+function drawTabletGrip(c, handX, handY, side, withCuff = false) {
+  const dir = side === 0 ? 1 : -1;
+  c.save();
+  c.translate(handX, handY);
+  c.scale(dir * 1.3, 1.3);
+  if (withCuff) {
+    // Far wrist emerging from behind the tablet/torso (palm-gesture segment).
+    c.save();
+    c.translate(-22, 10);
+    c.rotate(0.5);
+    c.beginPath();
+    c.roundRect(-30, -13, 56, 26, 10);
+    c.fillStyle = PALETTE.SYSTEM_WHITE;
+    c.fill();
+    c.lineJoin = 'round';
+    c.strokeStyle = PALETTE.INK_BLACK;
+    c.lineWidth = 3;
+    c.stroke();
+    c.restore();
+  }
+  c.rotate(0.38);
+  // Knuckle/palm over the outer bezel
+  c.beginPath();
+  c.roundRect(-16, -21, 22, 42, 9);
+  c.fillStyle = PALETTE.SYSTEM_WHITE;
+  c.fill();
+  c.strokeStyle = PALETTE.INK_BLACK;
+  c.lineWidth = 3;
+  c.stroke();
+  // Three fingers wrapping inward (angled down so tips clear the button)
+  c.fillStyle = PALETTE.SYSTEM_WHITE;
+  for (let i = -1; i <= 1; i++) {
+    c.beginPath();
+    c.roundRect(-8, i * 16 - 7, 36, 13, 6);
+    c.fill();
+    c.stroke();
+  }
+  // Thumb on the front face, below the fingers near the lower corner
+  c.beginPath();
+  c.roundRect(6, 18, 12, 32, 6);
+  c.fill();
+  c.stroke();
+  c.restore();
+}
+
 function sampleVisorSpeechPulse(f, env) {
   try {
     const m = env.lipsync.mouthAt(env.globalT, 'IDEN');
@@ -88,10 +165,6 @@ export function draw(ctx, f, env) {
       ? Math.sin(((f2 - 12) / 28) * Math.PI * 2.5) * Math.exp(-(f2 - 12) * 0.12) * 8
       : 0;
 
-  // Tablet lowers 6 cm (approx 44 px in MS) f22..f38 on 2s
-  const tabletLowerU = f2 >= 22 ? ease(clamp01((f2 - 22) / 16), 'easeInOutQuad') : 0;
-  const tabletDropY = lerp(0, 46, tabletLowerU);
-
   // Acting f46-f113: Iden takes two slow heavy steps toward Val's shop doorway, weight shift, deliberate head tilt per line
   const step1U = f2 >= 36 ? ease(clamp01((f2 - 36) / 30), 'easeInOutQuad') : 0;
   const step2U = f2 >= 86 ? ease(clamp01((f2 - 86) / 26), 'easeInOutQuad') : 0;
@@ -102,12 +175,13 @@ export function draw(ctx, f, env) {
   const line1Tilt = f >= 24 && f <= 46 ? lerp(0, 3.2, Math.sin(((f - 24) / 22) * Math.PI)) : 0;
   const line2Tilt = f >= 56 ? lerp(0, -6.5, clamp01((f - 56) / 16)) : 0;
   const headLockTiltRad = ((line1Tilt + line2Tilt) * Math.PI) / 180;
+  // Held-prop fix: hold_tablet is extended through the old stand_symmetrical
+  // window (hands clasped behind the back cannot hold the tablet at her chest).
   const idenPose =
-    f2 < 22 ? 'hold_tablet'
-      : f2 < 36 ? 'stand_symmetrical'
-        : f2 < 66 ? 'walk_dry_circle'
-          : f2 < 86 ? 'palm_gravity_one'
-            : 'walk_dry_circle';
+    f2 < 36 ? 'hold_tablet'
+      : f2 < 66 ? 'walk_dry_circle'
+        : f2 < 86 ? 'palm_gravity_one'
+          : 'walk_dry_circle';
 
   // Visor flare at f15 + cold speech pulse (no mouth)
   const visorFlare = f >= 15 && f <= 26 ? Math.sin(((f - 15) / 11) * Math.PI) : 0;
@@ -203,17 +277,60 @@ export function draw(ctx, f, env) {
         });
       });
 
-      // Warden tablet held in foreground hand; lowers 6 cm f22..f38 and follows her step
-      wardenTablet.draw(sctx, {
-        x: 335 + servoRecoil * 0.6 + idenStepX,
-        y: 1240 + tabletDropY + br.shoulderY + stepBobY,
-        scale: 1.12,
-        view: '3/4',
-        state: 'delete_ready',
-        t: t2,
-        seed: seed + 2,
-        light: IDEN_LIGHT,
-      });
+      // ONE warden tablet (delete_ready screen), anchored to the holding
+      // hand(s) projected from the active pose so it is never floating:
+      //  - hold_tablet:      both hands at her chest. Centered (30 px up) over
+      //                      the character's own held tablet so that prop is
+      //                      fully covered — exactly one tablet on screen.
+      //  - walk_dry_circle:  near (right) hand grips the right edge low.
+      //  - palm_gravity_one: right hand raised (glow), far (left) hand grips
+      //                      the left edge low, cuff drawn emerging behind it.
+      // Drawn under the same head-lock rotation as the character.
+      {
+        const rawHands = TABLET_HANDS[idenPose];
+        const h0 = handLogical(rawHands[0], 0, idenView, idenPose, ix, iy);
+        const h1 = handLogical(rawHands[1], 1, idenView, idenPose, ix, iy);
+        let centerX;
+        let centerY;
+        let grips;
+        if (idenPose === 'hold_tablet') {
+          const p0 = projectHand(rawHands[0], 0, idenView, idenPose);
+          const p1 = projectHand(rawHands[1], 1, idenView, idenPose);
+          const tx = (p0[0] + p1[0]) * 0.5;
+          const ty = (p0[1] + p1[1]) * 0.5 - 12; // drawHeldTablet centre in iden.mjs
+          centerX = ix + tx * IDEN_SCALE;
+          centerY = iy + ty * IDEN_SCALE - 30;
+          grips = [
+            { hand: h0, side: 0 },
+            { hand: h1, side: 1 },
+          ];
+        } else if (idenPose === 'palm_gravity_one') {
+          centerX = h0[0] + 92;
+          centerY = h0[1] - 85;
+          grips = [{ hand: h0, side: 0, cuff: true }];
+        } else {
+          centerX = h1[0] - 92;
+          centerY = h1[1] - 85;
+          grips = [{ hand: h1, side: 1 }];
+        }
+
+        sctx.save();
+        sctx.translate(ix, iy - 1200);
+        sctx.rotate(headLockTiltRad);
+        sctx.translate(-ix, -(iy - 1200));
+        wardenTablet.draw(sctx, {
+          x: centerX,
+          y: centerY,
+          scale: 1.12,
+          view: '3/4',
+          state: 'delete_ready',
+          t: t2,
+          seed: seed + 2,
+          light: IDEN_LIGHT,
+        });
+        for (const g of grips) drawTabletGrip(sctx, g.hand[0], g.hand[1], g.side, g.cuff);
+        sctx.restore();
+      }
     });
     sctx.restore();
 
