@@ -1,4 +1,5 @@
 name: render-ep01
+# Shots only: segments are assembled locally on the phone (user decision 2026-12-05).
 
 on:
   workflow_dispatch:
@@ -73,60 +74,4 @@ jobs:
           path: |
             films/root-access/renders/ep01/ep01_${{ matrix.range }}_video.mp4
             render_${{ matrix.range }}.log
-          retention-days: 7
-
-  assemble:
-    needs: shots
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      - name: System packages (ffmpeg + Noto fonts)
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-noto-core > /dev/null
-
-      - name: Bundle fonts into the engine
-        run: |
-          mkdir -p skill/film-studio/engine/fonts
-          for f in NotoSans-Regular NotoSans-Bold NotoSansDevanagari-Bold; do
-            src=$(find /usr/share/fonts -name "$f.ttf" | head -1)
-            test -n "$src" || { echo "missing font $f"; exit 1; }
-            cp "$src" skill/film-studio/engine/fonts/
-          done
-          ls -la skill/film-studio/engine/fonts
-
-      - name: Install engine deps
-        run: npm ci --prefix skill/film-studio/engine --no-audit --no-fund
-
-      - name: Download shot segments
-        uses: actions/download-artifact@v4
-        with:
-          pattern: seg-*
-          path: segments
-          merge-multiple: true
-
-      - name: Assemble EP01
-        run: |
-          set -o pipefail
-          ls -la segments
-          start=$(date +%s)
-          node films/root-access/ep01/render_ep01.mjs --assemble segments < /dev/null 2>&1 | tee assemble.log
-          echo "ASSEMBLE_SECONDS=$(( $(date +%s) - start ))" | tee -a assemble.log
-          ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames,codec_name -show_entries format=duration,size films/root-access/renders/ep01/ep01_all.mp4 | tee -a assemble.log
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ep01-${{ inputs.quality }}
-          path: |
-            films/root-access/renders/ep01/ep01_all.mp4
-            films/root-access/renders/ep01/ep01_all_contact.png
-            assemble.log
-            segments/render_*.log
           retention-days: 7
