@@ -15,6 +15,7 @@ import {
   hexToRgba,
   lerp,
   withCleanCtx,
+  withDofBlur,
 } from '../../assets/core.mjs';
 import * as rainAlley from '../../assets/envs/rain_alley.mjs';
 import * as kaelChar from '../../assets/characters/kael.mjs';
@@ -26,6 +27,7 @@ import {
   withCameraTransform,
   withLogical1080,
 } from '../lib/camera.mjs';
+import { drawSceneCharacterLight, organicBreath } from './_shop_common.mjs';
 
 const W = 1080;
 const H = 1920;
@@ -35,7 +37,7 @@ export const meta = {
   frames: 90,
   satsuei: 'alley_rain',
   captions: [
-    { t0: 28 / 30, t1: 86 / 30, text: 'Bhai, sacchi… maine kuch nahi churaya—' },
+    { t0: 28 / 30, t1: 86 / 30, text: 'Bhai, kasam se… maine kuch nahi churaya—' },
   ],
 };
 
@@ -115,43 +117,61 @@ export function draw(ctx, f, env) {
   const t2 = f2 / fps;
 
   // Kael slip f4-f18, hit bulkhead f16, slide down into crouch f19-f45, pleading tremble + gesture f46-f89
+  // Push-in transitions from HA WS (scale 2.35) into Front-On MCU (scale 7.8, body continuing past bottom)
+  const mcuU = ease(clamp01((f - 18) / 38), 'easeInOutCubic');
+  const kaelScale = lerp(2.35, 7.8, mcuU);
   const slipX = f2 >= 4 && f2 <= 18 ? Math.sin(((f2 - 4) / 14) * Math.PI) * -72 : 0;
   const slipTilt = f2 >= 4 && f2 <= 18 ? Math.sin(((f2 - 4) / 14) * Math.PI) * -0.16
-    : f2 >= 26 && f2 <= 74 ? Math.sin((f2 - 26) * 0.25) * 0.06 : 0;
+    : f2 >= 26 && f2 <= 74 ? Math.sin((f2 - 26) * 0.25) * 0.04 : 0;
   const crouchU = f2 >= 19 ? motion.overshoot(clamp01((f2 - 19) / 26), 1.25) : 0;
-  const kaelY = lerp(1365, 1455, crouchU);
+  const baseKaelY = lerp(1365, 1455, crouchU);
+  const kaelY = lerp(baseKaelY, 2680, mcuU);
   const trembleX = f2 >= 46 ? Math.sin(f2 * 1.9) * 6.5 : 0;
-  const kaelBreath = motion.breath(t2, { rate: 0.55, amp: 2.0 });
+  const kaelBreath = organicBreath(motion, t2, { rate: 0.55, amp: 2.0, lagFrames: 3 });
   const mouth = sampleKaelMouth(f2, env);
 
   const sub = env.layer('subject');
   const subCtx = sub.getContext('2d');
 
   withLogical1080(ctx, env, () => {
-    // Far layer (0.4x): alley + corroded steel bulkhead behind Kael
-    const envOpts = { width: W, height: H, view: 'perspective', state: 'neon_rain', pose: 'cam_center', cam, t, seed };
-    rainAlley.drawLayer(ctx, 'sky', envOpts);
-    rainAlley.drawLayer(ctx, 'far', envOpts);
+    // Far layer (0.4x): alley + corroded steel bulkhead behind Kael, softening with push-in
+    const bgCam = { ...cam, x: cam.x * 0.4, y: cam.y * 0.4, zoom: 1 + (cam.zoom - 1) * 0.4 };
+    const envOpts = { width: W, height: H, view: 'perspective', state: 'neon_rain', pose: 'cam_center', cam: bgCam, t, seed, alley: { angle: 'reverse', signs: 'mods_magenta', neonPalette: 'magenta_cyan', clutter: 'crates_left', streetDepth: 'normal' } };
+    withDofBlur(ctx, W, H, lerp(0.18, 0.58, mcuU), (bctx) => {
+      rainAlley.drawLayer(bctx, 'sky', envOpts);
+      rainAlley.drawLayer(bctx, 'far', envOpts);
 
-    withCameraTransform(ctx, W, H, { x: 0, y: camY * 0.4, zoom: 1 + (zoom - 1) * 0.4 }, () => {
-      const bh = ctx.createLinearGradient(0, 320, 0, 1240);
-      bh.addColorStop(0, PALETTE.RAIN_BG);
-      bh.addColorStop(0.55, PALETTE.SHOP_STEEL);
-      bh.addColorStop(1, PALETTE.SHOP_RUST);
-      ctx.fillStyle = bh;
-      ctx.fillRect(-60, 320, W + 120, 920);
-      ctx.strokeStyle = PALETTE.INK_BLACK;
-      ctx.lineWidth = 4;
-      for (let px = 60; px < W; px += 240) {
-        ctx.beginPath();
-        ctx.moveTo(px, 320);
-        ctx.lineTo(px, 1240);
-        ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.moveTo(-60, 1240);
-      ctx.lineTo(W + 60, 1240);
-      ctx.stroke();
+      withCameraTransform(bctx, W, H, { x: 0, y: camY * 0.4, zoom: 1 + (zoom - 1) * 0.4 }, () => {
+        const bh = bctx.createLinearGradient(0, 320, 0, 1240);
+        bh.addColorStop(0, PALETTE.RAIN_BG);
+        bh.addColorStop(0.55, PALETTE.SHOP_STEEL);
+        bh.addColorStop(1, PALETTE.SHOP_RUST);
+        bctx.fillStyle = bh;
+        bctx.fillRect(-60, 320, W + 120, 920);
+        bctx.strokeStyle = PALETTE.INK_BLACK;
+        bctx.lineWidth = 4;
+        for (let px = 60; px < W; px += 240) {
+          bctx.beginPath();
+          bctx.moveTo(px, 320);
+          bctx.lineTo(px, 1240);
+          bctx.stroke();
+        }
+        bctx.beginPath();
+        bctx.moveTo(-60, 1240);
+        bctx.lineTo(W + 60, 1240);
+        bctx.stroke();
+      });
+    });
+
+    drawSceneCharacterLight(ctx, {
+      x: 540,
+      y: 860,
+      keyColor: PALETTE.SLIT_WHITE,
+      keySide: 'right',
+      rimColor: PALETTE.ROOT_CYAN,
+      keyAlpha: 0.2 * mcuU,
+      rimAlpha: 0.24 * mcuU,
+      aoAlpha: 0.45 * mcuU,
     });
 
     // Puddle slip splash at f8 & f18
@@ -161,7 +181,7 @@ export function draw(ctx, f, env) {
       splash(ctx, { x: 560, y: 1460, frame: f, at: 18, size: 1.35, seed: seed + 11 });
     });
 
-    // Midground (1.0x): Kael cornered against bulkhead (scale 2.35 -> 50-65% frame height)
+    // Midground (1.0x): Kael cornered against bulkhead -> Front-On MCU
     subCtx.save();
     subCtx.scale(env.scale ?? 1, env.scale ?? 1);
     withCameraTransform(subCtx, W, H, cam, () => {
@@ -171,7 +191,7 @@ export function draw(ctx, f, env) {
       kaelChar.draw(subCtx, {
         x: 0,
         y: 0,
-        scale: 2.35,
+        scale: kaelScale,
         view: 'front',
         state: 'burning_orange',
         pose: crouchU > 0.25 ? 'corner_cower' : 'kneel_splash_water',
@@ -191,30 +211,32 @@ export function draw(ctx, f, env) {
     ctx.drawImage(sub, 0, 0);
     ctx.restore();
 
-    // Near layer (1.3x): Grunts' backs framing left and right edges (move outward as camera pushes in)
+    // Near layer (1.3x): Grunts' backs framing left and right edges (softened into fg framing)
     const gruntSpread = easeOutCubic(pushU) * 190;
-    withCameraTransform(ctx, W, H, { x: 0, y: camY * 1.3, zoom: 1 + (zoom - 1) * 1.3 }, () => {
-      grunts.draw(ctx, {
-        x: 135 - gruntSpread,
-        y: 1640,
-        scale: 1.65,
-        view: 'back',
-        state: 'patrol',
-        pose: 'shield_advance',
-        t,
-        seed: seed + 3,
-        light: ALLEY_LIGHT,
-      });
-      grunts.draw(ctx, {
-        x: 945 + gruntSpread,
-        y: 1640,
-        scale: 1.65,
-        view: 'back',
-        state: 'patrol',
-        pose: 'shield_advance',
-        t,
-        seed: seed + 4,
-        light: ALLEY_LIGHT,
+    withDofBlur(ctx, W, H, lerp(0.15, 0.65, mcuU), (bctx) => {
+      withCameraTransform(bctx, W, H, { x: 0, y: camY * 1.3, zoom: 1 + (zoom - 1) * 1.3 }, () => {
+        grunts.draw(bctx, {
+          x: 135 - gruntSpread,
+          y: 1640,
+          scale: 1.65,
+          view: 'back',
+          state: 'patrol',
+          pose: 'shield_advance',
+          t,
+          seed: seed + 3,
+          light: ALLEY_LIGHT,
+        });
+        grunts.draw(bctx, {
+          x: 945 + gruntSpread,
+          y: 1640,
+          scale: 1.65,
+          view: 'back',
+          state: 'patrol',
+          pose: 'shield_advance',
+          t,
+          seed: seed + 4,
+          light: ALLEY_LIGHT,
+        });
       });
     });
 

@@ -295,28 +295,28 @@ const BASE = {
   neck: [2, -315],
   pelvis: [0, -174],
   sh: [
-    [-23, -289],
-    [25, -294],
+    [-26, -289],
+    [28, -294],
   ],
   el: [
-    [-35, -236],
-    [41, -238],
+    [-40, -236],
+    [46, -238],
   ],
   ha: [
-    [-32, -178],
-    [25, -181],
+    [-38, -178],
+    [33, -181],
   ],
   hip: [
-    [-19, -178],
-    [22, -170],
+    [-22, -178],
+    [25, -170],
   ],
   kn: [
-    [-14, -93],
-    [14, -91],
+    [-13, -93],
+    [13, -91],
   ],
   ft: [
-    [-16, 0],
-    [25, 0],
+    [-15, 0],
+    [23, 0],
   ],
   chin: 0,
   tilt: 0.07,
@@ -1817,25 +1817,25 @@ function fittedLegPath(hip, kn, ankle, dir, prof) {
     const a0 = Math.atan2(d0y, d0x);
     const a1 = Math.atan2(d1y, d1x);
 
-    const ra = prof ? 12.6 : 14.2;
-    const rm = 7.3;
-    const rb = 4.7;
-    const rThighMid = prof ? 10.8 : 11.4;
-    const rCalfMid = 6.9;
+    const ra = prof ? 15.8 : 18.0;
+    const rm = 7.8;
+    const rb = 4.8;
+    const rThighMid = prof ? 15.2 : 16.8;
+    const rCalfMid = 9.6;
 
-    // Mid-thigh and mid-calf control points with subtle feminine curve
-    const tMx = lerp(hip[0], kn[0], 0.44);
-    const tMy = lerp(hip[1], kn[1], 0.44);
+    // Mid-thigh and mid-calf control points with fuller feminine curve & knee/ankle taper
+    const tMx = lerp(hip[0], kn[0], 0.38);
+    const tMy = lerp(hip[1], kn[1], 0.38);
     const cMx = lerp(kn[0], ankle[0], 0.36);
     const cMy = lerp(kn[1], ankle[1], 0.36);
     const outS = prof ? -0.6 : -dir; // +n0 is screen-left when leg goes down
 
     c.moveTo(hip[0] + n0x * ra, hip[1] + n0y * ra);
-    c.quadraticCurveTo(tMx + n0x * (rThighMid + (outS > 0 ? 1.8 : -0.4)), tMy + n0y * rThighMid, kn[0] + nmx * rm, kn[1] + nmy * rm);
-    c.quadraticCurveTo(cMx + n1x * (rCalfMid + (outS > 0 ? 1.2 : 0.4)), cMy + n1y * rCalfMid, ankle[0] + n1x * rb, ankle[1] + n1y * rb);
+    c.quadraticCurveTo(tMx + n0x * (rThighMid + (outS > 0 ? 4.8 : 0.4)), tMy + n0y * rThighMid, kn[0] + nmx * rm, kn[1] + nmy * rm);
+    c.quadraticCurveTo(cMx + n1x * (rCalfMid + (outS > 0 ? 2.8 : 1.0)), cMy + n1y * rCalfMid, ankle[0] + n1x * rb, ankle[1] + n1y * rb);
     c.arc(ankle[0], ankle[1], rb, a1 + Math.PI / 2, a1 - Math.PI / 2, true);
-    c.quadraticCurveTo(cMx - n1x * (rCalfMid + (outS < 0 ? 1.2 : 0.4)), cMy - n1y * rCalfMid, kn[0] - nmx * rm, kn[1] - nmy * rm);
-    c.quadraticCurveTo(tMx - n0x * (rThighMid + (outS < 0 ? 1.8 : -0.4)), tMy - n0y * rThighMid, hip[0] - n0x * ra, hip[1] - n0y * ra);
+    c.quadraticCurveTo(cMx - n1x * (rCalfMid + (outS < 0 ? 2.8 : 1.0)), cMy - n1y * rCalfMid, kn[0] - nmx * rm, kn[1] - nmy * rm);
+    c.quadraticCurveTo(tMx - n0x * (rThighMid + (outS < 0 ? 4.8 : 0.4)), tMy - n0y * rThighMid, hip[0] - n0x * ra, hip[1] - n0y * ra);
     c.arc(hip[0], hip[1], ra, a0 - Math.PI / 2, a0 + Math.PI / 2, true);
     c.closePath();
   };
@@ -1910,10 +1910,10 @@ function drawArm2(c, R, rig, i, view) {
   const jhi = COL.jacketHi(R);
   const stain = R.isStained && i === 0;
 
-  // Slimmer rolled sleeve pushed up to upper forearm
+  // Slimmer rolled sleeve pushed up to upper forearm with soft forearm taper
   const cuffPt = [lerp(el[0], ha[0], 0.30), lerp(el[1], ha[1], 0.30)];
   const midTape = [lerp(sh[0], el[0], 0.54), lerp(sh[1], el[1], 0.54)];
-  cl(c, R, bentLimbPath(sh, el, cuffPt, 7.2, 5.8, 5.6), jc, jsh, { off: 3.6, hi: jhi, hiA: 0.35, lw: 0.78 });
+  cl(c, R, bentLimbPath(sh, el, cuffPt, 7.2, 5.5, 5.3), jc, jsh, { off: 3.6, hi: jhi, hiA: 0.35, lw: 0.78 });
 
   // Hi-vis accent strip on upper sleeve
   stroke(c, (q) => {
@@ -1933,7 +1933,7 @@ function drawArm2(c, R, rig, i, view) {
   cl(c, R, limbPath([lerp(el[0], ha[0], 0.21), lerp(el[1], ha[1], 0.21)], cuffPt, 6.4, 6.4), stain ? P.BLOOD_DARK : jc, jsh, { off: 1.8, hi: jhi, hiA: 0.3, lw: 0.72 });
 
   // Slim tapered bare forearm down to delicate wrist
-  cl(c, R, limbPath(cuffPt, ha, 4.6, 3.1), COL.skin(), COL.skinSh(), { off: 2.2, hi: COL.skinHi(), hiA: 0.35, lw: 0.72 });
+  cl(c, R, limbPath(cuffPt, ha, 4.8, 3.0, 0, 0.55), COL.skin(), COL.skinSh(), { off: 2.2, hi: COL.skinHi(), hiA: 0.35, lw: 0.72 });
 
   // Fading one-sided rim on key-side arm
   const kSide = keySideSign(R);
@@ -1952,47 +1952,65 @@ function drawTorsoAndJacket(c, R, rig, view) {
   const cx = (shL[0] + shR[0]) * 0.5;
   const hipCx = (hipL[0] + hipR[0]) * 0.5;
   const waistY = rig.pelvis[1] - 42;
-  const bustY = lerp((shL[1] + shR[1]) * 0.5, waistY, 0.45);
-  const hemY = waistY + 7;
+  const bustY = lerp((shL[1] + shR[1]) * 0.5, waistY, 0.44);
+  const hemY = waistY + 9;
   const prof = view === 'profile';
   const chestK = R.breath?.chestScale ?? 1;
-  const wHalf = (prof ? 10.0 : view === '3/4' ? 10.8 : 11.8) * chestK;
+  const wHalf = (prof ? 8.8 : view === '3/4' ? 9.4 : 10.2) * chestK;
   const wCx = lerp(cx, hipCx, 0.48);
   const cSway = (R.clothSway || 0) * 5.5;
 
-  // Fitted dark top inside jacket: clear hourglass waist taper -> hip flare
+  // Fitted dark top inside jacket: clear hourglass bust -> pinched waist -> wide feminine hip flare
   const topPoly = (q) => {
     if (prof) {
       q.moveTo(shL[0] + 2, shL[1] + 2);
       q.lineTo(shR[0] + 4, shR[1] + 4);
-      q.quadraticCurveTo(cx + 17, bustY + 2, cx + 10.5, waistY);
-      q.quadraticCurveTo(cx + 13, rig.pelvis[1] - 12, hipR[0] + 4, rig.pelvis[1] + 4);
-      q.lineTo(hipL[0] - 5, rig.pelvis[1] + 4);
-      q.quadraticCurveTo(cx - 10, waistY + 4, shL[0] + 2, shL[1] + 2);
+      q.quadraticCurveTo(cx + 25, bustY - 4, cx + 21.5, bustY + 2);
+      q.quadraticCurveTo(cx + 15, bustY + 12, cx + wHalf, waistY);
+      q.quadraticCurveTo(cx + 18, rig.pelvis[1] - 16, hipR[0] + 8, rig.pelvis[1] + 5);
+      q.lineTo(hipL[0] - 10, rig.pelvis[1] + 5);
+      q.quadraticCurveTo(cx - 11.5, waistY + 4, shL[0] + 2, shL[1] + 2);
       q.closePath();
       return;
     }
+    const bustApexL = Math.min(shL[0] + 1, wCx - (view === '3/4' ? 21.5 : 26.0));
+    const bustApexR = Math.max(shR[0] - 1, wCx + (view === '3/4' ? 27.0 : 26.0));
+    const hipOutL = hipL[0] - 11.5;
+    const hipOutR = hipR[0] + 11.5;
     q.moveTo(shL[0] + 5, shL[1] + 2);
     q.lineTo(shR[0] - 5, shR[1] + 2);
-    q.quadraticCurveTo(shR[0] - 2, bustY, wCx + wHalf, waistY);
-    q.quadraticCurveTo(hipR[0] + 5, rig.pelvis[1] - 12, hipR[0] + 6, rig.pelvis[1] + 4);
-    q.lineTo(hipL[0] - 6, rig.pelvis[1] + 4);
-    q.quadraticCurveTo(hipL[0] - 5, rig.pelvis[1] - 12, wCx - wHalf, waistY);
-    q.quadraticCurveTo(shL[0] + 2, bustY, shL[0] + 5, shL[1] + 2);
+    q.quadraticCurveTo(bustApexR + 2, bustY - 6, bustApexR, bustY + 2);
+    q.quadraticCurveTo(bustApexR - 3, bustY + 12, wCx + wHalf, waistY);
+    q.quadraticCurveTo(lerp(wCx + wHalf, hipOutR, 0.72), rig.pelvis[1] - 18, hipOutR, rig.pelvis[1] + 5);
+    q.lineTo(hipOutL, rig.pelvis[1] + 5);
+    q.quadraticCurveTo(lerp(wCx - wHalf, hipOutL, 0.72), rig.pelvis[1] - 18, wCx - wHalf, waistY);
+    q.quadraticCurveTo(bustApexL + 3, bustY + 12, bustApexL, bustY + 2);
+    q.quadraticCurveTo(bustApexL - 2, bustY - 6, shL[0] + 5, shL[1] + 2);
     q.closePath();
   };
   cl(c, R, topPoly, COL.top(R), COL.topSh(), { off: 6.5, lw: 0.85 });
 
-  // Subtle bust contour & under-bust shadow on fitted dark top (front & 3/4)
+  // Bust volume shading & under-bust contour on fitted dark top (front & 3/4)
   if (view === 'front' || view === '3/4') {
-    const bustW = view === '3/4' ? 11.5 : 13.5;
-    const bxOff = view === '3/4' ? 2.5 : 0;
+    const bustW = view === '3/4' ? 16.0 : 18.0;
+    const bxOff = view === '3/4' ? 3.5 : 0;
+    fillA(c, ell(cx + bxOff - bustW * 0.48, bustY - 1.5, 5.2, 3.6, -0.15), P.SHOP_STEEL, 0.36);
+    fillA(c, ell(cx + bxOff + bustW * 0.48, bustY - 1.5, 5.2, 3.6, 0.15), P.SHOP_STEEL, 0.36);
+    fillA(c, (q) => {
+      q.moveTo(cx + bxOff - bustW * 0.92, bustY + 4.5);
+      q.quadraticCurveTo(cx + bxOff - bustW * 0.35, bustY + 14.5, cx + bxOff - 1.5, bustY + 8);
+      q.quadraticCurveTo(cx + bxOff - bustW * 0.35, bustY + 10.5, cx + bxOff - bustW * 0.92, bustY + 4.5);
+      q.moveTo(cx + bxOff + 1.5, bustY + 8);
+      q.quadraticCurveTo(cx + bxOff + bustW * 0.35, bustY + 14.5, cx + bxOff + bustW * 0.92, bustY + 4.5);
+      q.quadraticCurveTo(cx + bxOff + bustW * 0.35, bustY + 10.5, cx + bxOff + 1.5, bustY + 8);
+      q.closePath();
+    }, P.INK_BLACK, 0.65);
     stroke(c, (q) => {
-      q.moveTo(cx + bxOff - bustW * 0.68, bustY + 6);
-      q.quadraticCurveTo(cx + bxOff - bustW * 0.25, bustY + 9.5, cx + bxOff - 2, bustY + 8);
-      q.moveTo(cx + bxOff + 2, bustY + 8);
-      q.quadraticCurveTo(cx + bxOff + bustW * 0.35, bustY + 9.5, cx + bxOff + bustW * 0.72, bustY + 5.5);
-    }, P.INK_BLACK, 0.7, 0.45);
+      q.moveTo(cx + bxOff - bustW * 0.88, bustY + 4.5);
+      q.quadraticCurveTo(cx + bxOff - bustW * 0.34, bustY + 12.2, cx + bxOff - 1.5, bustY + 8);
+      q.moveTo(cx + bxOff + 1.5, bustY + 8);
+      q.quadraticCurveTo(cx + bxOff + bustW * 0.38, bustY + 12.2, cx + bxOff + bustW * 0.88, bustY + 4.3);
+    }, P.INK_BLACK, 1.05, 0.72);
   }
 
   // Utility hook belt sitting on the hips, angled with hip tilt in contrapposto
@@ -2047,31 +2065,73 @@ function drawTorsoAndJacket(c, R, rig, view) {
     if (prof && s === 0) continue;
     const sg = s === 0 ? -1 : 1;
     const sh = rig.sh[s];
-    const inX = cx + sg * (prof ? -3 : 6.0);
-    const hemOutX = wCx + sg * (wHalf + 4.2) + cSway;
-    const waistOutX = wCx + sg * (wHalf + 1.8) + cSway * 0.35;
+    const inX = cx + sg * (prof ? -3 : 4.8);
+    const hemOutX = wCx + sg * (wHalf + 6.8) + cSway;
+    const waistOutX = wCx + sg * (wHalf + 1.6) + cSway * 0.35;
+    const bustApexX = cx + sg * (view === '3/4' ? (s === 1 ? 27.5 : 19.5) : 28.2);
+    const lapelOutX = inX + sg * (view === '3/4' ? (s === 1 ? 9.5 : 5.5) : 9.2);
     const panel = (q) => {
-      q.moveTo(rig.neck[0] + sg * 9.5, rig.neck[1] + 5);
-      q.lineTo(sh[0] - sg * 1, sh[1] - 2);
+      q.moveTo(rig.neck[0] + sg * 9.0, rig.neck[1] + 5);
+      // softer rounded shoulder slope
+      q.quadraticCurveTo(lerp(rig.neck[0] + sg * 9.0, sh[0], 0.55), sh[1] - 3, sh[0] - sg * 0.5, sh[1] - 1);
       if (prof) {
-        q.quadraticCurveTo(cx + 15.5, bustY + 2, cx + 9.5, waistY);
-        q.quadraticCurveTo(cx + 10 + cSway * 0.35, waistY + 7, cx + 11.5 + cSway, hemY);
+        q.quadraticCurveTo(cx + 26.0, bustY - 4, cx + 22.8, bustY + 2);
+        q.quadraticCurveTo(cx + 16.0, bustY + 12, cx + 9.2, waistY);
+        q.quadraticCurveTo(cx + 11.2 + cSway * 0.35, waistY + 7, cx + 14.0 + cSway, hemY);
         q.lineTo(shL[0] + 1 + cSway, hemY);
-        q.quadraticCurveTo(cx - 9 + cSway * 0.35, waistY + 2, rig.neck[0] + sg * 9.5, rig.neck[1] + 5);
+        q.quadraticCurveTo(cx - 9 + cSway * 0.35, waistY + 2, rig.neck[0] + sg * 9.0, rig.neck[1] + 5);
       } else {
-        q.quadraticCurveTo(waistOutX, waistY - 2, hemOutX, hemY);
-        q.lineTo(inX + sg * 1.5 + cSway * 0.75, hemY);
-        q.quadraticCurveTo(inX + sg * 4.5, bustY + 3, rig.neck[0] + sg * 9.5, rig.neck[1] + 5);
+        q.quadraticCurveTo(bustApexX + sg * 1.5, bustY - 6, bustApexX, bustY + 2);
+        q.quadraticCurveTo(bustApexX - sg * 2.5, bustY + 12, waistOutX, waistY - 1);
+        q.quadraticCurveTo(wCx + sg * (wHalf + 4.8) + cSway * 0.7, waistY + 5, hemOutX, hemY);
+        q.lineTo(inX + sg * 2.0 + cSway * 0.75, hemY);
+        q.quadraticCurveTo(inX + sg * 1.0, waistY - 4, lapelOutX, bustY + 2);
+        q.quadraticCurveTo(lapelOutX - sg * 1.5, bustY - 12, rig.neck[0] + sg * 9.0, rig.neck[1] + 5);
       }
       q.closePath();
     };
-    cl(c, R, panel, jc, jsh, { off: 7, hi: jhi, hiA: 0.42, lw: 0.85 });
+    cl(c, R, panel, jc, jsh, { off: 7, hi: jhi, hiA: 0.45, lw: 0.85 });
 
-    // Sleek hi-vis tape strip near cropped jacket hem + chest pocket
+    // Under-bust shade, jacket fold lines over bust, hi-vis tape strip & chest pocket
     withCleanCtx(c, (q) => {
       q.beginPath();
       panel(q);
       q.clip();
+      // Upper-bust highlight + clear shade under the bust
+      if (!prof) {
+        q.fillStyle = hexToRgba(jhi, 0.45);
+        q.beginPath();
+        q.ellipse(lerp(lapelOutX, bustApexX, 0.5), bustY - 4, 7.5, 4.8, sg * 0.15, 0, Math.PI * 2);
+        q.fill();
+      }
+      q.fillStyle = jsh;
+      q.beginPath();
+      if (prof) {
+        q.moveTo(cx + 6, bustY + 4);
+        q.quadraticCurveTo(cx + 21, bustY + 11, cx + 13, bustY + 16);
+        q.lineTo(cx + 4, bustY + 11);
+      } else {
+        q.moveTo(lapelOutX - sg * 1, bustY + 5);
+        q.quadraticCurveTo(lerp(lapelOutX, bustApexX, 0.52), bustY + 14.5, bustApexX - sg * 1.5, bustY + 5);
+        q.quadraticCurveTo(lerp(lapelOutX, bustApexX, 0.52), bustY + 8.5, lapelOutX - sg * 1, bustY + 5);
+      }
+      q.closePath();
+      q.fill();
+      // Jacket lapel & fold lines shaping the bust
+      q.strokeStyle = hexToRgba(P.INK_BLACK, 0.65);
+      q.lineWidth = 0.95;
+      q.beginPath();
+      if (prof) {
+        q.moveTo(cx + 7, bustY + 5);
+        q.quadraticCurveTo(cx + 19, bustY + 10, cx + 10, waistY - 1);
+      } else {
+        q.moveTo(bustApexX - sg * 1.5, bustY + 2);
+        q.quadraticCurveTo(lerp(lapelOutX, bustApexX, 0.5), bustY + 10.5, lapelOutX, bustY + 6);
+        q.moveTo(lerp(lapelOutX, bustApexX, 0.48), bustY + 10);
+        q.quadraticCurveTo(lerp(inX, waistOutX, 0.65), waistY - 8, waistOutX - sg * 2, waistY);
+      }
+      q.stroke();
+
       q.fillStyle = COL.hiVis();
       q.fillRect(cx - 50, hemY - 7, 100, 3.4);
       q.fillStyle = COL.hiVisRefl();

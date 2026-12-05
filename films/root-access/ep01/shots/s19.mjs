@@ -33,7 +33,7 @@ export const meta = {
   frames: 66,
   satsuei: 'alley_rain',
   captions: [
-    { t0: 16 / 30, t1: 62 / 30, text: 'Jal raha hai… ruk hi nahi raha!' },
+    { t0: 16 / 30, t1: 62 / 30, text: 'Jal raha hai… stop hi nahi ho raha!' },
   ],
 };
 
@@ -120,6 +120,7 @@ export function draw(ctx, f, env) {
       cam: { ...cam, x: cam.x * 0.4, y: cam.y * 0.4 },
       t,
       seed,
+      alley: { angle: 'puddle_low', signs: 'chai_amber', neonPalette: 'amber_red', clutter: 'clean', streetDepth: 'normal' },
     };
     rainAlley.drawLayer(ctx, 'sky', envOpts);
     rainAlley.drawLayer(ctx, 'far', envOpts);

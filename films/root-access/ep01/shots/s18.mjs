@@ -11,6 +11,7 @@ import {
   hexToRgba,
   lerp,
   withCleanCtx,
+  withDofBlur,
 } from '../../assets/core.mjs';
 import * as rainAlley from '../../assets/envs/rain_alley.mjs';
 import * as kaelChar from '../../assets/characters/kael.mjs';
@@ -20,6 +21,7 @@ import {
   withCameraTransform,
   withLogical1080,
 } from '../lib/camera.mjs';
+import { drawSceneCharacterLight, organicBreath } from './_shop_common.mjs';
 
 const W = 1080;
 const H = 1920;
@@ -66,7 +68,7 @@ export function draw(ctx, f, env) {
   const headTiltRad = ((-8.5 * Math.PI) / 180) * flinchCurve * (1 - 0.35 * clamp01((f - 22) / 7));
   const flinchDropY = flinchCurve * 26;
   const jawTremble = Math.sin(f2 * 2.8) * 3.5;
-  const kaelBreath = motion.breath(t2, { rate: 0.85, amp: 2.2 });
+  const kaelBreath = organicBreath(motion, t2, { rate: 0.85, amp: 2.2, lagFrames: 2 });
   const expr = f2 < 14 ? 'scared_wide' : f2 <= 18 ? 'pain_convulse' : 'terrified';
   const gaspOpen = 0.38 + (f >= 2 && f <= 8 ? 0.35 : 0) + (f >= 16 && f <= 24 ? 0.42 : 0) + Math.abs(Math.sin(f2 * 1.6)) * 0.18;
 
@@ -83,11 +85,30 @@ export function draw(ctx, f, env) {
       cam: { ...cam, x: cam.x * 0.4, y: cam.y * 0.4 },
       t,
       seed,
+      alley: { angle: 'wall_cu', signs: 'chai_amber', neonPalette: 'amber_red', clutter: 'pipes_heavy', streetDepth: 'narrow' },
     };
-    rainAlley.drawLayer(ctx, 'sky', envOpts);
-    rainAlley.drawLayer(ctx, 'far', envOpts);
+    withDofBlur(ctx, W, H, 0.65, (bctx) => {
+      withCleanCtx(bctx, () => {
+        bctx.translate(W * 0.5, H * 0.5);
+        bctx.scale(1.3, 1.3);
+        bctx.translate(-W * 0.5, -H * 0.5);
+        rainAlley.drawLayer(bctx, 'sky', envOpts);
+        rainAlley.drawLayer(bctx, 'far', envOpts);
+      });
+    });
 
-    // Subject layer (1.0x): Kael ECU face with head flinch tilt & heavy breath
+    drawSceneCharacterLight(ctx, {
+      x: W * 0.5,
+      y: H * 0.5,
+      keyColor: PALETTE.SLIT_WHITE,
+      keySide: 'left',
+      rimColor: PALETTE.HEAT_ORANGE,
+      keyAlpha: 0.24,
+      rimAlpha: 0.3,
+      aoAlpha: 0.5,
+    });
+
+    // Subject layer (1.0x): Kael ECU face cropped hard on eyes/mouth with head flinch tilt & heavy breath
     subCtx.save();
     subCtx.scale(env.scale ?? 1, env.scale ?? 1);
     withCameraTransform(subCtx, W, H, cam, () => {
@@ -98,9 +119,9 @@ export function draw(ctx, f, env) {
 
         kaelChar.draw(subCtx, {
           x: W * 0.5 + flinch.x * 0.4,
-          y: H * 0.78 + jawTremble + flinchDropY + kaelBreath.headY * 2.2,
-          scale: 2.95 + dilateU * 0.08,
-          view: 'cu',
+          y: 6820 + jawTremble + flinchDropY + kaelBreath.headY * 2.2,
+          scale: 20.5 + dilateU * 0.5,
+          view: 'front',
           state: 'burning_orange',
           pose: 'stand_idle',
           expression: expr,

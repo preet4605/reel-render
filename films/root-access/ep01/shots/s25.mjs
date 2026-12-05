@@ -15,12 +15,14 @@ import {
   hexToRgba,
   lerp,
   withCleanCtx,
+  withDofBlur,
 } from '../../assets/core.mjs';
 import * as rainAlley from '../../assets/envs/rain_alley.mjs';
 import * as rainSystem from '../../assets/fx/rain_system.mjs';
 import * as idenChar from '../../assets/characters/iden.mjs';
 import * as wardenTablet from '../../assets/props/warden_tablet.mjs';
 import { ease, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { drawSceneCharacterLight, organicBreath } from './_shop_common.mjs';
 
 export const meta = {
   id: 'S25',
@@ -28,7 +30,7 @@ export const meta = {
   satsuei: 'iden_reveal',
   satsueiOverrides: {},
   captions: [
-    { t0: 18 / 30, t1: 90 / 30, text: 'Avaidh overclock. Port atthasi.' },
+    { t0: 18 / 30, t1: 90 / 30, text: 'Illegal overclock. Port jal chuka.' },
   ],
 };
 
@@ -127,21 +129,24 @@ export function draw(ctx, f, env) {
     dutchDeg: 0,
   };
 
-  // Choreo & Acting (Iden heavy and controlled, not frozen):
-  // f0-f22: weight shifts onto left foot, right arm unclips tablet (f8) and raises to chest (f20) with overshoot settle
-  // f23-f49: visor scan-line sweeps horizontally (1s); subtle torso turn (-2 -> +2 deg)
-  // f50-f68: helmet tilts 8 deg downward (f50, overshoot settle) on "अठासी"
-  // f69-f95: controlled weight settle + deliberate tablet micro-angle adjustment
+  // Choreo & Acting (Iden heavy and controlled, never static > 1s):
+  // f0-f15: weight shifts onto left foot (stand_symmetrical, 3/4)
+  // f16-f44: right arm unclips & lifts tablet to chest (hold_tablet, front), first line "Avaidh overclock."
+  // f45-f69: deliberate head tilt & weight shift on "Port atthasi." (palm_gravity_one, 3/4)
+  // f70-f95: tablet lowers back toward hip, controlled settle (hold_tablet, front)
   const raiseRaw = clamp01((f2 - 8) / 14);
-  const raiseU = f2 >= 8 ? motion.overshoot(raiseRaw, 1.2) : 0;
+  const lowerRaw = f2 >= 72 ? ease(clamp01((f2 - 72) / 20), 'easeInOutQuad') : 0;
+  const raiseU = (f2 >= 8 ? motion.overshoot(raiseRaw, 1.2) : 0) * (1 - lowerRaw * 0.72);
+  const line1Tilt = f >= 18 && f <= 44 ? Math.sin(((f - 18) / 26) * Math.PI) * 3.5 : 0;
   const tiltRaw = clamp01((f - 50) / 12);
   const tiltU = f >= 50 ? motion.overshoot(tiltRaw, 1.4) : 0;
   const settleU = ease(clamp01((f2 - 68) / 24), 'easeInOutQuad');
 
-  const idenSway = motion.sway(t2, seed + 3, 1.15);
-  const idenBreath = motion.breath(t2, { rate: 0.22, amp: 0.75 });
-  const bodyShiftX = lerp(-14, 8, ease(clamp01(f2 / 24), 'easeOutCubic')) - settleU * 6 + idenSway.x * 0.8;
-  const bodyTiltRad = ((lerp(-1.8, 1.2, ease(clamp01((f2 - 18) / 36), 'easeInOutQuad')) + tiltU * 2.2 - settleU * 1.4) * Math.PI) / 180;
+  const idenSway = motion.sway(t2, seed + 3, 1.35);
+  const idenBreath = organicBreath(motion, t2, { rate: 0.28, amp: 1.15, lagFrames: 3 });
+  const weightShiftX = lerp(-18, 16, ease(clamp01(f2 / 28), 'easeInOutQuad')) - settleU * 24 + Math.sin(t2 * 1.4) * 6;
+  const bodyShiftX = weightShiftX + idenSway.x * 1.1;
+  const bodyTiltRad = ((lerp(-2.4, 2.0, ease(clamp01((f2 - 14) / 34), 'easeInOutQuad')) + line1Tilt + tiltU * 3.2 - settleU * 2.2) * Math.PI) / 180;
   const speechPulse = getVisorSpeechPulse(f);
 
   const subCanvas = env.layer('subject');
@@ -149,20 +154,39 @@ export function draw(ctx, f, env) {
 
   withLogical1080(ctx, env, () => {
     withCameraTransform(ctx, W, H, cam, () => {
-      // 1. Background Rain Alley (0.4x parallax)
+      // 1. Background Rain Alley (0.4x parallax, DOF blurred)
       const alleyOpts = {
         width: W,
         height: H,
         view: 'establish',
         state: 'neon_rain',
         pose: 'cam_center',
-        cam: { ...cam, x: cam.x * 0.4, y: cam.y * 0.4 },
+        cam: { ...cam, x: cam.x * 0.4, y: cam.y * 0.4, zoom: 1 + (cam.zoom - 1) * 0.4 },
         t,
         seed,
+        alley: { angle: 'side_right', signs: 'mods_magenta', neonPalette: 'cyan_amber', clutter: 'pipes_heavy', streetDepth: 'narrow' },
       };
-      rainAlley.drawLayer(ctx, 'sky', alleyOpts);
-      rainAlley.drawLayer(ctx, 'far', alleyOpts);
-      rainAlley.drawLayer(ctx, 'mid', alleyOpts);
+      withDofBlur(ctx, W, H, 0.54, (bctx) => {
+        withCleanCtx(bctx, () => {
+          bctx.translate(W * 0.5, H * 0.5);
+          bctx.scale(1.24, 1.24);
+          bctx.translate(-W * 0.5, -H * 0.5);
+          rainAlley.drawLayer(bctx, 'sky', alleyOpts);
+          rainAlley.drawLayer(bctx, 'far', alleyOpts);
+          rainAlley.drawLayer(bctx, 'mid', alleyOpts);
+        });
+      });
+
+      drawSceneCharacterLight(ctx, {
+        x: 540,
+        y: 860,
+        keyColor: PALETTE.SLIT_WHITE,
+        keySide: 'right',
+        rimColor: PALETTE.ROOT_CYAN,
+        keyAlpha: 0.22,
+        rimAlpha: 0.26,
+        aoAlpha: 0.5,
+      });
 
       rainSystem.drawRainLayer(ctx, 'back', { x: 0, y: 0, w: W, h: H }, {
         state: 'falling_3layer',
@@ -172,31 +196,32 @@ export function draw(ctx, f, env) {
         cam: { ...cam, x: cam.x * 0.4, y: cam.y * 0.4 },
       });
 
-      // 2. Iden MS + Tablet on subject layer (1.0x)
+      // 2. Iden MS (waist-up, body continues past bottom) + Tablet on subject layer (1.0x)
       withLogical1080(sctx, env, () => {
         withCameraTransform(sctx, W, H, cam, () => {
-          const idenPose = f2 >= 16 ? 'hold_tablet' : 'stand_symmetrical';
+          const idenPose = f2 < 16 ? 'stand_symmetrical' : f2 < 45 ? 'hold_tablet' : f2 < 70 ? 'palm_gravity_one' : 'hold_tablet';
+          const idenView = (f2 >= 45 && f2 < 70) || f2 < 12 ? '3/4' : 'front';
           const ix = 540 + bodyShiftX;
-          const iy = 1755 + idenBreath.shoulderY * 0.8 + idenSway.y * 0.6;
+          const iy = 2380 + idenBreath.shoulderY * 1.1 + idenSway.y * 0.9;
 
           withCleanCtx(sctx, () => {
-            sctx.translate(ix, iy - 650);
+            sctx.translate(ix, iy - 1200);
             sctx.rotate(bodyTiltRad);
-            sctx.translate(-ix, -(iy - 650));
+            sctx.translate(-ix, -(iy - 1200));
 
             idenChar.draw(sctx, {
               x: ix,
               y: iy,
               width: W,
               height: H,
-              scale: 2.68,
+              scale: 4.2,
               facing: 1,
-              view: 'front',
+              view: idenView,
               state: 'armored',
               pose: idenPose,
               expression: 'visored_ring',
               light: LIGHT_DIAGNOSIS,
-              t: t2,
+              t: t2 * 1.35,
               seed,
               data: {
                 headTiltDeg: tiltU * 8,
@@ -207,28 +232,28 @@ export function draw(ctx, f, env) {
 
           // Helmet visor speech pulse (cold, never loud, no mouth)
           if (speechPulse > 0.05) {
-            drawGlow(sctx, ix, 565 + tiltU * 14, 105, PALETTE.WARDEN_RED, 0.42 * speechPulse);
+            drawGlow(sctx, ix, 591 + tiltU * 14, 125, PALETTE.WARDEN_RED, 0.42 * speechPulse);
           }
 
           // Visor horizontal scan-line sweep f23..f49 (1s cadence)
           if (f >= 23 && f <= 49) {
             const scanU = (f - 23) / 26;
-            const scanX = lerp(ix - 85, ix + 85, scanU);
+            const scanX = lerp(ix - 110, ix + 110, scanU);
             withCleanCtx(sctx, () => {
               sctx.strokeStyle = hexToRgba(PALETTE.ROOT_CYAN_PALE, 0.88);
               sctx.lineWidth = 4;
               sctx.beginPath();
-              sctx.moveTo(scanX, 530);
-              sctx.lineTo(scanX, 595);
+              sctx.moveTo(scanX, 550);
+              sctx.lineTo(scanX, 630);
               sctx.stroke();
-              drawGlow(sctx, scanX, 562, 40, PALETTE.ROOT_CYAN, 0.48);
+              drawGlow(sctx, scanX, 590, 44, PALETTE.ROOT_CYAN, 0.48);
             });
           }
 
           // Diagnostic tablet raised from hip (f8) to chest level (f20) with subtle arm tilt
-          const tabX = lerp(705, 540, raiseU) + bodyShiftX * 0.7;
-          const tabY = lerp(1280, 955, raiseU) + idenBreath.shoulderY * 0.6 + tiltU * 12;
-          const tabScale = lerp(0.64, 0.94, clamp01(raiseU));
+          const tabX = lerp(740, 540, raiseU) + bodyShiftX * 0.7;
+          const tabY = lerp(1640, 1220, raiseU) + idenBreath.shoulderY * 0.6 + tiltU * 12;
+          const tabScale = lerp(0.85, 1.24, clamp01(raiseU));
           wardenTablet.draw(sctx, {
             x: tabX,
             y: tabY,

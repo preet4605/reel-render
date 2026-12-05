@@ -20,7 +20,14 @@ import * as valChar from '../../assets/characters/val.mjs';
 import * as serChar from '../../assets/characters/ser.mjs';
 import * as rainSystem from '../../assets/fx/rain_system.mjs';
 import { ease, handheldShake, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
-import { drawShopScene, LIGHT_COLD_SHUTTER } from './_shop_common.mjs';
+import {
+  drawBlurredForeground,
+  drawSceneCharacterLight,
+  drawShopBgDepth,
+  LIGHT_COLD_SHUTTER,
+  microHeadDrift,
+  organicBreath,
+} from './_shop_common.mjs';
 
 export const meta = {
   id: 'S28',
@@ -132,9 +139,10 @@ export function draw(ctx, f, env) {
   const valHeadTurn = pullRecoil * 0.38;
   const valResistTiltRad = pullRecoil * 0.065;
 
-  const serBr = motion.breath(t2, { rate: 0.48, amp: 1.7 });
-  const valBr = motion.breath(t2, { rate: 0.26, amp: 1.1 });
+  const serBr = organicBreath(motion, t2, { rate: 0.48, amp: 1.7, lagFrames: 3 });
+  const valBr = organicBreath(motion, t2, { rate: 0.26, amp: 1.1, lagFrames: 3 });
   const serSw = motion.sway(t2, seed + 1, 0.9);
+  const serDrift = microHeadDrift(t, seed + 10, 0.8);
   const mouth = sampleSerMouth(f, env);
 
   // Emotion shifts from panic (fear/alarmed) to pleading desperation (grief) on "mit jaayega!" (f69+)
@@ -148,8 +156,19 @@ export function draw(ctx, f, env) {
   const sctx = sub.getContext('2d');
 
   withLogical1080(ctx, env, () => {
-    // 1. Dark shop interior (0.4x / 1.0x)
-    drawShopScene(ctx, { state: 'shutter_slit_cold', cam, t, seed, skipNear: true, skipFg: true });
+    // 1. Dark shop interior (0.4x parallax, bigger & DOF-blurred)
+    drawShopBgDepth(ctx, { state: 'shutter_slit_cold', cam, t, seed }, null, { blur: 0.58, bgZoom: 1.28, darken: 0.34 });
+
+    drawSceneCharacterLight(ctx, {
+      x: 520,
+      y: 960,
+      keyColor: PALETTE.SLIT_WHITE,
+      keySide: 'left',
+      rimColor: PALETTE.ROOT_CYAN_PALE,
+      keyAlpha: 0.26,
+      rimAlpha: 0.22,
+      aoAlpha: 0.52,
+    });
 
     // Rain bleed in doorway slit on 1s
     withCleanCtx(ctx, () => {
@@ -165,26 +184,27 @@ export function draw(ctx, f, env) {
       });
     });
 
-    // 3a. Ser layer (behind Val, facing left toward his sleeve)
+    // 3a. Ser layer (Tight OTS two-shot: Ser's face & upper torso big on right, facing left toward Val)
     serCtx.save();
     if (env.scale && Math.abs(env.scale - 1) > 1e-4) serCtx.scale(env.scale, env.scale);
     withCameraTransform(serCtx, W, H, cam, () => {
       withCleanCtx(serCtx, () => {
-        const sx = 635 + serStepX + serPullX + serSw.x;
-        serCtx.translate(sx, 1100);
+        const sx = 680 + serStepX + serPullX + serSw.x + serDrift.x;
+        serCtx.translate(sx, 1180);
         serCtx.rotate(serLeanRad);
-        serCtx.translate(0, -1100);
+        serCtx.translate(0, -1180);
         serCtx.scale(-1, 1);
         serChar.draw(serCtx, {
           x: 0,
-          y: 1620 + serBr.shoulderY + serSw.y,
-          scale: 1.64,
+          y: 4740 + serBr.shoulderY + serSw.y + serDrift.y,
+          scale: 10.4,
           view: '3/4',
           state: 'default',
           pose: f2 >= 8 ? 'grab_arm' : 'stand_idle',
           expression: serExpr,
           blink: serBlink,
-          headTilt: serHeadTilt,
+          headTurn: serDrift.turn,
+          headTilt: serHeadTilt + serDrift.tilt,
           gazeX: -0.35,
           viseme: mouth.shape,
           mouthOpen: mouth.open,
@@ -205,20 +225,20 @@ export function draw(ctx, f, env) {
     // before Val overwrites the shared offscreen canvas in core.mjs's silhouettePool.
     if (typeof serSub.data === 'function') serSub.data();
 
-    // 3b. Val subject layer (half in ink shadow at doorway, facing left)
+    // 3b. Val subject layer (Foreground OTS shoulder & dark sleeve on lower-left)
     sctx.save();
     if (env.scale && Math.abs(env.scale - 1) > 1e-4) sctx.scale(env.scale, env.scale);
     withCameraTransform(sctx, W, H, cam, () => {
       withCleanCtx(sctx, () => {
-        const vx = 395 + valPullBack;
-        sctx.translate(vx, 1150);
+        const vx = 215 + valPullBack;
+        sctx.translate(vx, 1280);
         sctx.rotate(valResistTiltRad);
-        sctx.translate(0, -1150);
+        sctx.translate(0, -1280);
         sctx.scale(-1, 1);
         valChar.draw(sctx, {
           x: 0,
-          y: 1680 + valBr.shoulderY,
-          scale: 1.72,
+          y: 5620 + valBr.shoulderY,
+          scale: 10.8,
           view: 'profile',
           state: 'duster_cold',
           pose: 'stand_idle',
@@ -240,6 +260,44 @@ export function draw(ctx, f, env) {
           },
         });
       });
+
+      // Ser's foreground hand & olive cuff visibly gripping & tugging Val's dark duster sleeve
+      const gripX = 330 + valPullBack * 0.8 + serPullX * 0.45;
+      const gripY = 1245 + valBr.shoulderY + serSw.y * 0.4;
+      withCleanCtx(sctx, () => {
+        sctx.translate(gripX, gripY);
+        sctx.rotate(lerp(0.18, -0.06, pullU));
+        // Olive cuff reaching from right
+        sctx.fillStyle = PALETTE.SER_JACKET;
+        sctx.strokeStyle = PALETTE.INK_BLACK;
+        sctx.lineWidth = 5.5;
+        sctx.beginPath();
+        sctx.roundRect(74, -46, 230, 108, 18);
+        sctx.fill();
+        sctx.stroke();
+
+        // Ser's palm + 4 fingers clamped onto the duster sleeve
+        sctx.fillStyle = PALETTE.SKIN_SER;
+        sctx.beginPath();
+        sctx.ellipse(38, 8, 52, 46, 0, 0, Math.PI * 2);
+        sctx.fill();
+        sctx.stroke();
+        for (let k = 0; k < 4; k++) {
+          sctx.beginPath();
+          sctx.roundRect(-24, -30 + k * 21, 56, 17, 7);
+          sctx.fill();
+          sctx.stroke();
+        }
+        // Cloth pinch lines under her grip
+        sctx.strokeStyle = hexToRgba(PALETTE.SLIT_WHITE, 0.35 + pullU * 0.25);
+        sctx.lineWidth = 3;
+        for (let k = 0; k < 3; k++) {
+          sctx.beginPath();
+          sctx.moveTo(-48, -18 + k * 22);
+          sctx.quadraticCurveTo(-18, -8 + k * 22, 6, -16 + k * 22);
+          sctx.stroke();
+        }
+      });
     });
     sctx.restore();
 
@@ -249,7 +307,7 @@ export function draw(ctx, f, env) {
     ctx.drawImage(sub, 0, 0);
     ctx.restore();
 
-    // Doorframe & cold slit light cutting across their faces
+    // Doorframe & cold slit light cutting across their faces + blurred fg doorframe
     withCameraTransform(ctx, W, H, cam, () => {
       drawDoorwayFrameAndSlit(ctx, f);
       withCleanCtx(ctx, () => {
@@ -257,5 +315,6 @@ export function draw(ctx, f, env) {
         drawGlow(ctx, 175, 760, 210, PALETTE.SLIT_WHITE, 0.22);
       });
     });
+    drawBlurredForeground(ctx, 'doorframe', { cam, blur: 0.55 });
   });
 }

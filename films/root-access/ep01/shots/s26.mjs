@@ -26,7 +26,7 @@ export const meta = {
   satsuei: 'iden_reveal',
   satsueiOverrides: {},
   captions: [
-    { t0: 8 / 30, t1: 82 / 30, text: 'Port bachega nahi. …Wipe shuru kar rahi hoon.' },
+    { t0: 8 / 30, t1: 82 / 30, text: 'Port nahi bachega. …Wipe shuru kar rahi hoon.' },
   ],
 };
 

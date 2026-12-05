@@ -1514,11 +1514,11 @@ const BASE2 = {
   head: [3, -422],
   neck: [1, -382],
   pelvis: [3, -240],
-  sh: [[-42, -366], [41, -362]],
-  el: [[-54, -298], [54, -296]],
-  ha: [[-34, -248], [45, -230]],
-  hip: [[-20, -235], [23, -243]],
-  kn: [[-26, -122], [18, -125]],
+  sh: [[-54, -365], [54, -362]],
+  el: [[-66, -298], [66, -296]],
+  ha: [[-40, -248], [54, -230]],
+  hip: [[-21, -235], [23, -243]],
+  kn: [[-27, -122], [19, -125]],
   ft: [[-38, -2], [14, 0]],
   tilt: 0.03,
   coatOpen: 0.62,
@@ -1532,25 +1532,25 @@ const BASE2 = {
 const POSES2 = {
   stand_idle: {},
   hands_in_pockets: {
-    el: [[-58, -300], [58, -296]],
-    ha: [[-34, -248], [36, -252]],
+    el: [[-68, -300], [68, -296]],
+    ha: [[-40, -248], [42, -252]],
     coatOpen: 0.85,
     pockets: [true, true],
     chin: 3.5,
   },
   hold_iron: {
-    el: [[-58, -300], [56, -298]],
-    ha: [[-34, -248], [44, -346]],
+    el: [[-68, -300], [66, -298]],
+    ha: [[-40, -248], [52, -346]],
     pockets: [true, false],
     iron: 'hand',
     coatOpen: 0.6,
   },
   walk_away: {
     head: [-2, -421],
-    el: [[-50, -300], [58, -302]],
-    ha: [[-42, -236], [62, -236]],
-    hip: [[-20, -240], [20, -240]],
-    kn: [[-24, -126], [22, -118]],
+    el: [[-62, -300], [68, -302]],
+    ha: [[-50, -236], [72, -236]],
+    hip: [[-21, -240], [21, -240]],
+    kn: [[-25, -126], [23, -118]],
     ft: [[-32, -8], [32, 0]],
     pockets: [false, false],
     coatOpen: 0.2,
@@ -1585,7 +1585,7 @@ function getRig(pose, view, R = null) {
     // legacy poses: keep their neck/shoulder relation sane
     r.pockets = [false, false];
     if (!p.neck) r.neck = [r.head[0] - 2, r.head[1] + 40];
-    if (!p.sh) r.sh = [[r.neck[0] - 43, r.neck[1] + 16], [r.neck[0] + 41, r.neck[1] + 20]];
+    if (!p.sh) r.sh = [[r.neck[0] - 55, r.neck[1] + 17], [r.neck[0] + 53, r.neck[1] + 20]];
     if (!p.pelvis) r.pelvis = [(r.hip[0][0] + r.hip[1][0]) / 2, (r.hip[0][1] + r.hip[1][1]) / 2];
   }
   if (R?.breath) {
@@ -1707,6 +1707,45 @@ function drawAuraFront(c, R, cx, top) {
   }
 }
 
+// ───────────── Sculpted Leg (thigh quad swell, knee joint, calf swell, ankle taper) ─────────────
+function sculptedLegPath(hip, kn, ank, far, prof) {
+  return (c) => {
+    const d0x = kn[0] - hip[0], d0y = kn[1] - hip[1], l0 = Math.hypot(d0x, d0y) || 1;
+    const d1x = ank[0] - kn[0], d1y = ank[1] - kn[1], l1 = Math.hypot(d1x, d1y) || 1;
+    const u0x = d0x / l0, u0y = d0y / l0;
+    const u1x = d1x / l1, u1y = d1y / l1;
+    const n0x = -u0y, n0y = u0x;
+    const n1x = -u1y, n1y = u1x;
+    let nmx = n0x + n1x, nmy = n0y + n1y;
+    const nml = Math.hypot(nmx, nmy) || 1;
+    nmx /= nml;
+    nmy /= nml;
+    const a0 = Math.atan2(d0y, d0x);
+    const a1 = Math.atan2(d1y, d1x);
+
+    const k = far * (prof ? 0.92 : 1);
+    const rHip = 19.5 * k;
+    const rThigh = 18.8 * k;
+    const rKnee = 11.4 * k;
+    const rCalf = 13.6 * k;
+    const rAnk = 8.6 * k;
+
+    const tMx = lerp(hip[0], kn[0], 0.42);
+    const tMy = lerp(hip[1], kn[1], 0.42);
+    const cMx = lerp(kn[0], ank[0], 0.34);
+    const cMy = lerp(kn[1], ank[1], 0.34);
+
+    c.moveTo(hip[0] + n0x * rHip, hip[1] + n0y * rHip);
+    c.quadraticCurveTo(tMx + n0x * rThigh, tMy + n0y * rThigh, kn[0] + nmx * rKnee, kn[1] + nmy * rKnee);
+    c.quadraticCurveTo(cMx + n1x * rCalf, cMy + n1y * rCalf, ank[0] + n1x * rAnk, ank[1] + n1y * rAnk);
+    c.arc(ank[0], ank[1], rAnk, a1 + Math.PI / 2, a1 - Math.PI / 2, true);
+    c.quadraticCurveTo(cMx - n1x * (rCalf * 0.92), cMy - n1y * (rCalf * 0.92), kn[0] - nmx * rKnee, kn[1] - nmy * rKnee);
+    c.quadraticCurveTo(tMx - n0x * (rThigh * 0.95), tMy - n0y * (rThigh * 0.95), hip[0] - n0x * rHip, hip[1] - n0y * rHip);
+    c.arc(hip[0], hip[1], rHip, a0 - Math.PI / 2, a0 + Math.PI / 2, true);
+    c.closePath();
+  };
+}
+
 // ───────────── Legs & boots ─────────────
 function drawLeg2(c, R, rig, i, view) {
   const hip = rig.hip[i];
@@ -1714,17 +1753,18 @@ function drawLeg2(c, R, rig, i, view) {
   const ft = rig.ft[i];
   const ank = [ft[0] + (kn[0] - ft[0]) * 0.12, ft[1] - 30];
   const far = i === 0 ? 0.94 : 1;
-  cl(c, R, bentLimbPath(hip, kn, ank, 16 * far, 10.5 * far, 8.5 * far), COL.pants(), COL.pantsSh(), { off: 5, lw: 0.9 });
+  cl(c, R, sculptedLegPath(hip, kn, ank, far, view === 'profile'), COL.pants(), COL.pantsSh(), { off: 6.5, lw: 0.9 });
   if (view !== 'back') {
     // cargo pocket on the outer thigh
     const s = i === 0 ? -1 : 1;
-    const px = hip[0] + (kn[0] - hip[0]) * 0.42 + s * 8;
+    const px = hip[0] + (kn[0] - hip[0]) * 0.42 + s * 9.5;
     const py = hip[1] + (kn[1] - hip[1]) * 0.42;
     cl(c, R, rrect(px - 7, py - 10, 14, 22, 3), COL.pantsSh(), COL.pantsSh(), { off: 2, lw: 0.6 });
     stroke(c, (cc) => { cc.moveTo(px - 7, py - 5); cc.lineTo(px + 7, py - 5); }, P.INK_BLACK, 0.9, 0.8);
   }
-  // knee fold
-  stroke(c, (cc) => { cc.moveTo(kn[0] - 6, kn[1] + 2); cc.quadraticCurveTo(kn[0], kn[1] + 6, kn[0] + 6, kn[1] + 1); }, P.INK_BLACK, 0.8, 0.5);
+  // kneecap & knee fold
+  stroke(c, (cc) => { cc.moveTo(kn[0] - 6.5, kn[1] - 4); cc.quadraticCurveTo(kn[0], kn[1] - 7, kn[0] + 6.5, kn[1] - 4); }, P.INK_BLACK, 0.75, 0.45);
+  stroke(c, (cc) => { cc.moveTo(kn[0] - 6.5, kn[1] + 2); cc.quadraticCurveTo(kn[0], kn[1] + 6, kn[0] + 6.5, kn[1] + 1); }, P.INK_BLACK, 0.85, 0.55);
   // boot: chunky, with strap and thick sole
   const toe = view === 'profile' ? 1 : view === 'back' ? 0 : i === 0 ? -0.35 : 0.5;
   const bx = ank[0];
@@ -1754,8 +1794,8 @@ function coatGeom(R, rig, view) {
   const sw = (k) => sway(R, k, 3 + flow * 6, 1.4 + flow * 1.6) - flow * 10 + cSway;
   const open = rig.coatOpen;
   const cx = (rig.sh[0][0] + rig.sh[1][0]) / 2;
-  const flareL = view === 'profile' ? 28 : 42;
-  const flareR = view === 'profile' ? 38 : 54; // asymmetric hem flare on one side
+  const flareL = view === 'profile' ? 32 : 48;
+  const flareR = view === 'profile' ? 42 : 62; // asymmetric hem flare with volume
   return { hemY, sw, open, cx, flare: (flareL + flareR) / 2, flareL, flareR, cSway };
 }
 
@@ -1797,18 +1837,18 @@ function frontPanel(rig, G, s, R, view) {
   const sh = rig.sh[s];
   const { hemY, sw, cx, open } = G;
   const flare = s === 0 ? G.flareL : G.flareR;
-  const nx = rig.neck[0] + sg * 10;
-  const ny = rig.neck[1] + 5;
+  const nx = rig.neck[0] + sg * 13;
+  const ny = rig.neck[1] + 4;
   const innerX = cx + sg * (6 + open * 9);
-  const innerHem = cx + sg * (8 + open * 34) + sw(s * 5 + 2);
-  const outerHem = cx + sg * (flare + 4) + sw(s * 5 + 4);
-  const waistX = cx + sg * 27;
+  const innerHem = cx + sg * (8 + open * 36) + sw(s * 5 + 2);
+  const outerHem = cx + sg * (flare + 8) + sw(s * 5 + 4);
+  const waistX = cx + sg * (view === 'profile' ? 19 : 27);
   return (cc) => {
     cc.moveTo(nx, ny);
-    // sloped, rounded shoulder under the coat — no square pad
-    cc.quadraticCurveTo(lerp(nx, sh[0], 0.55), sh[1] - 3, sh[0] + sg * 5, sh[1] + 6);
-    cc.quadraticCurveTo(waistX + sg * 2, rig.pelvis[1] - 70, rig.hip[s][0] + sg * 13, rig.pelvis[1]);
-    cc.quadraticCurveTo(cx + sg * (flare - 4), hemY - 70, outerHem, hemY);
+    // trapezius slope over broad masculine deltoid — drapes with volume
+    cc.quadraticCurveTo(lerp(nx, sh[0], 0.52), sh[1] - 5, sh[0] + sg * 9, sh[1] + 6);
+    cc.quadraticCurveTo(waistX + sg * 4, rig.pelvis[1] - 72, rig.hip[s][0] + sg * 17, rig.pelvis[1]);
+    cc.quadraticCurveTo(cx + sg * (flare + 2), hemY - 68, outerHem, hemY);
     // frayed tails toward the inner edge
     const n = 4;
     for (let k = 1; k <= n; k++) {
@@ -1868,29 +1908,47 @@ function drawHoodieDrawstrings(c, R, ox, oy, scaleK = 1) {
 }
 
 function drawTorsoTop(c, R, rig, view) {
-  // Hoodie worn under the open duster coat (hoodie front visible between coat panels, with drawstrings)
+  // Hoodie worn under the open duster coat: broad V-tapered torso with chest plane & trapezius slope
   const [a, b] = rig.sh;
   const cx = (a[0] + b[0]) / 2;
+  const prof = view === 'profile';
+  const wWaist = prof ? 15 : view === '3/4' ? 21 : 23.5;
+  const waistY = rig.pelvis[1] - 54;
+  const shY = (a[1] + b[1]) * 0.5;
+  const chestY = lerp(shY, waistY, 0.42);
   const torso = smoothPoly([
-    [rig.neck[0] - 9, rig.neck[1] + 2],
-    [a[0] + 10, a[1] + 4],
-    [cx - 27, rig.pelvis[1] - 58],
-    [rig.hip[0][0] - 6, rig.pelvis[1] + 4],
-    [rig.hip[1][0] + 6, rig.pelvis[1] + 2],
-    [cx + 27, rig.pelvis[1] - 58],
-    [b[0] - 10, b[1] + 4],
-    [rig.neck[0] + 9, rig.neck[1] + 2],
+    [rig.neck[0] - 13, rig.neck[1] + 2],
+    [a[0] + 6, a[1] + 3],
+    [cx - wWaist * 1.35, chestY],
+    [cx - wWaist, waistY],
+    [rig.hip[0][0] - 5, rig.pelvis[1] + 4],
+    [rig.hip[1][0] + 5, rig.pelvis[1] + 2],
+    [cx + wWaist, waistY],
+    [cx + wWaist * 1.35, chestY],
+    [b[0] - 6, b[1] + 3],
+    [rig.neck[0] + 13, rig.neck[1] + 2],
   ]);
-  cl(c, R, torso, COL.hoodie(), COL.hoodieSh(), { off: 9, hi: COL.hoodieHi(), hiA: 0.45, lw: 0.9 });
+  cl(c, R, torso, COL.hoodie(), COL.hoodieSh(), { off: 10, hi: COL.hoodieHi(), hiA: 0.45, lw: 0.95 });
   if (view === 'back') return;
   const topY = rig.neck[1] + 8;
+  // Visible chest plane (pectoral contour + under-pec cel shadow)
+  if (!prof) {
+    const pecW = view === '3/4' ? 24 : 29;
+    const pecOff = view === '3/4' ? 3 : 0;
+    stroke(c, (cc) => {
+      cc.moveTo(cx + pecOff - pecW, chestY - 4);
+      cc.quadraticCurveTo(cx + pecOff - pecW * 0.5, chestY + 6, cx + pecOff - 2, chestY + 4);
+      cc.moveTo(cx + pecOff + 2, chestY + 4);
+      cc.quadraticCurveTo(cx + pecOff + pecW * 0.5, chestY + 6, cx + pecOff + pecW, chestY - 4);
+    }, P.INK_BLACK, 0.85, 0.48);
+  }
   // Hoodie V-collar opening + centre zip/seam line
   stroke(c, (cc) => {
-    cc.moveTo(cx - 8, topY - 2);
-    cc.quadraticCurveTo(cx, topY + 12, cx + 8, topY - 2);
+    cc.moveTo(cx - 10, topY - 2);
+    cc.quadraticCurveTo(cx, topY + 13, cx + 10, topY - 2);
   }, P.INK_BLACK, 1.0, 0.72);
   stroke(c, (cc) => {
-    cc.moveTo(cx, topY + 9);
+    cc.moveTo(cx, topY + 10);
     cc.lineTo(cx, rig.pelvis[1] - 16);
   }, P.INK_BLACK, 0.9, 0.55);
   // Kangaroo pocket seam & ribbed hoodie hem hint above belt
@@ -1899,9 +1957,9 @@ function drawTorsoTop(c, R, rig, view) {
     cc.moveTo(cx - 18, pktY);
     cc.lineTo(cx + 18, pktY);
     cc.moveTo(cx - 18, pktY);
-    cc.lineTo(cx - 22, pktY + 16);
+    cc.lineTo(cx - 21, pktY + 16);
     cc.moveTo(cx + 18, pktY);
-    cc.lineTo(cx + 22, pktY + 16);
+    cc.lineTo(cx + 21, pktY + 16);
   }, P.INK_BLACK, 0.75, 0.48);
   // Hoodie drawstrings
   drawHoodieDrawstrings(c, R, cx, topY + 6, 1);
@@ -1958,7 +2016,7 @@ function drawHand2(c, R, w, dir, near) {
   withCleanCtx(c, (cc) => {
     cc.translate(w[0], w[1]);
     cc.rotate(ang - Math.PI / 2);
-    const k = near ? 1 : 0.94;
+    const k = near ? 1.14 : 1.06;
     cc.scale(k, k);
     // glove palm (fingerless), naturally curled fingers in skin, relaxed thumb
     const palm = (q) => {
@@ -1999,25 +2057,26 @@ function drawArm2(c, R, rig, i, view) {
   const far = view === '3/4' && i === 0 ? 0.94 : 1;
   const coat = COL.coat(R);
   const coatSh = COL.coatSh(R);
-  cl(c, R, limbPath(sh, el, 10.5 * far, 9.0 * far, 0, 0.8), coat, coatSh, { off: 5.5, hi: COL.coatHi(R), hiA: 0.42, lw: 0.9 });
+  // Defined upper arm (deltoid/bicep swell -> tapered elbow joint)
+  cl(c, R, limbPath(sh, el, 13.5 * far, 10.0 * far, 0, 2.2), coat, coatSh, { off: 6.5, hi: COL.coatHi(R), hiA: 0.42, lw: 0.9 });
   const dir = [ha[0] - el[0], ha[1] - el[1]];
   const dl = Math.hypot(dir[0], dir[1]) || 1;
   const ux = dir[0] / dl;
   const uy = dir[1] / dl;
   const cuffEnd = rig.pockets[i] ? ha : [ha[0] - ux * 2, ha[1] - uy * 2];
-  // tapered forearm sleeve
-  cl(c, R, limbPath(el, cuffEnd, 10.2 * far, 7.8 * far, 0, 0.4), coat, coatSh, { off: 4.5, hi: COL.coatHi(R), hiA: 0.32, lw: 0.9 });
+  // Defined forearm (muscular upper-forearm swell tapering to wrist)
+  cl(c, R, limbPath(el, cuffEnd, 11.4 * far, 7.8 * far, 0, 1.4), coat, coatSh, { off: 5.0, hi: COL.coatHi(R), hiA: 0.32, lw: 0.9 });
   // sleeve folds at the elbow crease
-  stroke(c, (cc) => { cc.moveTo(el[0] - 5, el[1] - 3); cc.quadraticCurveTo(el[0], el[1] + 2.2, el[0] + 5, el[1] - 2); }, P.INK_BLACK, 0.85, 0.65);
-  stroke(c, (cc) => { cc.moveTo(el[0] - 3.5, el[1] + 3); cc.quadraticCurveTo(el[0] + 0.5, el[1] + 6, el[0] + 4.5, el[1] + 2); }, P.INK_BLACK, 0.65, 0.45);
+  stroke(c, (cc) => { cc.moveTo(el[0] - 6, el[1] - 3); cc.quadraticCurveTo(el[0], el[1] + 2.5, el[0] + 6, el[1] - 2); }, P.INK_BLACK, 0.85, 0.65);
+  stroke(c, (cc) => { cc.moveTo(el[0] - 4, el[1] + 3.5); cc.quadraticCurveTo(el[0] + 0.5, el[1] + 6.5, el[0] + 5, el[1] + 2); }, P.INK_BLACK, 0.65, 0.45);
   // wrist sleeve folds above cuff
   const fx = cuffEnd[0] - ux * 11;
   const fy = cuffEnd[1] - uy * 11;
-  stroke(c, (cc) => { cc.moveTo(fx - uy * 6.5, fy + ux * 6.5); cc.quadraticCurveTo(fx + ux * 2, fy + uy * 2, fx + uy * 6.5, fy - ux * 6.5); }, P.INK_BLACK, 0.7, 0.55);
+  stroke(c, (cc) => { cc.moveTo(fx - uy * 7.2, fy + ux * 7.2); cc.quadraticCurveTo(fx + ux * 2, fy + uy * 2, fx + uy * 7.2, fy - ux * 7.2); }, P.INK_BLACK, 0.7, 0.55);
   // orange cuff stripe
   const cx = cuffEnd[0] - ux * 5.5;
   const cy = cuffEnd[1] - uy * 5.5;
-  stroke(c, (cc) => { cc.moveTo(cx - uy * 8.2, cy + ux * 8.2); cc.lineTo(cx + uy * 8.2, cy - ux * 8.2); }, P.HEAT_ORANGE, 2.0, 0.95);
+  stroke(c, (cc) => { cc.moveTo(cx - uy * 8.6, cy + ux * 8.6); cc.lineTo(cx + uy * 8.6, cy - ux * 8.6); }, P.HEAT_ORANGE, 2.0, 0.95);
   // sleeve patch on the screen-left upper arm
   if (i === 0 && view !== 'back') {
     const px = lerp(sh[0], el[0], 0.38);
@@ -2036,9 +2095,9 @@ function drawArm2(c, R, rig, i, view) {
       c,
       R,
       [
-        [sh[0] + sg * 10.5 * far, sh[1] - 1],
-        [el[0] + sg * 9.2 * far, el[1]],
-        [lerp(el[0], cuffEnd[0], 0.65) + sg * 7.8 * far, lerp(el[1], cuffEnd[1], 0.65)],
+        [sh[0] + sg * 13.5 * far, sh[1] - 1],
+        [el[0] + sg * 10.5 * far, el[1]],
+        [lerp(el[0], cuffEnd[0], 0.65) + sg * 8.4 * far, lerp(el[1], cuffEnd[1], 0.65)],
       ],
       rimW,
       L.key || P.HEAT_AMBER,
@@ -2052,8 +2111,8 @@ function drawArm2(c, R, rig, i, view) {
       c,
       R,
       [
-        [sh[0] + sg * 10.5 * far, sh[1] - 2],
-        [lerp(sh[0], el[0], 0.35) + sg * 9.5 * far, lerp(sh[1], el[1], 0.35)],
+        [sh[0] + sg * 13.5 * far, sh[1] - 2],
+        [lerp(sh[0], el[0], 0.35) + sg * 11.5 * far, lerp(sh[1], el[1], 0.35)],
       ],
       1.1,
       L.rim || P.ROOT_CYAN_PALE,
@@ -2734,24 +2793,33 @@ function drawNeck2(c, R, rig, view) {
   const n = rig.neck;
   const hc = rig.head;
   const neck = (q) => {
-    q.moveTo(hc[0] - 9, hc[1] + 22);
-    q.lineTo(hc[0] + 9, hc[1] + 22);
-    q.lineTo(n[0] + 10, n[1] + 8);
-    q.lineTo(n[0] - 10, n[1] + 8);
+    q.moveTo(hc[0] - 11.5, hc[1] + 21);
+    q.lineTo(hc[0] + 11.5, hc[1] + 21);
+    q.lineTo(n[0] + 14.5, n[1] + 9);
+    q.lineTo(n[0] - 14.5, n[1] + 9);
     q.closePath();
   };
-  cl(c, R, neck, COL.skin(), COL.skinSh(), { off: 5, lw: 0.9 });
+  cl(c, R, neck, COL.skin(), COL.skinSh(), { off: 6, lw: 0.9 });
   // under-chin cel shadow cast onto the neck
   const chinOff = view === '3/4' ? 5 : 0;
   fillA(c, (q) => {
-    q.moveTo(hc[0] - 9, hc[1] + 22);
-    q.quadraticCurveTo(hc[0] + chinOff, hc[1] + 36, hc[0] + 9, hc[1] + 22);
-    q.lineTo(hc[0] + 9, hc[1] + 34);
-    q.quadraticCurveTo(hc[0] + chinOff, hc[1] + 40, hc[0] - 9, hc[1] + 32);
+    q.moveTo(hc[0] - 11.5, hc[1] + 21);
+    q.quadraticCurveTo(hc[0] + chinOff, hc[1] + 36, hc[0] + 11.5, hc[1] + 21);
+    q.lineTo(hc[0] + 11.5, hc[1] + 34);
+    q.quadraticCurveTo(hc[0] + chinOff, hc[1] + 40, hc[0] - 11.5, hc[1] + 32);
     q.closePath();
   }, P.SKIN_VAL_SHADOW, 0.65);
+  // sternocleidomastoid / collarbone tendon hint
+  if (view !== 'back') {
+    stroke(c, (q) => {
+      q.moveTo(hc[0] - 7, hc[1] + 29);
+      q.lineTo(n[0] - 2, n[1] + 5);
+      q.moveTo(hc[0] + 7, hc[1] + 29);
+      q.lineTo(n[0] + 2, n[1] + 5);
+    }, P.INK_BLACK, 0.7, 0.35);
+  }
   // high-neck top collar
-  cl(c, R, rrect(n[0] - 11, n[1] - 4, 22, 13, 4), COL.top(), COL.topSh(), { off: 3, lw: 0.9 });
+  cl(c, R, rrect(n[0] - 14, n[1] - 4, 28, 13, 4), COL.top(), COL.topSh(), { off: 3, lw: 0.9 });
 }
 
 function drawCollar(c, R, rig, view) {
@@ -3132,15 +3200,15 @@ function drawFigure2(c, R, scale) {
         if (view === 'profile' && s === 0) continue;
         const sg = s === 0 ? -1 : 1;
         const sh = rig.sh[s];
-        const nx = rig.neck[0] + sg * 10;
-        const ny = rig.neck[1] + 5;
+        const nx = rig.neck[0] + sg * 13;
+        const ny = rig.neck[1] + 4;
         const innerX = G.cx + sg * (6 + G.open * 9);
-        const waistX = G.cx + sg * 27;
+        const waistX = G.cx + sg * (view === 'profile' ? 19 : 27);
         // Upper open coat panel (shoulder to waist)
         const upperPanel = (cc) => {
           cc.moveTo(nx, ny);
-          cc.quadraticCurveTo(lerp(nx, sh[0], 0.55), sh[1] - 3, sh[0] + sg * 5, sh[1] + 6);
-          cc.quadraticCurveTo(waistX + sg * 2, rig.pelvis[1] - 70, rig.hip[s][0] + sg * 13, rig.pelvis[1]);
+          cc.quadraticCurveTo(lerp(nx, sh[0], 0.52), sh[1] - 5, sh[0] + sg * 9, sh[1] + 6);
+          cc.quadraticCurveTo(waistX + sg * 4, rig.pelvis[1] - 72, rig.hip[s][0] + sg * 17, rig.pelvis[1]);
           cc.lineTo(innerX + sg * 4, rig.pelvis[1] - 4);
           cc.lineTo(innerX, rig.sh[s][1] + 40);
           cc.quadraticCurveTo(innerX - sg * 2, ny + 12, nx, ny);
@@ -3148,7 +3216,7 @@ function drawFigure2(c, R, scale) {
         };
         cl(o, R, upperPanel, COL.coat(R), COL.coatSh(R), { off: 10, hi: COL.coatHi(R), hiA: 0.45, g: [sh[0], -250, 160], lw: 0.95 });
         // Bending coat tail panel (waist to hem) via cloth + drawCloth
-        const outerX = rig.hip[s][0] + sg * 13;
+        const outerX = rig.hip[s][0] + sg * 17;
         const inX = innerX + sg * 4;
         const tlx = Math.min(outerX, inX);
         const panelW = Math.max(22, Math.abs(outerX - inX));
@@ -3233,15 +3301,15 @@ function drawFigure2(c, R, scale) {
         const isKeySide = (kSide < 0 && s === 0) || (kSide > 0 && s === 1);
         if (isKeySide && (L.keyIntensity ?? 1) > 0.05) {
           const sg = s === 0 ? -1 : 1;
-          const nx = rig.neck[0] + sg * 10;
+          const nx = rig.neck[0] + sg * 13;
           const sh = rig.sh[s];
           drawFadingRim(
             o,
             R,
             [
-              [nx, rig.neck[1] + 5],
-              [lerp(nx, sh[0], 0.55), sh[1] - 3],
-              [sh[0] + sg * 6, sh[1] + 6],
+              [nx, rig.neck[1] + 4],
+              [lerp(nx, sh[0], 0.52), sh[1] - 5],
+              [sh[0] + sg * 9, sh[1] + 6],
             ],
             2.6,
             L.key || P.HEAT_AMBER,
@@ -3250,12 +3318,12 @@ function drawFigure2(c, R, scale) {
           );
         } else if (!isKeySide && R.rimSide !== 'none' && (L.rimIntensity ?? 0) > 0.05) {
           const sg = s === 0 ? -1 : 1;
-          const nx = rig.neck[0] + sg * 10;
+          const nx = rig.neck[0] + sg * 13;
           const sh = rig.sh[s];
           drawFadingRim(
             o,
             R,
-            [[nx + sg * 4, rig.neck[1] + 4], [lerp(nx, sh[0], 0.65), sh[1] - 2]],
+            [[nx + sg * 4, rig.neck[1] + 4], [lerp(nx, sh[0], 0.65), sh[1] - 3]],
             1.1,
             L.rim || P.ROOT_CYAN_PALE,
             0.38 * L.rimIntensity,

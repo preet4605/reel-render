@@ -19,14 +19,21 @@ import {
 } from '../../assets/core.mjs';
 import * as serChar from '../../assets/characters/ser.mjs';
 import { ease, pushIn, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
-import { drawShopScene, LIGHT_WARM_SHOP } from './_shop_common.mjs';
+import {
+  drawBlurredForeground,
+  drawSceneCharacterLight,
+  drawShopBgDepth,
+  LIGHT_WARM_SHOP,
+  microHeadDrift,
+  organicBreath,
+} from './_shop_common.mjs';
 
 export const meta = {
   id: 'S09',
   frames: 90,
   satsuei: 'shop_night',
   captions: [
-    { t0: 8 / 30, t1: 84 / 30, text: 'Tez nahi chali, toh shift gayi…\nbachchon ka ration.' },
+    { t0: 8 / 30, t1: 84 / 30, text: 'Target nahi hua, toh shift gayi.\nShift gayi… toh bachchon ka ration.' },
   ],
 };
 
@@ -61,8 +68,9 @@ export function draw(ctx, f, env) {
 
   const f3 = env.kit.camera_fx.onThrees(f);
   const t3 = f3 / env.fps;
-  const br = env.motion.breath(t3, { rate: 0.26, amp: 1.45 });
+  const br = organicBreath(env.motion, t3, { rate: 0.26, amp: 1.45, lagFrames: 3 });
   const sw = env.motion.sway(t3, 909, 1.1);
+  const drift = microHeadDrift(t, 909, 0.85);
 
   // Tight swallow at f40-f45
   const swallowY = f >= 40 && f <= 45 ? Math.sin(((f - 40) / 5) * Math.PI) * 5.0 : 0;
@@ -84,7 +92,18 @@ export function draw(ctx, f, env) {
   const headShiftY = lerp(0, 10, lookAwayU);
 
   withLogical1080(ctx, env, () => {
-    drawShopScene(ctx, { state: 'tungsten_warm', cam, t, seed: 909, skipNear: true, skipFg: true });
+    drawShopBgDepth(ctx, { state: 'tungsten_warm', cam, t, seed: 909 }, null, { blur: 0.68, bgZoom: 1.36, darken: 0.34 });
+
+    drawSceneCharacterLight(ctx, {
+      x: 540,
+      y: 910,
+      keyColor: PALETTE.HEAT_AMBER,
+      keySide: 'left',
+      rimColor: PALETTE.HEAT_ORANGE,
+      keyAlpha: 0.24,
+      rimAlpha: 0.18,
+      aoAlpha: 0.52,
+    });
 
     withCameraTransform(ctx, W, H, cam, () => {
       const sub = env.layer('subject');
@@ -93,11 +112,10 @@ export function draw(ctx, f, env) {
       if (env.scale && Math.abs(env.scale - 1) > 1e-4) sctx.scale(env.scale, env.scale);
 
       serChar.draw(sctx, {
-        x: 540 + sw.x + headShiftX,
-        y: 1560 + br.shoulderY + swallowY + sw.y + headShiftY,
-        scale: 1.84,
-        view: 'cu',
-        cuView: 'front',
+        x: 540 + sw.x + headShiftX + drift.x,
+        y: 5380 + br.shoulderY + swallowY + sw.y + headShiftY + drift.y,
+        scale: 13.8,
+        view: 'front',
         state: 'default',
         pose: 'sit_stool',
         expression: 'earnest',
@@ -105,8 +123,8 @@ export function draw(ctx, f, env) {
         expressionMix: exprMix,
         browEmphasis: exprMix * 0.65,
         breath: br,
-        headTurn,
-        headTilt,
+        headTurn: headTurn + drift.turn,
+        headTilt: headTilt + drift.tilt,
         gazeX,
         gazeY,
         blink: blinkAmt,
@@ -126,13 +144,14 @@ export function draw(ctx, f, env) {
         withCleanCtx(ctx, () => {
           ctx.fillStyle = hexToRgba(PALETTE.INK_BLACK, 0.22);
           ctx.beginPath();
-          ctx.ellipse(540 + headShiftX, 745 + br.shoulderY + headShiftY, 175, 48, 0, 0, Math.PI * 2);
+          ctx.ellipse(540 + headShiftX, 870 + br.headY + headShiftY, 210, 62, 0, 0, Math.PI * 2);
           ctx.fill();
         });
       }
     });
 
-    // Warm bench lamp bokeh in foreground (1.6x)
+    // Blurred bench edge + warm bench lamp bokeh in foreground (1.6x)
+    drawBlurredForeground(ctx, 'bench', { cam, blur: 0.7 });
     withCleanCtx(ctx, () => {
       ctx.globalCompositeOperation = 'lighter';
       drawGlow(ctx, 940, 320, 260, PALETTE.HEAT_AMBER, 0.26);

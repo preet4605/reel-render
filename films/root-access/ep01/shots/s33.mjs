@@ -17,6 +17,7 @@ import {
   hexToRgba,
   lerp,
   withCleanCtx,
+  withDofBlur,
 } from '../../assets/core.mjs';
 import * as rainAlley from '../../assets/envs/rain_alley.mjs';
 import * as valChar from '../../assets/characters/val.mjs';
@@ -25,13 +26,14 @@ import * as plasmaSparks from '../../assets/fx/plasma_and_sparks.mjs';
 import * as rootVeins from '../../assets/fx/root_veins.mjs';
 import * as rainSystem from '../../assets/fx/rain_system.mjs';
 import { ease, handheldShake, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { drawSceneCharacterLight, microHeadDrift, organicBreath } from './_shop_common.mjs';
 
 export const meta = {
   id: 'S33',
   frames: 174,
   satsuei: 'alley_rain',
   captions: [
-    { t0: 48 / 30, t1: 86 / 30, text: 'Bas mohalle ka mistri.' },
+    { t0: 48 / 30, t1: 86 / 30, text: 'Bas mohalle ka mechanic.' },
     { t0: 88 / 30, t1: 168 / 30, text: 'Jo tum log todte ho… main jodta hoon.' },
   ],
 };
@@ -82,7 +84,8 @@ export function draw(ctx, f, env) {
   const isMCU = f >= 90;
   const f2 = onTwos(f);
   const t2 = f2 / fps;
-  const br = motion.breath(t2, { rate: 0.3, amp: isMCU ? 1.45 : 1.1 });
+  const br = organicBreath(motion, t2, { rate: 0.3, amp: isMCU ? 1.45 : 1.1, lagFrames: 3 });
+  const drift = microHeadDrift(t, seed + 13, isMCU ? 0.85 : 0.3);
   const blk = motion.blink(t, seed + 11);
 
   // Camera: f0-f89 low-angle LA full-body push-in 1.00 -> 1.12; f90-f173 punch to front-on MCU 35mm handheld 4.5 px + push 1.00 -> 1.14
@@ -128,19 +131,43 @@ export function draw(ctx, f, env) {
   const sctx = sub.getContext('2d');
 
   withLogical1080(ctx, env, () => {
+    const bgCam = isMCU ? { ...cam, x: cam.x * 0.4, y: cam.y * 0.4, zoom: 1 + (cam.zoom - 1) * 0.4 } : cam;
     const envOpts = {
       width: W,
       height: H,
       view: 'perspective',
       state: 'neon_rain',
       pose: 'cam_center',
-      cam,
+      cam: bgCam,
       t,
       seed,
+      alley: { angle: 'puddle_low', signs: 'kat4_cyan', neonPalette: 'cyan_amber', clutter: 'clean', streetDepth: 'wide' },
     };
-    rainAlley.drawLayer(ctx, 'sky', envOpts);
-    rainAlley.drawLayer(ctx, 'far', envOpts);
-    if (!isMCU) rainAlley.drawLayer(ctx, 'mid', envOpts);
+    if (isMCU) {
+      withDofBlur(ctx, W, H, 0.58, (bctx) => {
+        withCleanCtx(bctx, () => {
+          bctx.translate(W * 0.5, H * 0.5);
+          bctx.scale(1.26, 1.26);
+          bctx.translate(-W * 0.5, -H * 0.5);
+          rainAlley.drawLayer(bctx, 'sky', envOpts);
+          rainAlley.drawLayer(bctx, 'far', envOpts);
+        });
+      });
+      drawSceneCharacterLight(ctx, {
+        x: 540,
+        y: 890,
+        keyColor: PALETTE.SLIT_WHITE,
+        keySide: 'right',
+        rimColor: PALETTE.ROOT_CYAN,
+        keyAlpha: 0.24,
+        rimAlpha: 0.3 + neckPulse * 0.14,
+        aoAlpha: 0.52,
+      });
+    } else {
+      rainAlley.drawLayer(ctx, 'sky', envOpts);
+      rainAlley.drawLayer(ctx, 'far', envOpts);
+      rainAlley.drawLayer(ctx, 'mid', envOpts);
+    }
 
     // Puddle splash & ripples on footstep at f18
     if (!isMCU && f >= 18) {
@@ -178,11 +205,11 @@ export function draw(ctx, f, env) {
 
         // Copper spike in Val's right hand sparking cyan-orange
         const spX = 320;
-        const spY = valYLA - 630 + br.shoulderY;
+        const spY = valYLA - 600 + br.shoulderY;
         copperSpike.draw(sctx, {
           x: spX,
           y: spY,
-          scale: 1.55,
+          scale: 1.72,
           view: '3/4',
           state: 'root_cyan_arc',
           t,
@@ -191,28 +218,27 @@ export function draw(ctx, f, env) {
         });
         if (f >= 10) {
           plasmaSparks.draw(sctx, {
-            x: spX,
-            y: spY + 135,
-            scale: 0.65,
+            x: spX - 58,
+            y: spY + 215,
+            scale: 0.72,
             state: 'solder_sparks',
             t,
             seed: seed + 4,
           });
         }
       } else {
-        // Front-on MCU (f90-f173) with head turn, chin tilt, blink & breath
+        // Front-on MCU (f90-f173) with head turn, chin tilt, blink & breath (body continues past bottom)
         valChar.draw(sctx, {
-          x: 540,
-          y: 1640 + br.shoulderY,
-          scale: 2.05,
-          view: 'cu',
-          cuView: 'front',
+          x: 540 + drift.x,
+          y: 4760 + br.shoulderY + drift.y,
+          scale: 9.2,
+          view: 'front',
           state: 'root_active',
           pose: 'stand_idle',
           expression: expr,
           blink: blk,
-          headTurn: mcuHeadTurn,
-          headTilt: mcuHeadTilt,
+          headTurn: mcuHeadTurn + drift.turn,
+          headTilt: mcuHeadTilt + drift.tilt,
           gazeX: mcuGazeX,
           viseme: mouth.shape,
           mouthOpen: mouth.open,
@@ -230,12 +256,12 @@ export function draw(ctx, f, env) {
         // Cyan neck lines pulse at f132
         withCleanCtx(sctx, () => {
           sctx.beginPath();
-          sctx.rect(380, 1020 + br.shoulderY, 320, 380);
+          sctx.rect(340, 1020 + br.shoulderY, 400, 420);
           sctx.clip();
           rootVeins.draw(sctx, {
-            x: 540,
-            y: 1320 + br.shoulderY,
-            scale: 0.45,
+            x: 540 + drift.x,
+            y: 1260 + br.shoulderY,
+            scale: 0.48,
             state: 'neck_veins',
             progress: 0.72 + neckPulse * 0.28,
             t,

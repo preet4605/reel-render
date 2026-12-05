@@ -33,9 +33,7 @@ export const meta = {
   frames: 96,
   satsuei: 'iden_reveal',
   satsueiOverrides: {},
-  captions: [
-    { t0: 54 / 30, t1: 90 / 30, text: 'Warden.' },
-  ],
+  captions: [],
 };
 
 const W = 1080;
@@ -202,6 +200,7 @@ export function draw(ctx, f, env) {
         cam: { ...cam, x: cam.x * 0.4, y: cam.y * 0.4 },
         t,
         seed,
+        alley: { angle: 'puddle_low', signs: 'dense_neon', neonPalette: 'red_cyan', clutter: 'clean', streetDepth: 'wide' },
       };
       rainAlley.drawLayer(ctx, 'sky', alleyOpts);
       rainAlley.drawLayer(ctx, 'far', alleyOpts);

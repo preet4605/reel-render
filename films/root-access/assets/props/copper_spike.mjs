@@ -16,42 +16,80 @@ function spike(c, R, ang, L, w) {
   const rng = mulberry32(hashSeed(R.seed, 'spike'));
   c.save(); c.rotate(ang);
   const top = -L / 2, bot = L / 2;
-  // ring handle
-  stroke(c, circ(0, top - w * 1.8, w * 1.6), P.INK_BLACK, w * 0.9 + R.lw * 1.4);
-  stroke(c, circ(0, top - w * 1.8, w * 1.6), P.COPPER_BRIGHT, w * 0.9);
-  stroke(c, (cc) => cc.arc(0, top - w * 1.8, w * 1.6, Math.PI * 1.1, Math.PI * 1.5), P.HEAT_WHITE_HOT, w * 0.25, 0.8);
-  // collar
-  cel(c, R, rrect(-w * 1.3, top - w * 0.4, w * 2.6, w * 1.4, 2), P.COPPER_COLD, P.SHOP_RUST, { off: 3, hi: P.COPPER_BRIGHT, lw: 0.9 });
-  // shaft + point
-  const shaft = poly([[-w, top + w], [w, top + w], [w, bot - w * 4], [0, bot], [-w, bot - w * 4]]);
-  cel(c, R, shaft, P.COPPER_BRIGHT, P.COPPER_COLD, { off: w * 0.8, g: [0, 0, w * 2], hi: P.HEAT_WHITE_HOT, hiK: 0.25, hiA: 0.85, rimW: 2.6 });
-  // machining rings & scratches
-  for (let k = 0; k < 10; k++) { const y = top + w * 3 + k * (L - w * 8) / 10; stroke(c, (cc) => { cc.moveTo(-w, y); cc.lineTo(w, y + 1); }, P.COPPER_COLD, 0.8, 0.6); }
-  for (let k = 0; k < 6; k++) { const y = top + rng() * L * 0.8; stroke(c, (cc) => { cc.moveTo(-w * 0.6, y); cc.lineTo(w * 0.2, y + 6); }, P.HEAT_WHITE_HOT, 0.7, 0.5); }
-  // braided wire coil
-  for (let k = 0; k < 12; k++) {
-    const y = top + w * 2 + k * w * 1.15;
-    stroke(c, ell(0, y, w * 1.5, w * 0.55, 0.12), P.INK_BLACK, w * 0.7 + 1.5);
-    stroke(c, ell(0, y, w * 1.5, w * 0.55, 0.12), k % 2 ? P.COPPER_BRIGHT : P.COPPER_COLD, w * 0.7);
-    stroke(c, (cc) => cc.ellipse(0, y, w * 1.5, w * 0.55, 0.12, Math.PI * 1.1, Math.PI * 1.4), P.HEAT_WHITE_HOT, 1, 0.7);
+  const gripTop = top + w * 1.4;
+  const gripBot = top + w * 8.2;
+  const pointStart = bot - w * 8.5;
+  const coilTop = pointStart - w * 3.8;
+
+  // Slim pommel ring handle for wrist capacitor wire
+  stroke(c, circ(0, top - w * 1.2, w * 1.05), P.INK_BLACK, w * 0.55 + R.lw * 1.2);
+  stroke(c, circ(0, top - w * 1.2, w * 1.05), P.COPPER_BRIGHT, w * 0.55);
+  stroke(c, (cc) => cc.arc(0, top - w * 1.2, w * 1.05, Math.PI * 1.1, Math.PI * 1.5), P.HEAT_WHITE_HOT, w * 0.2, 0.85);
+
+  // Heavy machined guard collar separating grip from blade
+  cel(c, R, rrect(-w * 1.35, top - w * 0.2, w * 2.7, w * 1.5, 2), P.COPPER_COLD, P.SHOP_RUST, { off: 3, hi: P.COPPER_BRIGHT, lw: 0.95 });
+
+  // Long tapered copper weapon shaft + razor-sharp needle point
+  const wTop = w * 0.92;
+  const wMid = w * 0.52;
+  const shaft = poly([
+    [-wTop, gripTop],
+    [wTop, gripTop],
+    [wMid, pointStart],
+    [0, bot],
+    [-wMid, pointStart],
+  ]);
+  cel(c, R, shaft, P.COPPER_BRIGHT, P.COPPER_COLD, { off: w * 0.55, g: [0, 0, w * 2.2], hi: P.HEAT_WHITE_HOT, hiK: 0.3, hiA: 0.9, rimW: 2.8 });
+
+  // Central fuller / bevel ridge & bright specular edge along the blade + sharp tip
+  stroke(c, (cc) => { cc.moveTo(0, gripBot + w * 0.6); cc.lineTo(0, bot - w * 1.2); }, P.SHOP_RUST, Math.max(1.4, w * 0.16), 0.72);
+  stroke(c, (cc) => { cc.moveTo(-wTop * 0.72, gripBot); cc.lineTo(-wMid * 0.72, pointStart); cc.lineTo(-w * 0.08, bot - w * 0.4); }, P.HEAT_WHITE_HOT, Math.max(2.0, w * 0.26), 0.92);
+  stroke(c, (cc) => { cc.moveTo(-wMid * 0.5, pointStart); cc.lineTo(0, bot); }, P.PURE_WHITE, Math.max(1.5, w * 0.18), 0.95);
+
+  // Wrapped insulated grip (dark leather/rubber wrap with criss-cross bindings)
+  cel(c, R, rrect(-w * 1.05, gripTop, w * 2.1, gripBot - gripTop, 3), P.CHARCOAL_DARK || P.RAIN_BG, P.INK_BLACK, { off: 3, lw: 0.9 });
+  for (let k = 0; k < 5; k++) {
+    const gy = gripTop + w * 0.7 + k * ((gripBot - gripTop - w * 1.1) / 4);
+    stroke(c, (cc) => { cc.moveTo(-w * 1.0, gy); cc.lineTo(w * 1.0, gy + w * 0.65); }, P.COPPER_COLD, Math.max(1.5, w * 0.2), 0.75);
+    stroke(c, (cc) => { cc.moveTo(-w * 1.0, gy + w * 0.65); cc.lineTo(w * 1.0, gy); }, P.INK_BLACK, Math.max(1.8, w * 0.22), 0.85);
   }
-  // trailing braid
-  stroke(c, (cc) => { cc.moveTo(w * 1.4, top + w * 15); cc.bezierCurveTo(w * 5, top + w * 18, w * 4, top + w * 26, w * 6, top + w * 32); }, P.COPPER_COLD, w * 0.8);
+
+  // Glowing induction coil near the tip (4 tight copper/energy turns)
+  const isArc = R.state === 'root_cyan_arc';
+  const coilCol = isArc ? P.ROOT_CYAN : P.HEAT_ORANGE;
+  const coilHot = isArc ? P.ROOT_CYAN_PALE : P.HEAT_WHITE_HOT;
+  drawGlow(c, 0, coilTop + w * 1.6, w * (isArc ? 4.2 : 2.6), coilCol, isArc ? 0.68 : 0.34);
+  for (let k = 0; k < 4; k++) {
+    const cy = coilTop + k * w * 0.85;
+    const cw = lerp(w * 0.88, w * 0.72, k / 3);
+    stroke(c, ell(0, cy, cw, w * 0.28, 0.12), P.INK_BLACK, w * 0.38 + 1.4);
+    stroke(c, ell(0, cy, cw, w * 0.28, 0.12), coilCol, w * 0.34, 0.95);
+    stroke(c, (cc) => cc.ellipse(0, cy, cw, w * 0.28, 0.12, Math.PI * 1.05, Math.PI * 1.55), coilHot, Math.max(1.2, w * 0.14), 0.9);
+  }
+
+  // Subtle machining scratches along bare copper shaft
+  for (let k = 0; k < 4; k++) {
+    const y = gripBot + w + rng() * (coilTop - gripBot - w * 2);
+    stroke(c, (cc) => { cc.moveTo(-w * 0.4, y); cc.lineTo(w * 0.25, y + 7); }, P.HEAT_WHITE_HOT, 0.8, 0.48);
+  }
+
+  // Thin trailing braided wire from pommel ring (kept slim so it never reads as a rope)
+  stroke(c, (cc) => { cc.moveTo(w * 0.9, top - w * 1.0); cc.bezierCurveTo(w * 2.8, top + w * 2, w * 2.4, top + w * 9, w * 3.4, top + w * 15); }, P.COPPER_COLD, Math.max(1.8, w * 0.32), 0.85);
   const tip = [0, bot];
   if (R.state === 'dry_glint') {
     const g = (Math.sin(R.t * 2) + 1) / 2;
-    const gy = lerp(top + w * 4, bot - w * 6, g);
-    drawGlow(c, -w * 0.4, gy, w * 4, P.HEAT_WHITE_HOT, 0.6);
-    stroke(c, (cc) => { cc.moveTo(-w * 3, gy); cc.lineTo(w * 2, gy); cc.moveTo(-w * 0.4, gy - w * 2.5); cc.lineTo(-w * 0.4, gy + w * 2.5); }, P.PURE_WHITE, 1.2, 0.9);
+    const gy = lerp(gripBot + w * 2, pointStart, g);
+    drawGlow(c, -w * 0.35, gy, w * 3.6, P.HEAT_WHITE_HOT, 0.7);
+    stroke(c, (cc) => { cc.moveTo(-w * 2.8, gy); cc.lineTo(w * 2.2, gy); cc.moveTo(-w * 0.35, gy - w * 2.4); cc.lineTo(-w * 0.35, gy + w * 2.4); }, P.PURE_WHITE, 1.4, 0.95);
   }
   if (R.state === 'wet_rain') {
-    for (let k = 0; k < 14; k++) { const y = top + rng() * L * 0.9, x = (rng() - 0.5) * w * 1.6, r = 1.2 + rng() * 2; fillA(c, circ(x, y + ((R.t * 30 * (0.5 + rng())) % 20), r), P.RAIN_FROZEN, 0.6); fillA(c, circ(x - r * 0.3, y - r * 0.3, r * 0.35), P.PURE_WHITE, 0.9); }
-    stroke(c, (cc) => { cc.moveTo(w * 0.5, top + w * 4); cc.lineTo(w * 0.5, bot - w * 5); }, P.RAIN_STREAK, 1.6, 0.6);
+    for (let k = 0; k < 14; k++) { const y = top + rng() * L * 0.9, x = (rng() - 0.5) * w * 1.2, r = 1.2 + rng() * 2; fillA(c, circ(x, y + ((R.t * 30 * (0.5 + rng())) % 20), r), P.RAIN_FROZEN, 0.6); fillA(c, circ(x - r * 0.3, y - r * 0.3, r * 0.35), P.PURE_WHITE, 0.9); }
+    stroke(c, (cc) => { cc.moveTo(w * 0.3, gripBot); cc.lineTo(w * 0.15, bot - w * 2); }, P.RAIN_STREAK, 1.6, 0.6);
     fillA(c, circ(0, bot + 4 + (R.t * 40) % 16, 2.4), P.RAIN_FROZEN, 0.8);
   }
   if (R.state === 'root_cyan_arc') {
-    drawGlow(c, tip[0], tip[1], w * 9, P.ROOT_CYAN, 0.85);
-    drawGlow(c, tip[0], tip[1], w * 2.5, P.PURE_WHITE, 0.9);
+    drawGlow(c, tip[0], tip[1], w * 8.5, P.ROOT_CYAN, 0.9);
+    drawGlow(c, tip[0], tip[1], w * 2.8, P.PURE_WHITE, 0.95);
     const ar = mulberry32(hashSeed(R.seed, 'arc', Math.floor(R.t * 15)));
     for (let k = 0; k < 7; k++) {
       let x = tip[0], y = tip[1]; const a = Math.PI * (0.1 + ar() * 0.8) * (ar() < 0.5 ? 1 : -1) + Math.PI / 2;
@@ -60,8 +98,8 @@ function spike(c, R, ang, L, w) {
       stroke(c, (cc) => { cc.moveTo(pts[0][0], pts[0][1]); for (const p of pts) cc.lineTo(p[0], p[1]); }, P.ROOT_CYAN, 2.4, 0.9);
       stroke(c, (cc) => { cc.moveTo(pts[0][0], pts[0][1]); for (const p of pts) cc.lineTo(p[0], p[1]); }, P.PURE_WHITE, 0.9, 0.9);
     }
-    // cyan veins crawling up the shaft
-    stroke(c, (cc) => { cc.moveTo(0, bot - w * 2); cc.lineTo(-w * 0.3, bot - w * 8); cc.lineTo(w * 0.3, bot - w * 14); }, P.ROOT_CYAN, 1.6, 0.9);
+    // cyan veins crawling up the shaft from the coil
+    stroke(c, (cc) => { cc.moveTo(0, bot - w * 2); cc.lineTo(-w * 0.25, pointStart); cc.lineTo(w * 0.25, coilTop - w * 4); }, P.ROOT_CYAN, 1.8, 0.92);
   }
   c.restore();
 }

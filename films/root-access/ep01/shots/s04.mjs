@@ -168,7 +168,7 @@ export function draw(ctx, f, env) {
   const t2 = env.kit.camera_fx.cadenceTime(t, 2, env.fps);
 
   withLogical1080(ctx, env, () => {
-    const alleyOpts = { width: W, height: H, view: 'establish', state: 'neon_rain', cam, t, seed: 401 };
+    const alleyOpts = { width: W, height: H, view: 'establish', state: 'neon_rain', cam, t, seed: 401, alley: { angle: 'side_left', signs: 'chai_amber', neonPalette: 'amber_red', clutter: 'crates_left', streetDepth: 'normal' } };
     rainAlley.drawLayer(ctx, 'sky', alleyOpts);
     rainAlley.drawLayer(ctx, 'far', alleyOpts);
     drawRainLayer(ctx, 'back', { x: 0, y: 0, w: W, h: H }, { t, wind: 0.16, cam, seed: 402 });

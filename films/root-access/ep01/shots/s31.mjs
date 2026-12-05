@@ -19,7 +19,8 @@ import {
 } from '../../assets/core.mjs';
 import * as valChar from '../../assets/characters/val.mjs';
 import * as rootVeins from '../../assets/fx/root_veins.mjs';
-import { withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { ease, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { drawSceneCharacterLight, microHeadDrift, organicBreath } from './_shop_common.mjs';
 
 export const meta = {
   id: 'S31',
@@ -62,27 +63,30 @@ export function draw(ctx, f, env) {
   const { impactAllowed, impactFrame, impactShake, impactBurst, speedLines } = kit.impact;
 
   // Camera: 6 f silence hold f0-f15, 4-frame snap zoom 1.00 -> 1.25 easeOutCubic at f16-f20,
-  // then dead-hold drift 1.25 -> 1.27 across f20-f83
+  // then continuous slow push-in 1.25 -> 1.36 across f20-f83
   const sz = snapZoom(f, { at: 16, from: 1.0, to: 1.25, duration: 4 });
-  const postHold = f >= 20 ? lerp(1.25, 1.27, clamp01((f - 20) / 63)) : sz.zoom;
+  const postHold = f >= 20 ? lerp(1.25, 1.36, ease(clamp01((f - 20) / 63), 'easeInOutQuad')) : sz.zoom;
   const zoom = f < 16 ? 1.0 : f < 20 ? sz.zoom : postHold;
 
   const shake = impactShake(f, { at: 16, ampPx: 14, decayFrames: 10, freqHz: 24, seed });
-  const cam = { x: shake.x, y: shake.y, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
+  const drift = f >= 20 ? microHeadDrift(t, seed + 4, 1.1) : { turn: 0, tilt: 0, x: 0, y: 0 };
+  const cam = { x: shake.x + drift.x, y: shake.y + drift.y, zoom, shakeX: 0, shakeY: 0, dutchDeg: 0 };
 
   const f2 = onTwos(f);
   const t2 = f2 / fps;
-  const br = motion.breath(t2, { rate: 0.28, amp: f < 10 ? 1.4 : 0.8 });
+  const br = organicBreath(motion, t2, { rate: 0.28, amp: f < 10 ? 1.4 : 1.05, lagFrames: 3 });
 
   // Choreo:
   // f0-f9: Val closes eyes briefly (f2-f8), chest expands
   // f10-f15: Total vacuum; eyes snap open (f12)
-  // f16-f24: 2-frame impact flash (f16-f17); cyan circuit veins ignite up neck/jaw; orange eyes flare
-  // f25-f83: Warm breath vapor drifts past chin (2s); cold resolve
+  // f16-f24: 2-frame impact flash (f16-f17); cyan circuit veins begin crawling outward from neck port over 1.6s (f16-f64)
+  // f25-f83: Energy wind lifts hair/collar, eye glow intensifies, rising cyan/ember sparks, second smaller pulse f64-f76
   const eyesClosed = f >= 2 && f <= 8;
   const blinkAmt = eyesClosed ? 1 : f === 9 || f === 10 ? 0.5 : 0;
   const ignited = f >= 16;
-  const veinProgress = ignited ? clamp01((f - 16) / 14) : 0;
+  const veinProgress = ignited ? clamp01((f - 16) / 48) : 0;
+  const eyeIntensity = ignited ? lerp(0.45, 0.95, clamp01((f - 16) / 48)) : 0;
+  const secondPulse = f >= 64 && f <= 76 ? Math.sin(((f - 64) / 12) * Math.PI) : 0;
 
   const valExpr = eyesClosed ? 'eyes_closed' : ignited ? 'determined' : 'focused';
   const valState = ignited ? 'root_active' : 'duster_cold';
@@ -111,49 +115,88 @@ export function draw(ctx, f, env) {
       });
     }
 
-    // 1.0x Subject layer: Val ECU neck/eyes + cyan circuit veins
+    drawSceneCharacterLight(ctx, {
+      x: 540,
+      y: 950,
+      keyColor: ignited ? PALETTE.ROOT_CYAN_PALE : PALETTE.SLIT_WHITE,
+      keySide: 'left',
+      rimColor: ignited ? PALETTE.ROOT_CYAN : PALETTE.HEAT_ORANGE,
+      keyAlpha: ignited ? 0.28 : 0.16,
+      rimAlpha: ignited ? 0.34 : 0.18,
+      aoAlpha: 0.55,
+    });
+
+    // 1.0x Subject layer: Val ECU eyes/mouth/jaw + cyan circuit veins (face cropped hard)
     sctx.save();
     if (env.scale && Math.abs(env.scale - 1) > 1e-4) sctx.scale(env.scale, env.scale);
     withCameraTransform(sctx, W, H, cam, () => {
       valChar.draw(sctx, {
         x: 540,
-        y: 1760 + br.shoulderY,
-        scale: 2.55,
-        view: 'cu',
-        cuView: 'front',
+        y: 8680 + br.shoulderY,
+        scale: 18.5,
+        view: 'front',
         state: valState,
         pose: 'stand_idle',
         expression: valExpr,
+        headTurn: drift.turn,
+        headTilt: drift.tilt,
         blink: blinkAmt,
         t: t2,
         seed: seed + 1,
         light: valLight,
+        physics: {
+          t: t2,
+          vel: { x: 0, y: ignited ? -3.4 : 0 },
+          wind: { dir: -1, strength: ignited ? lerp(1.5, 2.4, clamp01((f - 16) / 48)) + secondPulse * 0.8 : 0.1 },
+          seed: seed + 1,
+        },
       });
 
-      // Cyan logic-flow lines spreading under Val's skin along neck and jawline (1s)
+      // Cyan logic-flow lines crawling outward from neck port over 1.6s + second pulse at f64-f76
       if (ignited) {
         withCleanCtx(sctx, () => {
           sctx.beginPath();
-          sctx.rect(360, 1050 + br.shoulderY, 360, 400);
+          sctx.rect(240, 1120 + br.shoulderY, 600, 620);
           sctx.clip();
           rootVeins.draw(sctx, {
             x: 540,
-            y: 1410 + br.shoulderY,
-            scale: 0.48,
+            y: 1520 + br.shoulderY,
+            scale: 0.72,
             state: 'neck_veins',
-            progress: veinProgress,
+            progress: clamp01(veinProgress + secondPulse * 0.12),
             t,
             seed: seed + 2,
           });
         });
 
-        // Twin furnace eye-ring flare
+        // Twin furnace eye-ring flare intensifying over time + second smaller pulse near end
         withCleanCtx(sctx, () => {
           sctx.globalCompositeOperation = 'lighter';
-          const eyeY = 1138 + br.shoulderY;
-          const flareAlpha = 0.45 + 0.2 * Math.sin(t * 9);
-          drawGlow(sctx, 445, eyeY, 54, PALETTE.HEAT_ORANGE, flareAlpha);
-          drawGlow(sctx, 635, eyeY, 54, PALETTE.HEAT_ORANGE, flareAlpha);
+          const eyeY = 875 + br.headY;
+          const flareAlpha = clamp01(eyeIntensity + secondPulse * 0.35 + 0.08 * Math.sin(t * 9));
+          drawGlow(sctx, 300, eyeY, 68 + veinProgress * 22 + secondPulse * 18, PALETTE.HEAT_ORANGE, flareAlpha);
+          drawGlow(sctx, 818, eyeY, 68 + veinProgress * 22 + secondPulse * 18, PALETTE.HEAT_ORANGE, flareAlpha);
+          drawGlow(sctx, 300, eyeY, 26 + secondPulse * 10, PALETTE.HEAT_WHITE_HOT, flareAlpha * 0.55);
+          drawGlow(sctx, 818, eyeY, 26 + secondPulse * 10, PALETTE.HEAT_WHITE_HOT, flareAlpha * 0.55);
+        });
+
+        // Rising cyan & ember energy sparks/particles after ignition (f18-f83)
+        withCleanCtx(sctx, () => {
+          sctx.globalCompositeOperation = 'lighter';
+          for (let i = 0; i < 24; i++) {
+            const u = ((f - 16) / 36 + i * 0.13) % 1;
+            const px = 220 + ((i * 197 + seed * 31) % 640) + Math.sin(t * 3.2 + i) * 24;
+            const py = 1780 - u * 1350;
+            const a = Math.sin(u * Math.PI) * (0.55 + secondPulse * 0.35);
+            const col = i % 3 === 0 ? PALETTE.HEAT_ORANGE : PALETTE.ROOT_CYAN_PALE;
+            sctx.strokeStyle = hexToRgba(col, a);
+            sctx.lineWidth = 2.5 + (i % 3);
+            sctx.lineCap = 'round';
+            sctx.beginPath();
+            sctx.moveTo(px, py);
+            sctx.lineTo(px + Math.sin(i) * 4, py + 18 + (i % 4) * 6);
+            sctx.stroke();
+          }
         });
       }
     });

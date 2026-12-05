@@ -246,27 +246,27 @@ function drawSleeveAndHands(ctx, f2) {
     ctx.lineTo(156, 94);
     ctx.stroke();
 
-    // Ser's slim anatomical palm / back of hand
+    // Ser's slim anatomical back-of-hand (tapered wrist, curved thumb-heel, arched metacarpals)
     const serSkin = mixHex(PALETTE.SKIN_SER, PALETTE.PURE_WHITE, 0.14 * creaseTension);
     const serShade = PALETTE.SKIN_SER_SHADOW;
     ctx.beginPath();
-    ctx.moveTo(126, -42); // wrist top
-    ctx.quadraticCurveTo(56, -56, -8, -48); // index knuckle edge
-    ctx.lineTo(-18, 66); // pinky knuckle edge
-    ctx.quadraticCurveTo(46, 86, 130, 82); // wrist bottom
+    ctx.moveTo(132, -38); // wrist top
+    ctx.bezierCurveTo(86, -54, 28, -58, -14, -46); // index knuckle arch
+    ctx.quadraticCurveTo(-24, 6, -20, 58); // knuckle ridge
+    ctx.bezierCurveTo(18, 86, 82, 86, 134, 72); // hypothenar / wrist bottom
     ctx.closePath();
     ctx.fillStyle = serSkin;
     ctx.fill();
 
-    // One cel shade on palm lower edge
+    // Cel shade on palm lower edge & tendon hollows
     ctx.save();
     ctx.clip();
     ctx.fillStyle = serShade;
     ctx.beginPath();
-    ctx.moveTo(-24, 24);
-    ctx.quadraticCurveTo(44, 42, 134, 34);
-    ctx.lineTo(134, 92);
-    ctx.lineTo(-24, 92);
+    ctx.moveTo(-26, 20);
+    ctx.quadraticCurveTo(44, 40, 138, 30);
+    ctx.lineTo(138, 92);
+    ctx.lineTo(-26, 92);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -275,15 +275,37 @@ function drawSleeveAndHands(ctx, f2) {
     ctx.lineWidth = 5.5;
     ctx.stroke();
 
-    // Distinct knuckle bumps on back of Ser's hand
-    ctx.strokeStyle = hexToRgba(PALETTE.INK_BLACK, 0.55);
-    ctx.lineWidth = 2.6;
+    // Metacarpal tendon lines & distinct knuckle bumps
+    ctx.strokeStyle = hexToRgba(PALETTE.INK_BLACK, 0.42);
+    ctx.lineWidth = 2.2;
     for (let k = 0; k < 4; k++) {
-      const ky = -34 + k * 28;
+      const ky = -32 + k * 27;
       ctx.beginPath();
-      ctx.arc(-4, ky, 7, Math.PI * 0.6, Math.PI * 1.4);
+      ctx.moveTo(86, ky * 0.55 + 10);
+      ctx.lineTo(6, ky);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-6, ky, 6.5, Math.PI * 0.55, Math.PI * 1.45);
       ctx.stroke();
     }
+
+    // Ser's opposing thumb bracing upper sleeve crease (peels back with peelU)
+    ctx.save();
+    ctx.translate(18 + peelU * 14, -46 - peelU * 12);
+    ctx.rotate(Math.PI + lerp(0.52, 0.24, peelU) + freeU * 0.18);
+    drawArticulatedFinger(
+      ctx,
+      [
+        { len: 40, ang: lerp(-0.22, 0.05, peelU) },
+        { len: 30, ang: lerp(-0.28, 0.08, peelU) },
+      ],
+      26,
+      17,
+      serSkin,
+      serShade,
+      hexToRgba(PALETTE.SKIN_SER_SHADOW, 0.72),
+    );
+    ctx.restore();
 
     // Four distinct articulated fingers peeling off one by one (index -> pinky stagger)
     const fingerSpecs = [
@@ -323,40 +345,40 @@ function drawSleeveAndHands(ctx, f2) {
     ctx.restore();
 
     // 3. Val's hand (fingerless glove, SKIN_VAL) covering & peeling Ser's fingers off one by one
-    const valHandX = lerp(290, 445, coverU) - freeU * 145;
-    const valHandY = lerp(800, 855, coverU) - peelU * 48 - freeU * 95;
+    const valHandX = lerp(345, 475, coverU) - freeU * 145;
+    const valHandY = lerp(825, 895, coverU) - peelU * 42 - freeU * 95;
     const valAlpha = 1 - freeU * 0.3;
     ctx.save();
     ctx.globalAlpha = valAlpha;
     ctx.translate(valHandX, valHandY);
     ctx.rotate(lerp(-0.22, -0.06, peelU));
 
-    // Val's bare wrist leading into fingerless glove
+    // Val's bare forearm/wrist tapering into fingerless glove
     ctx.beginPath();
-    ctx.moveTo(-290, -48);
-    ctx.lineTo(-140, -56);
-    ctx.lineTo(-132, 102);
-    ctx.lineTo(-285, 114);
+    ctx.moveTo(-290, -44);
+    ctx.quadraticCurveTo(-210, -52, -138, -50);
+    ctx.lineTo(-130, 88);
+    ctx.quadraticCurveTo(-210, 102, -285, 106);
     ctx.closePath();
     ctx.fillStyle = PALETTE.SKIN_VAL;
     ctx.fill();
     ctx.save();
     ctx.clip();
     ctx.fillStyle = PALETTE.SKIN_VAL_SHADOW;
-    ctx.fillRect(-295, 38, 170, 85);
+    ctx.fillRect(-295, 34, 170, 85);
     ctx.restore();
     ctx.strokeStyle = PALETTE.INK_BLACK;
     ctx.lineWidth = 6;
     ctx.stroke();
 
-    // Fingerless glove body (charcoal dark leather with wrist strap + knuckle guard)
+    // Anatomical fingerless glove body (curved knuckle arch + tapered palm)
     const gloveCol = PALETTE.CHARCOAL_DARK || '#232830';
     const gloveShade = PALETTE.INK_BLACK;
     ctx.beginPath();
-    ctx.moveTo(-145, -62);
-    ctx.quadraticCurveTo(-30, -72, 42, -52);
-    ctx.lineTo(52, 92);
-    ctx.quadraticCurveTo(-35, 114, -138, 104);
+    ctx.moveTo(-142, -56);
+    ctx.bezierCurveTo(-82, -74, -12, -72, 42, -52);
+    ctx.quadraticCurveTo(54, 18, 48, 86);
+    ctx.bezierCurveTo(-8, 108, -82, 108, -136, 94);
     ctx.closePath();
     ctx.fillStyle = gloveCol;
     ctx.fill();
@@ -364,8 +386,8 @@ function drawSleeveAndHands(ctx, f2) {
     // One cel shade on glove
     ctx.save();
     ctx.clip();
-    ctx.fillStyle = hexToRgba(gloveShade, 0.6);
-    ctx.fillRect(-150, 32, 210, 90);
+    ctx.fillStyle = hexToRgba(gloveShade, 0.62);
+    ctx.fillRect(-150, 28, 210, 90);
     ctx.restore();
 
     ctx.strokeStyle = PALETTE.INK_BLACK;

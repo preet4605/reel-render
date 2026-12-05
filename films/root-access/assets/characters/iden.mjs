@@ -288,12 +288,12 @@ const BASE_RIG = {
   head: [2, -424],
   neck: [1, -382],
   pelvis: [2, -244],
-  sh: [[-45, -364], [45, -360]],
-  el: [[-54, -292], [54, -290]],
+  sh: [[-36, -364], [36, -360]],
+  el: [[-45, -292], [45, -290]],
   ha: [[-18, -242], [18, -242]],
-  hip: [[-19, -239], [22, -246]],
-  kn: [[-24, -124], [19, -126]],
-  ft: [[-33, -2], [18, 0]],
+  hip: [[-24, -239], [25, -246]],
+  kn: [[-16, -124], [16, -126]],
+  ft: [[-22, -2], [18, 0]],
   tilt: 0.025,
   handsBehind: true,
   kneel: false,
@@ -687,31 +687,97 @@ function drawHalfCape(c, R, rig, layer = 'back') {
 }
 
 // ───────────────────────── Human Legs, Cuisses, Greaves & Boots ─────────────────────────
+function sculptedLegPath(hip, kn, ank, rScale, isProf, outS = 0) {
+  return (c) => {
+    const d0x = kn[0] - hip[0], d0y = kn[1] - hip[1], l0 = Math.hypot(d0x, d0y) || 1;
+    const d1x = ank[0] - kn[0], d1y = ank[1] - kn[1], l1 = Math.hypot(d1x, d1y) || 1;
+    const u0x = d0x / l0, u0y = d0y / l0;
+    const u1x = d1x / l1, u1y = d1y / l1;
+    const n0x = -u0y, n0y = u0x;
+    const n1x = -u1y, n1y = u1x;
+    let nmx = n0x + n1x, nmy = n0y + n1y;
+    const nml = Math.hypot(nmx, nmy) || 1;
+    nmx /= nml;
+    nmy /= nml;
+    const a0 = Math.atan2(d0y, d0x);
+    const a1 = Math.atan2(d1y, d1x);
+
+    const k = rScale * (isProf ? 0.92 : 1);
+    const rHip = 20.5 * k;
+    const rThigh = 19.8 * k;
+    const rKnee = 9.8 * k;
+    const rCalf = 13.0 * k;
+    const rAnk = 7.0 * k;
+
+    const tMx = lerp(hip[0], kn[0], 0.38);
+    const tMy = lerp(hip[1], kn[1], 0.38);
+    const cMx = lerp(kn[0], ank[0], 0.34);
+    const cMy = lerp(kn[1], ank[1], 0.34);
+
+    c.moveTo(hip[0] + n0x * rHip, hip[1] + n0y * rHip);
+    c.quadraticCurveTo(tMx + n0x * (rThigh + (outS > 0 ? 3.5 * k : 0)), tMy + n0y * rThigh, kn[0] + nmx * rKnee, kn[1] + nmy * rKnee);
+    c.quadraticCurveTo(cMx + n1x * (rCalf + (outS > 0 ? 2.2 * k : 0)), cMy + n1y * rCalf, ank[0] + n1x * rAnk, ank[1] + n1y * rAnk);
+    c.arc(ank[0], ank[1], rAnk, a1 + Math.PI / 2, a1 - Math.PI / 2, true);
+    c.quadraticCurveTo(cMx - n1x * (rCalf + (outS < 0 ? 2.2 * k : -0.6 * k)), cMy - n1y * rCalf, kn[0] - nmx * rKnee, kn[1] - nmy * rKnee);
+    c.quadraticCurveTo(tMx - n0x * (rThigh + (outS < 0 ? 3.5 * k : -0.8 * k)), tMy - n0y * rThigh, hip[0] - n0x * rHip, hip[1] - n0y * rHip);
+    c.arc(hip[0], hip[1], rHip, a0 - Math.PI / 2, a0 + Math.PI / 2, true);
+    c.closePath();
+  };
+}
+
+function sculptedPlatePath(a, b, ra, rm, rb, midT = 0.4, outS = 0, outBoost = 2.6) {
+  return (c) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    const nx = -dy / l, ny = dx / l;
+    const ang = Math.atan2(dy, dx);
+    const mx = lerp(a[0], b[0], midT);
+    const my = lerp(a[1], b[1], midT);
+    const rL = rm + (outS > 0 ? outBoost : 0);
+    const rR = rm + (outS < 0 ? outBoost : 0);
+    c.moveTo(a[0] + nx * ra, a[1] + ny * ra);
+    c.quadraticCurveTo(mx + nx * rL, my + ny * rL, b[0] + nx * rb, b[1] + ny * rb);
+    c.arc(b[0], b[1], rb, ang + Math.PI / 2, ang - Math.PI / 2, true);
+    c.quadraticCurveTo(mx - nx * rR, my - ny * rR, a[0] - nx * ra, a[1] - ny * ra);
+    c.arc(a[0], a[1], ra, ang - Math.PI / 2, ang + Math.PI / 2, true);
+    c.closePath();
+  };
+}
+
 function drawBentLeg(c, R, hip, kn, ft, near) {
   const isProf = R.view === 'profile';
   const isBack = R.view === 'back';
   const ank = [ft[0] + (kn[0] - ft[0]) * 0.14, ft[1] - 28];
   const rScale = near ? 1.0 : 0.94;
+  const outS = isProf ? -0.6 : isBack ? 0 : near ? -1 : 1;
 
-  // 1. Human athletic leg in dark gunmetal undersuit (thigh -> knee -> calf -> ankle)
+  // 1. Strong athletic feminine leg in dark gunmetal undersuit (curved thigh -> knee -> calf -> ankle)
   cel(
     c,
     R,
-    bentLimbPath(hip, kn, ank, 15.5 * rScale, 10.5 * rScale, 8.2 * rScale),
+    sculptedLegPath(hip, kn, ank, rScale, isProf, outS),
     P.IDEN_UNDERSUIT,
     P.IDEN_UNDERSUIT_SHADOW,
-    { off: 5, hi: P.SHOP_STEEL, hiA: 0.35, lw: 0.95 }
+    { off: 5.5, hi: P.SHOP_STEEL, hiA: 0.35, lw: 0.95 }
   );
 
   if (R.isArmored) {
-    // 2. Segmented white ceramic thigh cuisse (leaves dark undersuit gap at hip & knee)
-    const thTop = [lerp(hip[0], kn[0], 0.16), lerp(hip[1], kn[1], 0.16)];
-    const thBot = [lerp(hip[0], kn[0], 0.78), lerp(hip[1], kn[1], 0.78)];
-    const sideShift = isProf || isBack ? 0 : near ? 2.5 : -2.5;
+    // 2. Sculpted white ceramic thigh cuisse following feminine thigh curve
+    const thTop = [lerp(hip[0], kn[0], 0.14), lerp(hip[1], kn[1], 0.14)];
+    const thBot = [lerp(hip[0], kn[0], 0.80), lerp(hip[1], kn[1], 0.80)];
+    const sideShift = isProf || isBack ? 0 : near ? 2.0 : -2.0;
     cel(
       c,
       R,
-      limbPath([thTop[0] + sideShift, thTop[1]], [thBot[0] + sideShift, thBot[1]], 13.5 * rScale, 10.8 * rScale, 0, 1.5),
+      sculptedPlatePath(
+        [thTop[0] + sideShift, thTop[1]],
+        [thBot[0] + sideShift, thBot[1]],
+        17.6 * rScale,
+        16.8 * rScale,
+        10.2 * rScale,
+        0.38,
+        outS,
+        3.0 * rScale
+      ),
       P.SYSTEM_WHITE,
       P.SYSTEM_SILVER,
       { off: 5.5, hi: P.PURE_WHITE, lw: 0.85 }
@@ -745,14 +811,17 @@ function drawBentLeg(c, R, hip, kn, ft, near) {
       0.7
     );
 
-    // 4. Tapered white ceramic shin greave
-    const shTop = [lerp(kn[0], ank[0], 0.14), lerp(kn[1], ank[1], 0.14)];
+    // 4. Tapered white ceramic shin greave with sculpted calf curve
+    const shTop = [lerp(kn[0], ank[0], 0.12), lerp(kn[1], ank[1], 0.12)];
     const shBot = [lerp(kn[0], ank[0], 0.92), lerp(kn[1], ank[1], 0.92)];
-    cel(c, R, limbPath(shTop, shBot, 11.2 * rScale, 8.6 * rScale, 0, 1.0), P.SYSTEM_WHITE, P.SYSTEM_SILVER, {
-      off: 5,
-      hi: P.PURE_WHITE,
-      lw: 0.85,
-    });
+    cel(
+      c,
+      R,
+      sculptedPlatePath(shTop, shBot, 9.8 * rScale, 12.6 * rScale, 6.8 * rScale, 0.32, outS, 2.2 * rScale),
+      P.SYSTEM_WHITE,
+      P.SYSTEM_SILVER,
+      { off: 5, hi: P.PURE_WHITE, lw: 0.85 }
+    );
   } else {
     // Undersuit subtle orange seam line & knee fold
     strokePath(
@@ -805,8 +874,8 @@ function drawBentArmAndGauntlet(c, R, rig, sideIdx) {
   const s = sideIdx === 0 ? -1 : 1;
 
   // If hands are clasped behind back in front/3/4, draw upper arm + forearm tucking behind waist
-  // 1. Upper arm in dark gunmetal undersuit (athletic taper)
-  cel(c, R, limbPath(sh, el, 10.5, 8.2, 0, 0.8), P.IDEN_UNDERSUIT, P.IDEN_UNDERSUIT_SHADOW, {
+  // 1. Upper arm in dark gunmetal undersuit (athletic feminine taper)
+  cel(c, R, limbPath(sh, el, 8.6, 6.6, 0, 0.7), P.IDEN_UNDERSUIT, P.IDEN_UNDERSUIT_SHADOW, {
     off: 4.5,
     hi: P.SHOP_STEEL,
     hiA: 0.35,
@@ -821,11 +890,11 @@ function drawBentArmAndGauntlet(c, R, rig, sideIdx) {
 
   if (R.isArmored) {
     // Dark elbow joint + angular ceramic elbow cop
-    cel(c, R, circ(el[0], el[1], 7.8), P.IDEN_UNDERSUIT, P.INK_BLACK, { off: 3, lw: 0.8 });
-    cel(c, R, rrect(el[0] - 6, el[1] - 6, 12, 12, 3), P.SYSTEM_WHITE, P.SYSTEM_SILVER, { off: 3, hi: P.PURE_WHITE, lw: 0.75 });
+    cel(c, R, circ(el[0], el[1], 6.6), P.IDEN_UNDERSUIT, P.INK_BLACK, { off: 3, lw: 0.8 });
+    cel(c, R, rrect(el[0] - 5.0, el[1] - 5.0, 10, 10, 3), P.SYSTEM_WHITE, P.SYSTEM_SILVER, { off: 3, hi: P.PURE_WHITE, lw: 0.75 });
   }
 
-  cel(c, R, limbPath(vamStart, vamEnd, 8.8, 6.8, 0, 0.8), foreCol, foreSh, {
+  cel(c, R, limbPath(vamStart, vamEnd, 8.2, 5.0, 0, 1.0), foreCol, foreSh, {
     off: 4.5,
     hi: R.isArmored ? P.PURE_WHITE : P.SHOP_STEEL,
     hiA: R.isArmored ? 0.8 : 0.35,
@@ -858,15 +927,16 @@ function drawBentArmAndGauntlet(c, R, rig, sideIdx) {
     );
   }
 
-  // 3. Sleek shoulder pauldron (layered angular plate, not a box)
+  // 3. Sleek sculpted shoulder cap (curved pauldron hugging deltoid)
   if (R.isArmored && !(rig.handsBehind && R.view === 'back' && false)) {
-    const pPoly = poly([
-      [sh[0] - s * 10, sh[1] - 11],
-      [sh[0] + s * 13, sh[1] - 7],
-      [sh[0] + s * 15, sh[1] + 10],
-      [sh[0] + s * 4, sh[1] + 16],
-      [sh[0] - s * 10, sh[1] + 8],
-    ]);
+    const pPoly = (q) => {
+      q.moveTo(sh[0] - s * 10, sh[1] - 10);
+      q.quadraticCurveTo(sh[0] + s * 6, sh[1] - 13, sh[0] + s * 14, sh[1] - 4);
+      q.quadraticCurveTo(sh[0] + s * 17, sh[1] + 6, sh[0] + s * 12, sh[1] + 14);
+      q.lineTo(sh[0] + s * 2, sh[1] + 15);
+      q.quadraticCurveTo(sh[0] - s * 9, sh[1] + 8, sh[0] - s * 10, sh[1] - 10);
+      q.closePath();
+    };
     cel(c, R, pPoly, P.SYSTEM_WHITE, P.SYSTEM_SILVER, { off: 5, hi: P.PURE_WHITE, lw: 0.85 });
     strokePath(
       c,
@@ -924,20 +994,36 @@ function drawTorso(c, R, rig) {
   const pel = rig.pelvis;
   const cx = (shL[0] + shR[0]) * 0.5;
   const topY = Math.min(shL[1], shR[1]) - 6;
-  const waistY = lerp(topY, pel[1], 0.64);
-  const wTop = Math.abs(shR[0] - shL[0]) * 0.48;
-  const wWaist = R.view === 'profile' ? 14 : R.view === '3/4' ? 24 : 28;
-  const wHip = R.view === 'profile' ? 16 : R.view === '3/4' ? 27 : 31;
+  const waistY = lerp(topY, pel[1], 0.62);
+  const bustY = lerp(topY, waistY, 0.46);
+  const wTop = Math.abs(shR[0] - shL[0]) * 0.44;
+  const isProf = R.view === 'profile';
+  const wWaist = isProf ? 10.5 : R.view === '3/4' ? 13.8 : 15.5;
+  const wHip = isProf ? 18.5 : R.view === '3/4' ? 29.5 : 35.0;
 
-  // 1. Athletic human torso in dark gunmetal undersuit (broad chest -> tapered waist -> hips)
+  // 1. Athletic feminine torso in dark gunmetal undersuit (bust -> narrow waist -> flared hips)
   const torsoPoly = (q) => {
+    if (isProf) {
+      q.moveTo(cx - wTop, topY + 6);
+      q.quadraticCurveTo(cx, topY - 4, cx + wTop, topY + 6);
+      q.quadraticCurveTo(cx + 28, bustY - 4, cx + 24.5, bustY + 2);
+      q.quadraticCurveTo(cx + 16, bustY + 12, cx + wWaist, waistY);
+      q.quadraticCurveTo(pel[0] + wHip * 0.92, pel[1] - 14, pel[0] + wHip, pel[1] + 6);
+      q.quadraticCurveTo(pel[0], pel[1] + 18, pel[0] - wHip, pel[1] + 6);
+      q.quadraticCurveTo(cx - wWaist * 1.05, waistY, cx - wTop, topY + 6);
+      q.closePath();
+      return;
+    }
+    const bustApex = Math.max(wTop * 1.02, wWaist + 17.0);
     q.moveTo(cx - wTop, topY + 6);
     q.quadraticCurveTo(cx, topY - 4, cx + wTop, topY + 6);
-    q.quadraticCurveTo(cx + wTop * 0.9, waistY - 18, cx + wWaist, waistY);
-    q.lineTo(pel[0] + wHip, pel[1] + 6);
+    q.quadraticCurveTo(cx + bustApex + 2, bustY - 6, cx + bustApex, bustY + 2);
+    q.quadraticCurveTo(cx + bustApex - 3, bustY + 13, cx + wWaist, waistY);
+    q.quadraticCurveTo(lerp(cx + wWaist, pel[0] + wHip, 0.72), pel[1] - 16, pel[0] + wHip, pel[1] + 6);
     q.quadraticCurveTo(pel[0], pel[1] + 18, pel[0] - wHip, pel[1] + 6);
-    q.lineTo(cx - wWaist, waistY);
-    q.quadraticCurveTo(cx - wTop * 0.9, waistY - 18, cx - wTop, topY + 6);
+    q.quadraticCurveTo(lerp(cx - wWaist, pel[0] - wHip, 0.72), pel[1] - 16, cx - wWaist, waistY);
+    q.quadraticCurveTo(cx - bustApex + 3, bustY + 13, cx - bustApex, bustY + 2);
+    q.quadraticCurveTo(cx - bustApex - 2, bustY - 6, cx - wTop, topY + 6);
     q.closePath();
   };
   cel(c, R, torsoPoly, P.IDEN_UNDERSUIT, P.IDEN_UNDERSUIT_SHADOW, {
@@ -948,19 +1034,35 @@ function drawTorso(c, R, rig) {
   });
 
   if (!R.isArmored) {
-    // Sleek undersuit seam lines + high collar
+    // Sleek undersuit seam lines + bust contour + high collar
     strokePath(
       c,
       (q) => {
         q.moveTo(cx - wWaist * 0.6, topY + 12);
-        q.lineTo(cx - wWaist * 0.45, pel[1]);
+        q.quadraticCurveTo(cx - wWaist * 0.72, bustY, cx - wWaist * 0.48, pel[1]);
         q.moveTo(cx + wWaist * 0.6, topY + 12);
-        q.lineTo(cx + wWaist * 0.45, pel[1]);
+        q.quadraticCurveTo(cx + wWaist * 0.72, bustY, cx + wWaist * 0.48, pel[1]);
       },
       P.HEAT_ORANGE,
       1.5,
       0.8
     );
+    if (R.view === 'front' || R.view === '3/4') {
+      const bxOff = R.view === '3/4' ? 3 : 0;
+      const bw = R.view === '3/4' ? 14 : 17;
+      strokePath(
+        c,
+        (q) => {
+          q.moveTo(cx + bxOff - bw, bustY + 2);
+          q.quadraticCurveTo(cx + bxOff - bw * 0.4, bustY + 10, cx + bxOff - 2, bustY + 6);
+          q.moveTo(cx + bxOff + 2, bustY + 6);
+          q.quadraticCurveTo(cx + bxOff + bw * 0.4, bustY + 10, cx + bxOff + bw, bustY + 2);
+        },
+        P.INK_BLACK,
+        1.1,
+        0.65
+      );
+    }
     cel(c, R, rrect(rig.neck[0] - 13, rig.neck[1] - 4, 26, 16, 4), P.IDEN_UNDERSUIT, P.IDEN_UNDERSUIT_SHADOW, {
       off: 4,
       hi: P.SHOP_STEEL,
@@ -1004,17 +1106,35 @@ function drawTorso(c, R, rig) {
     0.88
   );
 
-  // 3. Sculpted white ceramic thoracic cuirass (stops above waist so dark undersuit midriff shows!)
-  const chestBotY = waistY - 14;
+  // 3. Sculpted white ceramic thoracic cuirass with feminine bust plate & narrow waist taper
+  const chestBotY = waistY - 8;
   const cuirassPoly = (q) => {
-    q.moveTo(cx - wTop + 2, topY + 6);
+    if (isProf) {
+      q.moveTo(cx - wTop + 2, topY + 6);
+      q.lineTo(cx - 10, topY - 4);
+      q.lineTo(cx + 12, topY - 4);
+      q.lineTo(cx + wTop, topY + 6);
+      q.quadraticCurveTo(cx + 29, bustY - 3, cx + 25.5, bustY + 2);
+      q.quadraticCurveTo(cx + 16.5, bustY + 11, cx + wWaist * 0.96, chestBotY - 4);
+      q.lineTo(cx, chestBotY + 10);
+      q.lineTo(cx - wWaist * 0.96, chestBotY - 4);
+      q.quadraticCurveTo(cx - wTop * 0.85, bustY, cx - wTop + 2, topY + 6);
+      q.closePath();
+      return;
+    }
+    const bustOutR = R.view === '3/4' ? 31.5 : Math.max(wTop * 1.06, wWaist + 18.5);
+    const bustOutL = R.view === '3/4' ? 24.0 : Math.max(wTop * 1.06, wWaist + 18.5);
+    const armCut = wTop * 0.84;
+    q.moveTo(cx - armCut, topY + 7);
     q.lineTo(cx - 12, topY - 4);
     q.lineTo(cx + 12, topY - 4);
-    q.lineTo(cx + wTop - 2, topY + 6);
-    q.quadraticCurveTo(cx + wTop * 0.82, chestBotY - 12, cx + wWaist * 0.95, chestBotY - 6);
+    q.lineTo(cx + armCut, topY + 7);
+    q.quadraticCurveTo(cx + bustOutR + 2, bustY - 5, cx + bustOutR, bustY + 2);
+    q.quadraticCurveTo(cx + bustOutR - 3, bustY + 12, cx + wWaist * 0.94, chestBotY - 4);
     q.lineTo(cx, chestBotY + 10);
-    q.lineTo(cx - wWaist * 0.95, chestBotY - 6);
-    q.quadraticCurveTo(cx - wTop * 0.82, chestBotY - 12, cx - wTop + 2, topY + 6);
+    q.lineTo(cx - wWaist * 0.94, chestBotY - 4);
+    q.quadraticCurveTo(cx - bustOutL + 3, bustY + 12, cx - bustOutL, bustY + 2);
+    q.quadraticCurveTo(cx - bustOutL - 2, bustY - 5, cx - armCut, topY + 7);
     q.closePath();
   };
   cel(c, R, cuirassPoly, P.SYSTEM_WHITE, P.SYSTEM_SILVER, {
@@ -1040,29 +1160,60 @@ function drawTorso(c, R, rig) {
       );
     }
   } else {
-    // Pectoral bevel lines + Warden red insignia diamond on chest
-    const ix = R.view === 'profile' ? cx + 6 : cx;
-    const iy = topY + 34;
-    strokePath(
-      c,
-      (q) => {
-        q.moveTo(cx - wTop * 0.72, topY + 28);
-        q.lineTo(cx, topY + 46);
-        q.lineTo(cx + wTop * 0.72, topY + 28);
-      },
-      P.LAB_SHADOW,
-      1.6,
-      0.7
-    );
+    // Sculpted bust armor contour & under-bust cel shadow + Warden red insignia diamond
+    const ix = isProf ? cx + 8 : R.view === '3/4' ? cx + 3 : cx;
+    const iy = topY + 29;
+    if (!isProf) {
+      const bustSpan = R.view === '3/4' ? wTop * 0.84 : wTop * 0.92;
+      fillPath(c, ell(ix - bustSpan * 0.48, bustY - 5, 8.5, 5.2, -0.15), P.PURE_WHITE, 0.72);
+      fillPath(c, ell(ix + bustSpan * 0.48, bustY - 5, 8.5, 5.2, 0.15), P.PURE_WHITE, 0.72);
+      fillPath(
+        c,
+        (q) => {
+          q.moveTo(ix - bustSpan, bustY + 2);
+          q.quadraticCurveTo(ix - bustSpan * 0.45, bustY + 15, ix - 2, bustY + 6);
+          q.quadraticCurveTo(ix - bustSpan * 0.45, bustY + 10.2, ix - bustSpan, bustY + 2);
+          q.moveTo(ix + 2, bustY + 6);
+          q.quadraticCurveTo(ix + bustSpan * 0.45, bustY + 15, ix + bustSpan, bustY + 2);
+          q.quadraticCurveTo(ix + bustSpan * 0.45, bustY + 10.2, ix + 2, bustY + 6);
+          q.closePath();
+        },
+        P.SYSTEM_SILVER,
+        0.92
+      );
+      strokePath(
+        c,
+        (q) => {
+          q.moveTo(ix - bustSpan, bustY + 2);
+          q.quadraticCurveTo(ix - bustSpan * 0.45, bustY + 13, ix - 2, bustY + 6);
+          q.moveTo(ix + 2, bustY + 6);
+          q.quadraticCurveTo(ix + bustSpan * 0.45, bustY + 13, ix + bustSpan, bustY + 2);
+        },
+        P.LAB_SHADOW,
+        1.7,
+        0.85
+      );
+    } else {
+      strokePath(
+        c,
+        (q) => {
+          q.moveTo(cx + 6, bustY + 2);
+          q.quadraticCurveTo(cx + 22, bustY + 9, cx + 10, bustY + 13);
+        },
+        P.LAB_SHADOW,
+        1.5,
+        0.78
+      );
+    }
     // Warden crimson diamond crest + vertical accent
     const crest = poly([
-      [ix, iy - 12],
-      [ix + 9, iy],
-      [ix, iy + 14],
-      [ix - 9, iy],
+      [ix, iy - 11],
+      [ix + 8, iy],
+      [ix, iy + 13],
+      [ix - 8, iy],
     ]);
     cel(c, R, crest, P.WARDEN_CRIMSON, shadeHex(P.WARDEN_CRIMSON, 0.6), { off: 2.5, lw: 0.75 });
-    fillPath(c, circ(ix, iy, 2.6), P.WARDEN_RED, 0.95);
+    fillPath(c, circ(ix, iy, 2.4), P.WARDEN_RED, 0.95);
   }
 
   // 4. Angular ceramic gorget / collar
@@ -1105,19 +1256,21 @@ function drawTorso(c, R, rig) {
 
   if (R.view !== 'profile') {
     for (const s of [-1, 1]) {
-      const tx = pel[0] + s * (wHip - 2);
-      const tasset = poly([
-        [tx - s * 8, pel[1] - 8],
-        [tx + s * 6, pel[1] - 6],
-        [tx + s * 10, pel[1] + 28],
-        [tx - s * 4, pel[1] + 22],
-      ]);
+      const tx = pel[0] + s * (wHip - 1);
+      const tasset = (q) => {
+        q.moveTo(tx - s * 10, pel[1] - 10);
+        q.lineTo(tx + s * 6, pel[1] - 7);
+        q.quadraticCurveTo(tx + s * 14, pel[1] + 8, tx + s * 12, pel[1] + 32);
+        q.lineTo(tx - s * 4, pel[1] + 24);
+        q.quadraticCurveTo(tx - s * 6, pel[1] + 6, tx - s * 10, pel[1] - 10);
+        q.closePath();
+      };
       cel(c, R, tasset, P.SYSTEM_WHITE, P.SYSTEM_SILVER, { off: 4, hi: P.PURE_WHITE, lw: 0.85 });
       strokePath(
         c,
         (q) => {
-          q.moveTo(tx + s * 3, pel[1] - 2);
-          q.lineTo(tx + s * 6, pel[1] + 22);
+          q.moveTo(tx + s * 3, pel[1] - 3);
+          q.quadraticCurveTo(tx + s * 8, pel[1] + 10, tx + s * 7, pel[1] + 25);
         },
         P.WARDEN_CRIMSON,
         1.8,

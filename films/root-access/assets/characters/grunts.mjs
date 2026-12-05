@@ -224,12 +224,12 @@ const BASE_RIG = {
   head: [0, -408],
   neck: [0, -364],
   pelvis: [0, -220],
-  sh: [[-54, -342], [54, -342]],
-  el: [[-66, -266], [66, -266]],
-  ha: [[-62, -194], [62, -194]],
-  hip: [[-24, -218], [24, -218]],
-  kn: [[-26, -112], [26, -112]],
-  ft: [[-28, 0], [28, 0]],
+  sh: [[-62, -342], [62, -342]],
+  el: [[-74, -266], [74, -266]],
+  ha: [[-68, -194], [68, -194]],
+  hip: [[-28, -218], [28, -218]],
+  kn: [[-34, -112], [34, -112]],
+  ft: [[-38, 0], [38, 0]],
   tilt: 0.05,
   batonActive: true,
   holdingHelmet: false,
@@ -516,8 +516,8 @@ function drawTorso(c, R, rig) {
   const isBack = R.view === 'back';
   const isProf = R.view === 'profile';
 
-  const topHalfW = isProf ? 30 : R.view === '3/4' ? 44 : 56;
-  const hipHalfW = isProf ? 26 : R.view === '3/4' ? 35 : 44;
+  const topHalfW = isProf ? 34 : R.view === '3/4' ? 50 : 66;
+  const hipHalfW = isProf ? 27 : R.view === '3/4' ? 38 : 48;
   const cxOffset = isFront ? 0 : R.view === '3/4' ? 12 : 20;
 
   // Neck guard
@@ -670,7 +670,7 @@ function drawTorso(c, R, rig) {
     if (isProf && s === 0) continue;
     const sp = rig.sh[s];
     const dir = s === 0 ? -1 : 1;
-    const pw = R.variant === 1 ? 38 : 34;
+    const pw = R.variant === 1 ? 44 : 40;
     const pauldron = poly([
       [sp[0] - dir * pw * 0.35, sp[1] - 20],
       [sp[0] + dir * pw * 0.52, sp[1] - 12],
@@ -1191,18 +1191,18 @@ function drawBody(c, R) {
 
   // Far arm + gloved hand
   if (!isProf || R.hasShield || R.pose === 'jolted') {
-    drawLimb(c, R, rig.sh[0], rig.el[0], 13, 11, true);
-    drawLimb(c, R, rig.el[0], rig.ha[0], 12.5, 11, true);
+    drawLimb(c, R, rig.sh[0], rig.el[0], 16, 12.5, true);
+    drawLimb(c, R, rig.el[0], rig.ha[0], 14, 10.5, true);
     drawGlovedHand(c, R, rig.ha[0], rig.el[0], false);
   }
 
-  // Far & near legs
-  drawLimb(c, R, rig.hip[0], rig.kn[0], 17.5, 14, false);
-  drawLimb(c, R, rig.kn[0], rig.ft[0], 14, 11.5, false);
+  // Far & near legs (thick thighs & calves tapering to ankle)
+  drawLimb(c, R, rig.hip[0], rig.kn[0], 21.5, 15.5, false);
+  drawLimb(c, R, rig.kn[0], rig.ft[0], 16.5, 12.0, false);
   drawBoot(c, R, rig.ft[0]);
 
-  drawLimb(c, R, rig.hip[1], rig.kn[1], 18, 14.5, false);
-  drawLimb(c, R, rig.kn[1], rig.ft[1], 14.5, 12, false);
+  drawLimb(c, R, rig.hip[1], rig.kn[1], 22.0, 16.0, false);
+  drawLimb(c, R, rig.kn[1], rig.ft[1], 17.0, 12.5, false);
   drawBoot(c, R, rig.ft[1]);
 
   drawTorso(c, R, rig);
@@ -1218,8 +1218,8 @@ function drawBody(c, R) {
   }
 
   // Near arm + gloved hand & carried baton/helmet
-  drawLimb(c, R, rig.sh[1], rig.el[1], 13.5, 11.5, true);
-  drawLimb(c, R, rig.el[1], rig.ha[1], 13, 11.5, true);
+  drawLimb(c, R, rig.sh[1], rig.el[1], 16.5, 13.0, true);
+  drawLimb(c, R, rig.el[1], rig.ha[1], 14.5, 11.0, true);
   drawGlovedHand(c, R, rig.ha[1], rig.el[1], true);
 
   if (rig.holdingHelmet) {

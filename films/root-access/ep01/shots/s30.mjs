@@ -35,16 +35,16 @@ const H = 1920;
 
 function drawHandAndWire(ctx, spikeX, spikeY, whipAmp, yankU) {
   withCleanCtx(ctx, () => {
-    // Braided copper wire whipping taut from wrist capacitor rig (bottom-left) to spike ring
+    // Braided copper wire whipping taut from wrist capacitor rig (bottom-left) to spike pommel ring
     const wx0 = 140;
     const wy0 = 1660;
-    const wx1 = spikeX - 64;
-    const wy1 = spikeY + 95;
+    const wx1 = spikeX + 68;
+    const wy1 = spikeY - 245;
     const midX = lerp(wx0, wx1, 0.5) + whipAmp * 45;
     const midY = lerp(wy0, wy1, 0.5) + (1 - yankU) * 110 + whipAmp * 28;
 
     ctx.strokeStyle = PALETTE.INK_BLACK;
-    ctx.lineWidth = 14;
+    ctx.lineWidth = 10;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(wx0, wy0);
@@ -52,7 +52,7 @@ function drawHandAndWire(ctx, spikeX, spikeY, whipAmp, yankU) {
     ctx.stroke();
 
     ctx.strokeStyle = PALETTE.COPPER_BRIGHT;
-    ctx.lineWidth = 7;
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
     ctx.moveTo(wx0, wy0);
     ctx.quadraticCurveTo(midX, midY, wx1, wy1);
@@ -70,21 +70,25 @@ function drawHandAndWire(ctx, spikeX, spikeY, whipAmp, yankU) {
     ctx.fillRect(102, 1626, 28, 56);
     ctx.fillRect(148, 1626, 28, 56);
 
-    // Val's calloused hand wrapping copper grip
+    // Val's calloused fingers wrapping directly around the wrapped grip of the tilted spike
     ctx.save();
-    ctx.translate(spikeX - 24, spikeY - 12);
-    ctx.rotate(-0.35);
+    ctx.translate(spikeX + 42, spikeY - 148);
+    ctx.rotate(0.28);
     ctx.fillStyle = PALETTE.SKIN_VAL;
     ctx.strokeStyle = PALETTE.INK_BLACK;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 5.5;
+    for (let k = 0; k < 4; k++) {
+      ctx.beginPath();
+      ctx.roundRect(-34, -36 + k * 21, 68, 19, 8);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Thumb bracing collar
+    ctx.fillStyle = shadeHex(PALETTE.SKIN_VAL, 0.88);
     ctx.beginPath();
-    ctx.roundRect(-56, -42, 118, 92, 24);
+    ctx.roundRect(-22, -48, 52, 20, 8);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = shadeHex(PALETTE.SKIN_VAL, 0.78);
-    ctx.beginPath();
-    ctx.roundRect(-48, 12, 102, 36, 12);
-    ctx.fill();
     ctx.restore();
   });
 }

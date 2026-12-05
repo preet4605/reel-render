@@ -13,11 +13,13 @@ import {
   lerp,
   mulberry32,
   withCleanCtx,
+  withDofBlur,
 } from '../../assets/core.mjs';
 import * as rainAlley from '../../assets/envs/rain_alley.mjs';
 import * as rainSystem from '../../assets/fx/rain_system.mjs';
 import * as idenChar from '../../assets/characters/iden.mjs';
 import { ease, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
+import { drawSceneCharacterLight } from './_shop_common.mjs';
 
 export const meta = {
   id: 'S24',
@@ -42,9 +44,9 @@ const LIGHT_VISOR_ECU = Object.freeze({
 
 function drawVisorLockRingOverlay(ctx, f, t, turnU, lockU) {
   // Animated orange-to-red ring sensor aperture contracting 20% at f16..f24
-  const cx = 528 + turnU * 22;
-  const cy = 545;
-  const baseR = lerp(128, 102, lockU); // 20% aperture contraction
+  const cx = 532 + turnU * 26;
+  const cy = 638;
+  const baseR = lerp(146, 116, lockU); // 20% aperture contraction
   const pulse = 0.88 + 0.12 * Math.sin(t * 22);
 
   withCleanCtx(ctx, () => {
@@ -147,29 +149,48 @@ export function draw(ctx, f, env) {
 
   withLogical1080(ctx, env, () => {
     withCameraTransform(ctx, W, H, cam, () => {
-      // 1. Dark blurred Rain Alley background
+      // 1. Dark blurred Rain Alley background (0.4x parallax, DOF blurred)
       const alleyOpts = {
         width: W,
         height: H,
         view: 'establish',
         state: 'neon_rain',
         pose: 'cam_center',
-        cam: { ...cam, x: cam.x * 0.4, y: cam.y * 0.4 },
+        cam: { ...cam, x: cam.x * 0.4, y: cam.y * 0.4, zoom: 1 + (cam.zoom - 1) * 0.4 },
         t,
         seed,
+        alley: { angle: 'wall_cu', signs: 'sparse', neonPalette: 'red_cyan', clutter: 'clean', streetDepth: 'narrow' },
       };
-      rainAlley.drawLayer(ctx, 'sky', alleyOpts);
-      rainAlley.drawLayer(ctx, 'far', alleyOpts);
+      withDofBlur(ctx, W, H, 0.65, (bctx) => {
+        withCleanCtx(bctx, () => {
+          bctx.translate(W * 0.5, H * 0.5);
+          bctx.scale(1.3, 1.3);
+          bctx.translate(-W * 0.5, -H * 0.5);
+          rainAlley.drawLayer(bctx, 'sky', alleyOpts);
+          rainAlley.drawLayer(bctx, 'far', alleyOpts);
+        });
+      });
+
+      drawSceneCharacterLight(ctx, {
+        x: 520,
+        y: 860,
+        keyColor: PALETTE.SLIT_WHITE,
+        keySide: 'left',
+        rimColor: PALETTE.WARDEN_RED,
+        keyAlpha: 0.22,
+        rimAlpha: 0.34,
+        aoAlpha: 0.54,
+      });
 
       // 2. Iden ECU Helmet on subject layer
       withLogical1080(sctx, env, () => {
         withCameraTransform(sctx, W, H, cam, () => {
           idenChar.draw(sctx, {
-            x: 520 + turnU * 22,
-            y: 1450,
+            x: 520 + turnU * 26,
+            y: 1740,
             width: W,
             height: H,
-            scale: 3.6,
+            scale: 4.35,
             facing: 1,
             view: 'macro_visor',
             state: 'armored',

@@ -73,7 +73,7 @@ export function draw(ctx, f, env) {
 
   withLogical1080(ctx, env, () => {
     // Far layer (0.4x): alley + parked transport hull
-    const envOpts = { width: W, height: H, view: 'perspective', state: 'neon_rain', pose: 'cam_center', cam, t, seed };
+    const envOpts = { width: W, height: H, view: 'perspective', state: 'neon_rain', pose: 'cam_center', cam, t, seed, alley: { angle: 'low', signs: 'mods_magenta', neonPalette: 'red_cyan', clutter: 'clean', streetDepth: 'wide' } };
     rainAlley.drawLayer(ctx, 'sky', envOpts);
     rainAlley.drawLayer(ctx, 'far', envOpts);
     withCameraTransform(ctx, W, H, { x: 0, y: 0, zoom: 1 + (zoom - 1) * 0.4 }, () => {

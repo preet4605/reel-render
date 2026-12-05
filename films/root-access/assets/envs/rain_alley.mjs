@@ -484,7 +484,32 @@ function organicPuddlePath(ctx, cx, cy, rx, ry, s, seed) {
   ctx.closePath();
 }
 
-function puddleSources(state, s) {
+function resolveAlleyVariant(o = {}) {
+  const raw = o.alley || o.data?.alley || o.data || {};
+  const angle = raw.angle || 'normal'; // 'normal' | 'reverse' | 'low' | 'puddle_low' | 'side_left' | 'side_right' | 'wall_cu'
+  const signs = raw.signs || 'default'; // 'default' | 'mods_magenta' | 'chai_amber' | 'kat4_cyan' | 'sparse' | 'dense_neon'
+  const neonPalette = raw.neonPalette || 'default'; // 'default' | 'cyan_amber' | 'magenta_cyan' | 'amber_red' | 'red_cyan' | 'cold_white'
+  const clutter = raw.clutter || 'default'; // 'default' | 'crates_left' | 'barrels_right' | 'pipes_heavy' | 'clean' | 'cables_dense'
+  const streetDepth = raw.streetDepth || 'normal'; // 'normal' | 'narrow' | 'wide' | 'deep'
+
+  const palettes = {
+    default: { primary: P.ROOT_CYAN, secondary: P.NEON_MAGENTA, accent: P.HEAT_AMBER },
+    cyan_amber: { primary: P.ROOT_CYAN, secondary: P.HEAT_AMBER, accent: P.ROOT_CYAN_PALE },
+    magenta_cyan: { primary: P.NEON_MAGENTA, secondary: P.ROOT_CYAN, accent: P.SYSTEM_WHITE },
+    amber_red: { primary: P.HEAT_AMBER, secondary: P.HEAT_ORANGE, accent: P.WARDEN_RED },
+    red_cyan: { primary: P.WARDEN_RED, secondary: P.ROOT_CYAN, accent: P.HEAT_ORANGE },
+    cold_white: { primary: P.SLIT_WHITE, secondary: P.ROOT_CYAN_PALE, accent: P.RAIN_LIGHT },
+  };
+  const pal = palettes[neonPalette] || palettes.default;
+  return { angle, signs, neonPalette, clutter, streetDepth, pal };
+}
+
+function puddleSources(state, s, variant) {
+  const pal = variant?.pal || { primary: P.ROOT_CYAN, secondary: P.NEON_MAGENTA, accent: P.HEAT_AMBER };
+  const rev = variant?.angle === 'reverse';
+  const x1 = rev ? 720 * s : 120 * s;
+  const x2 = rev ? 460 * s : 410 * s;
+  const x3 = rev ? 150 * s : 650 * s;
   switch (state) {
     case 'blackout_dead':
       return [{ x: 175 * s, w: 205 * s, col: P.SLIT_WHITE, a: 0.26 }];
@@ -497,9 +522,9 @@ function puddleSources(state, s) {
       ];
     default:
       return [
-        { x: 120 * s, w: 205 * s, col: P.HEAT_AMBER, a: 0.52 },
-        { x: 410 * s, w: 155 * s, col: P.NEON_MAGENTA, a: 0.44 },
-        { x: 650 * s, w: 215 * s, col: P.ROOT_CYAN, a: 0.54 },
+        { x: x1, w: 205 * s, col: pal.accent, a: 0.52 },
+        { x: x2, w: 155 * s, col: pal.secondary, a: 0.44 },
+        { x: x3, w: 215 * s, col: pal.primary, a: 0.54 },
       ];
   }
 }
@@ -696,6 +721,9 @@ function drawSkyLayer(ctx, w, h, s, o) {
 
 function drawFarLayer(ctx, w, h, s, o) {
   const { state, t, seed } = o;
+  const V = o._variant || resolveAlleyVariant(o);
+  const rev = V.angle === 'reverse';
+  const depthNarrow = V.streetDepth === 'narrow' ? 48 * s : V.streetDepth === 'wide' ? -52 * s : V.streetDepth === 'deep' ? 28 * s : 0;
   const isNeon = state === 'neon_rain';
   const isDead = state === 'blackout_dead';
   const isThermal = state === 'thermal_blue';
@@ -705,17 +733,17 @@ function drawFarLayer(ctx, w, h, s, o) {
 
   const wallBase = isThermal ? P.THERMAL_BLUE : P.RAIN_MID;
   const wallDark = P.INK_BLACK;
-  const horizonY = h * 0.51;
+  const horizonY = V.angle === 'low' ? h * 0.58 : V.angle === 'puddle_low' ? h * 0.44 : h * 0.51;
 
   const leftBlocks = [
-    { x: -240 * s, y: 120 * s, w: 500 * s, h: 980 * s, col: wallBase },
-    { x: 180 * s, y: 260 * s, w: 230 * s, h: 780 * s, col: P.SHOP_RUST },
-    { x: 350 * s, y: 380 * s, w: 120 * s, h: 640 * s, col: wallDark },
+    { x: -240 * s + depthNarrow, y: 120 * s, w: 500 * s, h: 980 * s, col: rev ? P.SHOP_STEEL : wallBase },
+    { x: 180 * s + depthNarrow, y: 260 * s, w: 230 * s, h: 780 * s, col: rev ? P.RAIN_MID : P.SHOP_RUST },
+    { x: 350 * s + depthNarrow, y: 380 * s, w: 120 * s, h: 640 * s, col: wallDark },
   ];
   const rightBlocks = [
-    { x: w - 280 * s, y: 95 * s, w: 540 * s, h: 1020 * s, col: wallBase },
-    { x: w - 410 * s, y: 245 * s, w: 215 * s, h: 800 * s, col: P.SHOP_STEEL },
-    { x: w - 485 * s, y: 370 * s, w: 115 * s, h: 650 * s, col: wallDark },
+    { x: w - 280 * s - depthNarrow, y: 95 * s, w: 540 * s, h: 1020 * s, col: rev ? P.SHOP_RUST : wallBase },
+    { x: w - 410 * s - depthNarrow, y: 245 * s, w: 215 * s, h: 800 * s, col: rev ? wallBase : P.SHOP_STEEL },
+    { x: w - 485 * s - depthNarrow, y: 370 * s, w: 115 * s, h: 650 * s, col: wallDark },
   ];
 
   const allBlocks = [...leftBlocks, ...rightBlocks];
@@ -814,43 +842,54 @@ function drawFarLayer(ctx, w, h, s, o) {
       }
     }
   } else {
-    const sx = w * 0.64;
-    const sy = 315 * s;
+    const sx = (rev ? w * 0.18 : w * 0.64);
+    const sy = V.signs === 'kat4_cyan' ? 265 * s : 315 * s;
     const sw = 152 * s;
     const sh = 245 * s;
-    ctx.fillStyle = P.INK_BLACK;
-    ctx.fillRect(sx, sy, sw, sh);
-    ctx.strokeStyle = isNeon ? P.ROOT_CYAN : P.SHOP_STEEL;
-    ctx.lineWidth = 3 * s;
-    ctx.strokeRect(sx, sy, sw, sh);
+    if (V.signs !== 'sparse') {
+      ctx.fillStyle = P.INK_BLACK;
+      ctx.fillRect(sx, sy, sw, sh);
+      ctx.strokeStyle = isNeon ? V.pal.primary : P.SHOP_STEEL;
+      ctx.lineWidth = 3 * s;
+      ctx.strokeRect(sx, sy, sw, sh);
 
-    if (isNeon) {
-      drawGlow(ctx, sx + sw * 0.5, sy + sh * 0.48, 175 * s, P.ROOT_CYAN, 0.42);
-      drawGlow(ctx, sx + 22 * s, sy + 185 * s, 110 * s, P.NEON_MAGENTA, 0.34);
+      if (isNeon) {
+        drawGlow(ctx, sx + sw * 0.5, sy + sh * 0.48, 175 * s, V.pal.primary, 0.42);
+        drawGlow(ctx, sx + 22 * s, sy + 185 * s, 110 * s, V.pal.secondary, 0.34);
+      }
+      const textCol = isNeon ? V.pal.primary : isThermal ? P.THERMAL_MID : P.SHOP_STEEL;
+      const topLabel = V.signs === 'mods_magenta' ? 'SECTOR' : V.signs === 'chai_amber' ? 'गली-९' : 'कट-४';
+      const midLabel = V.signs === 'mods_magenta' ? 'CYBER' : V.signs === 'chai_amber' ? 'TEA' : 'MODS';
+      drawSafeText(ctx, topLabel, sx + sw * 0.5, sy + 74 * s, {
+        s, size: 32, color: textCol, strokeColor: P.INK_BLACK, strokeWidth: 4,
+        align: 'center', devanagari: topLabel !== 'SECTOR',
+      });
+      drawSafeText(ctx, midLabel, sx + sw * 0.5, sy + 138 * s, {
+        s, size: 24, color: isNeon ? V.pal.secondary : textCol,
+        strokeColor: P.INK_BLACK, strokeWidth: 3, align: 'center',
+      });
+      drawSafeText(ctx, '24H', sx + sw * 0.5, sy + 195 * s, {
+        s, size: 22, color: isNeon ? V.pal.accent : textCol,
+        strokeColor: P.INK_BLACK, strokeWidth: 3, align: 'center',
+      });
     }
-    const textCol = isNeon ? P.ROOT_CYAN_PALE : isThermal ? P.THERMAL_MID : P.SHOP_STEEL;
-    drawSafeText(ctx, 'कट-४', sx + sw * 0.5, sy + 74 * s, {
-      s, size: 32, color: textCol, strokeColor: P.INK_BLACK, strokeWidth: 4,
-      align: 'center', devanagari: true,
-    });
-    drawSafeText(ctx, 'MODS', sx + sw * 0.5, sy + 138 * s, {
-      s, size: 24, color: isNeon ? P.NEON_MAGENTA : textCol,
-      strokeColor: P.INK_BLACK, strokeWidth: 3, align: 'center',
-    });
-    drawSafeText(ctx, '24H', sx + sw * 0.5, sy + 195 * s, {
-      s, size: 22, color: isNeon ? P.HEAT_AMBER : textCol,
-      strokeColor: P.INK_BLACK, strokeWidth: 3, align: 'center',
-    });
   }
 
   // Extra diegetic neon: small Hinglish/English boards hung off facades
-  if (!isThermal) {
-    drawSmallNeon(ctx, 18 * s, 470 * s, 112 * s, ['REPAIR'], s, P.NEON_MAGENTA, {
-      isDead, isBroadcast, glow: 0.3, lineH: 32,
+  if (!isThermal && V.signs !== 'sparse') {
+    const leftSignX = rev ? w - 160 * s : 18 * s;
+    const rightSignX = rev ? 42 * s : w - 196 * s;
+    drawSmallNeon(ctx, leftSignX, 470 * s, 112 * s, [V.signs === 'dense_neon' ? 'AUDIT' : 'REPAIR'], s, V.pal.secondary, {
+      isDead, isBroadcast, glow: 0.32, lineH: 32,
     });
-    drawSmallNeon(ctx, w - 196 * s, 560 * s, 116 * s, ['CHAI', '24×7'], s, P.HEAT_AMBER, {
+    drawSmallNeon(ctx, rightSignX, 560 * s, 116 * s, ['CHAI', '24×7'], s, V.pal.accent, {
       isDead, isBroadcast, glow: 0.28,
     });
+    if (V.signs === 'dense_neon' || V.signs === 'mods_magenta') {
+      drawSmallNeon(ctx, w * 0.42, 415 * s, 128 * s, ['NODE 09'], s, V.pal.primary, {
+        isDead, isBroadcast, glow: 0.35, lineH: 30,
+      });
+    }
   }
 
   // Distant sodium streetlamp on left tenement wall
@@ -875,13 +914,15 @@ function drawFarLayer(ctx, w, h, s, o) {
 
 function drawMidLayer(ctx, w, h, s, o) {
   const { state, t, seed } = o;
+  const V = o._variant || resolveAlleyVariant(o);
+  const rev = V.angle === 'reverse';
   const isNeon = state === 'neon_rain';
   const isDead = state === 'blackout_dead';
   const isThermal = state === 'thermal_blue';
   const isBroadcast = state === 'broadcast_cyan';
   ensureFontsLoaded();
 
-  const horizonY = h * 0.50;
+  const horizonY = V.angle === 'low' ? h * 0.58 : V.angle === 'puddle_low' ? h * 0.43 : h * 0.50;
   const floorTop = horizonY;
 
   // Wet asphalt ground plane (overscanned wide)
@@ -913,42 +954,42 @@ function drawMidLayer(ctx, w, h, s, o) {
     [hexToRgba(P.SER_JACKET, 0.9), hexToRgba(P.RAIN_LIGHT, 0.9),
       hexToRgba(P.COURIER_SLEEVE, 0.85), hexToRgba(P.HEAT_EMBER, 0.8)], 7);
 
-  // Right-side concrete support pillar (Kael's hiding/slumping pillar EP02-03)
-  const pilX = 775 * s;
+  // Right-side (or left-side in reverse) concrete support pillar
+  const pilX = rev ? 195 * s : 775 * s;
   const pilY = 580 * s;
   const pilW = 104 * s;
   const pilH = 635 * s;
   ctx.fillStyle = isThermal ? P.THERMAL_BLUE : P.SHOP_STEEL;
   ctx.fillRect(pilX, pilY, pilW, pilH);
   ctx.fillStyle = hexToRgba(P.INK_BLACK, 0.52);
-  ctx.fillRect(pilX + pilW * 0.58, pilY, pilW * 0.42, pilH);
+  ctx.fillRect(pilX + (rev ? 0 : pilW * 0.58), pilY, pilW * 0.42, pilH);
   ctx.strokeStyle = P.INK_BLACK;
   ctx.lineWidth = 3 * s;
   ctx.strokeRect(pilX, pilY, pilW, pilH);
   ctx.strokeStyle = hexToRgba(
-    isBroadcast ? P.ROOT_CYAN : isNeon ? P.ROOT_CYAN_PALE : P.RAIN_LIGHT,
+    isBroadcast ? P.ROOT_CYAN : isNeon ? V.pal.primary : P.RAIN_LIGHT,
     isDead ? 0.18 : 0.52
   );
   ctx.lineWidth = 2.4 * s;
   ctx.beginPath();
-  ctx.moveTo(pilX + 2 * s, pilY);
-  ctx.lineTo(pilX + 2 * s, pilY + pilH);
+  ctx.moveTo(pilX + (rev ? pilW - 2 * s : 2 * s), pilY);
+  ctx.lineTo(pilX + (rev ? pilW - 2 * s : 2 * s), pilY + pilH);
   ctx.stroke();
-  drawACBox(ctx, pilX - 52 * s, pilY + 92 * s, s, isNeon, isDead);
-  drawPipeWithDrips(ctx, pilX + pilW - 16 * s, pilY, pilY + pilH, s, t,
+  drawACBox(ctx, rev ? pilX + pilW + 4 * s : pilX - 52 * s, pilY + 92 * s, s, isNeon, isDead);
+  drawPipeWithDrips(ctx, rev ? pilX : pilX + pilW - 16 * s, pilY, pilY + pilH, s, t,
     hashSeed(seed, 'pillar_pipe'), isThermal ? P.THERMAL_MID : P.SHOP_STEEL);
 
-  // Left-side Val's Shop Exterior Storefront
-  const shopX = 24 * s;
+  // Left-side (or right-side in reverse) Val's Shop Exterior Storefront
+  const shopX = rev ? 626 * s : 24 * s;
   const shopY = 670 * s;
   const shopW = 430 * s;
   const shopH = 545 * s;
 
   ctx.fillStyle = isThermal ? P.THERMAL_BLUE : P.SHOP_RUST;
-  ctx.fillRect(shopX - 180 * s, shopY, shopW + 180 * s, shopH);
+  ctx.fillRect(rev ? shopX : shopX - 180 * s, shopY, shopW + 180 * s, shopH);
   ctx.strokeStyle = P.INK_BLACK;
   ctx.lineWidth = 3 * s;
-  ctx.strokeRect(shopX - 180 * s, shopY, shopW + 180 * s, shopH);
+  ctx.strokeRect(rev ? shopX : shopX - 180 * s, shopY, shopW + 180 * s, shopH);
 
   const shutX = shopX + 54 * s;
   const shutY = shopY + 235 * s;
@@ -1028,15 +1069,18 @@ function drawMidLayer(ctx, w, h, s, o) {
   }
 
   // Extra diegetic neon around the shop: MODS 24H, REPAIR, CHAI / चाय
-  if (!isThermal) {
-    drawSmallNeon(ctx, 462 * s, 556 * s, 118 * s, ['MODS', '24H'], s, P.ROOT_CYAN, {
+  if (!isThermal && V.signs !== 'sparse') {
+    const mx = rev ? 360 * s : 462 * s;
+    const rx = rev ? 240 * s : 600 * s;
+    const cx = rev ? 410 * s : 470 * s;
+    drawSmallNeon(ctx, mx, 556 * s, 118 * s, [V.signs === 'chai_amber' ? 'FIX-IT' : 'MODS', '24H'], s, V.pal.primary, {
       isDead, isBroadcast, glow: 0.34,
     });
-    drawSmallNeon(ctx, 600 * s, 702 * s, 112 * s, ['REPAIR'], s, P.NEON_MAGENTA, {
+    drawSmallNeon(ctx, rx, 702 * s, 112 * s, ['REPAIR'], s, V.pal.secondary, {
       isDead, isBroadcast, glow: 0.3, lineH: 32,
     });
-    drawSmallNeon(ctx, 470 * s, 748 * s, 104 * s, ['चाय'], s, P.HEAT_AMBER, {
-      isDead, isBroadcast, dev: true, glow: 0.28, lineH: 38,
+    drawSmallNeon(ctx, cx, 748 * s, 104 * s, [V.signs === 'mods_magenta' ? 'DATA' : 'चाय'], s, V.pal.accent, {
+      isDead, isBroadcast, dev: V.signs !== 'mods_magenta', glow: 0.28, lineH: 38,
     });
   }
 
@@ -1077,15 +1121,21 @@ function drawMidLayer(ctx, w, h, s, o) {
     isThermal ? P.FROST_ICE : P.RAIN_STREAK, 0.9);
 
   // Lower-third main puddle + scattered side puddles, all with mirrored neon
-  const sources = puddleSources(state, s);
+  const sources = puddleSources(state, s, V);
   const mainSeed = hashSeed(seed, 'main_puddle');
-  drawPuddle(ctx, 545 * s, 1185 * s, 470 * s, 104 * s, s, o, mainSeed, sources);
-  drawPuddle(ctx, 866 * s, 1108 * s, 150 * s, 34 * s, s, o,
-    hashSeed(seed, 'side_puddle_r'), sources, 0.72);
-  drawPuddle(ctx, 70 * s, 1112 * s, 120 * s, 28 * s, s, o,
-    hashSeed(seed, 'side_puddle_l'), sources, 0.7);
-  drawPuddle(ctx, 600 * s, 1630 * s, 205 * s, 42 * s, s, o,
-    hashSeed(seed, 'low_puddle'), sources, 0.55);
+  if (V.angle === 'puddle_low') {
+    drawPuddle(ctx, 540 * s, 1340 * s, 520 * s, 170 * s, s, o, mainSeed, sources, 1.15);
+    drawPuddle(ctx, 220 * s, 1620 * s, 260 * s, 68 * s, s, o, hashSeed(seed, 'side_puddle_l'), sources, 0.9);
+    drawPuddle(ctx, 820 * s, 1590 * s, 240 * s, 62 * s, s, o, hashSeed(seed, 'side_puddle_r'), sources, 0.88);
+  } else {
+    drawPuddle(ctx, 545 * s, 1185 * s, 470 * s, 104 * s, s, o, mainSeed, sources);
+    drawPuddle(ctx, 866 * s, 1108 * s, 150 * s, 34 * s, s, o,
+      hashSeed(seed, 'side_puddle_r'), sources, 0.72);
+    drawPuddle(ctx, 70 * s, 1112 * s, 120 * s, 28 * s, s, o,
+      hashSeed(seed, 'side_puddle_l'), sources, 0.7);
+    drawPuddle(ctx, 600 * s, 1630 * s, 205 * s, 42 * s, s, o,
+      hashSeed(seed, 'low_puddle'), sources, 0.55);
+  }
 
   // Depth fog drifting across the near street before mid rain
   drawFogBand(ctx, w, 1010 * s, 180 * s, s,
@@ -1100,14 +1150,23 @@ function drawMidLayer(ctx, w, h, s, o) {
 
 function drawNearLayer(ctx, w, h, s, o) {
   const { state, t, seed } = o;
+  const V = o._variant || resolveAlleyVariant(o);
   const isThermal = state === 'thermal_blue';
   const isDead = state === 'blackout_dead';
 
   // Left vertical iron drainpipe & slim curb crate silhouette
-  ctx.fillStyle = isThermal ? P.THERMAL_BLUE : P.INK_BLACK;
-  ctx.fillRect(-220 * s, -120 * s, 232 * s, h + 300 * s);
-  drawPipeWithDrips(ctx, 22 * s, 140 * s, h * 0.78, s, t,
-    hashSeed(seed, 'near_pipe'), isThermal ? P.THERMAL_MID : P.SHOP_STEEL);
+  if (V.clutter !== 'clean') {
+    ctx.fillStyle = isThermal ? P.THERMAL_BLUE : P.INK_BLACK;
+    ctx.fillRect(-220 * s, -120 * s, 232 * s, h + 300 * s);
+    drawPipeWithDrips(ctx, 22 * s, 140 * s, h * 0.78, s, t,
+      hashSeed(seed, 'near_pipe'), isThermal ? P.THERMAL_MID : P.SHOP_STEEL);
+    if (V.clutter === 'pipes_heavy') {
+      drawPipeWithDrips(ctx, 86 * s, 80 * s, h * 0.85, s, t,
+        hashSeed(seed, 'near_pipe_2'), isThermal ? P.THERMAL_MID : P.SHOP_RUST);
+      drawPipeWithDrips(ctx, w - 74 * s, 100 * s, h * 0.82, s, t,
+        hashSeed(seed, 'near_pipe_3'), isThermal ? P.THERMAL_MID : P.SHOP_STEEL);
+    }
+  }
 
   // Foreground curb stack (oil drum + crate silhouette bottom-left, below puddle zone)
   ctx.fillStyle = P.INK_BLACK;
@@ -1142,6 +1201,7 @@ function drawNearLayer(ctx, w, h, s, o) {
 
 function drawFgLayer(ctx, w, h, s, o) {
   const { state, t, seed } = o;
+  const V = o._variant || resolveAlleyVariant(o);
   const isDead = state === 'blackout_dead';
   const isThermal = state === 'thermal_blue';
 
@@ -1152,6 +1212,12 @@ function drawFgLayer(ctx, w, h, s, o) {
     { y0: 175 * s, y1: 215 * s, sag: 64 * s, w: 7.5 * s },
     { y0: 212 * s, y1: 185 * s, sag: 78 * s, w: 4.5 * s },
   ];
+  if (V.clutter === 'cables_dense') {
+    cables.push(
+      { y0: 255 * s, y1: 290 * s, sag: 95 * s, w: 5.5 * s },
+      { y0: 310 * s, y1: 265 * s, sag: 82 * s, w: 4.0 * s },
+    );
+  }
 
   ctx.save();
   ctx.lineCap = 'round';
@@ -1181,10 +1247,19 @@ function drawFgLayer(ctx, w, h, s, o) {
   }
   ctx.restore();
 
-  // Foreground depth props: stacked crates & an oil drum at the frame edges
-  drawCrate(ctx, -46 * s, 1495 * s, 168 * s, 168 * s, s, true);
-  drawCrate(ctx, 34 * s, 1568 * s, 120 * s, 116 * s, s, true);
-  drawBarrel(ctx, w - 168 * s, 1510 * s, 122 * s, 208 * s, s, true);
+  // Foreground depth props: stacked crates & an oil drum at the frame edges (controlled by clutter)
+  if (V.clutter !== 'clean') {
+    if (V.clutter === 'crates_left' || V.clutter === 'default') {
+      drawCrate(ctx, -46 * s, 1495 * s, 168 * s, 168 * s, s, true);
+      drawCrate(ctx, 34 * s, 1568 * s, 120 * s, 116 * s, s, true);
+    }
+    if (V.clutter === 'barrels_right' || V.clutter === 'default') {
+      drawBarrel(ctx, w - 168 * s, 1510 * s, 122 * s, 208 * s, s, true);
+    }
+    if (V.clutter === 'barrels_right') {
+      drawBarrel(ctx, w - 275 * s, 1560 * s, 110 * s, 185 * s, s, true);
+    }
+  }
 
   // Foreground blurred raindrops (1.6x)
   drawRainPass(ctx, w, h, s, t, hashSeed(seed, 'alley_rain_fg'), 38,
@@ -1220,10 +1295,29 @@ export function drawLayer(ctx, layerName, opts = {}) {
   const cam = resolveCam(opts, o);
   const factor = PARALLAX[layerName] ?? 1.0;
   const s = w / 1080;
-  const resolved = { ...o, state };
+  const variant = resolveAlleyVariant(opts);
+  const resolved = { ...o, state, _variant: variant };
 
   withCleanCtx(ctx, () => {
     applyParallaxTransform(ctx, cam, factor, w, h);
+
+    // Angle framing adjustments per shot variant (same location, distinct camera setups)
+    if (variant.angle === 'side_left') {
+      ctx.translate(w * 0.24 * factor, 0);
+      ctx.scale(1.16, 1.16);
+    } else if (variant.angle === 'side_right') {
+      ctx.translate(-w * 0.24 * factor, 0);
+      ctx.scale(1.16, 1.16);
+    } else if (variant.angle === 'wall_cu') {
+      ctx.translate(w * 0.32 * factor, -h * 0.08 * factor);
+      ctx.scale(1.38, 1.38);
+    } else if (variant.angle === 'low') {
+      ctx.translate(0, -h * 0.04 * factor);
+      ctx.scale(1.06, 1.06);
+    } else if (variant.angle === 'puddle_low') {
+      ctx.translate(0, h * 0.04 * factor);
+      ctx.scale(1.05, 1.05);
+    }
 
     switch (layerName) {
       case 'sky': drawSkyLayer(ctx, w, h, s, resolved); break;

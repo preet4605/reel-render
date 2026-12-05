@@ -21,7 +21,14 @@ import {
 import * as valChar from '../../assets/characters/val.mjs';
 import * as crayonDrawing from '../../assets/props/crayon_drawing.mjs';
 import { ease, pushIn, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
-import { drawShopScene, LIGHT_COLD_SHUTTER } from './_shop_common.mjs';
+import {
+  drawBlurredForeground,
+  drawSceneCharacterLight,
+  drawShopBgDepth,
+  LIGHT_COLD_SHUTTER,
+  microHeadDrift,
+  organicBreath,
+} from './_shop_common.mjs';
 
 export const meta = {
   id: 'S29',
@@ -66,7 +73,8 @@ export function draw(ctx, f, env) {
   const f3 = onThrees(f);
   const t2 = f2 / fps;
   const t3 = f3 / fps;
-  const br = motion.breath(t3, { rate: 0.28, amp: 1.35 });
+  const br = organicBreath(motion, t3, { rate: 0.28, amp: 1.35, lagFrames: 3 });
+  const drift = microHeadDrift(t, seed + 6, 0.75);
 
   // Blink at f30-f33
   const blinkAmt = f >= 30 && f <= 33 ? Math.sin(((f - 30) / 3) * Math.PI) : 0;
@@ -103,7 +111,7 @@ export function draw(ctx, f, env) {
 
   withLogical1080(ctx, env, () => {
     // Soft 0.4x shop background with Ser's kids' crayon drawing taped beside the door
-    drawShopScene(ctx, { state: 'shutter_slit_cold', cam, t, seed, skipNear: true, skipFg: true }, (c) => {
+    drawShopBgDepth(ctx, { state: 'shutter_slit_cold', cam, t, seed }, (c) => {
       withCleanCtx(c, () => {
         c.translate(-cam.x * 0.4, -cam.y * 0.4);
         crayonDrawing.draw(c, {
@@ -121,6 +129,17 @@ export function draw(ctx, f, env) {
           },
         });
       });
+    }, { blur: 0.65, bgZoom: 1.35, darken: 0.38 });
+
+    drawSceneCharacterLight(ctx, {
+      x: 520,
+      y: 930,
+      keyColor: PALETTE.SLIT_WHITE,
+      keySide: 'left',
+      rimColor: PALETTE.ROOT_CYAN_PALE,
+      keyAlpha: 0.24,
+      rimAlpha: 0.22,
+      aoAlpha: 0.54,
     });
 
     // Subject layer (1.0x): Val Front-On CU, half in ink shadow, rain-lit edge
@@ -128,19 +147,18 @@ export function draw(ctx, f, env) {
     if (env.scale && Math.abs(env.scale - 1) > 1e-4) sctx.scale(env.scale, env.scale);
     withCameraTransform(sctx, W, H, cam, () => {
       valChar.draw(sctx, {
-        x: 520 + headShiftX,
-        y: 1620 + br.shoulderY,
-        scale: 1.98,
-        view: 'cu',
-        cuView: 'front',
+        x: 520 + headShiftX + drift.x,
+        y: 6820 + br.shoulderY + drift.y,
+        scale: 14.0,
+        view: 'front',
         state: 'duster_cold',
         pose: 'stand_idle',
         expression: expr,
         blink: blinkAmt,
         gazeX,
         gazeY,
-        headTurn,
-        headTilt,
+        headTurn: headTurn + drift.turn,
+        headTilt: headTilt + drift.tilt,
         viseme: mouth.shape,
         mouthOpen: mouth.open,
         t: t2,
@@ -176,11 +194,13 @@ export function draw(ctx, f, env) {
 
         if (resolveRingBoost > 0.01) {
           ctx.globalCompositeOperation = 'lighter';
-          const eyeY = 828 + br.shoulderY;
-          drawGlow(ctx, 456 + headShiftX, eyeY, 34, PALETTE.HEAT_ORANGE, 0.32 * resolveRingBoost);
-          drawGlow(ctx, 578 + headShiftX, eyeY, 34, PALETTE.HEAT_ORANGE, 0.32 * resolveRingBoost);
+          const eyeY = 910 + br.headY;
+          drawGlow(ctx, 440 + headShiftX, eyeY, 42, PALETTE.HEAT_ORANGE, 0.34 * resolveRingBoost);
+          drawGlow(ctx, 640 + headShiftX, eyeY, 42, PALETTE.HEAT_ORANGE, 0.34 * resolveRingBoost);
         }
       });
     });
+
+    drawBlurredForeground(ctx, 'doorframe', { cam, blur: 0.72 });
   });
 }

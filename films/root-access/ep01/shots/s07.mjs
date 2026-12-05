@@ -30,7 +30,7 @@ export const meta = {
   frames: 126,
   satsuei: 'shop_night',
   captions: [
-    { t0: 10 / 30, t1: 116 / 30, text: 'Kis kabaadi se liya? Reedh heater ban jaati.' },
+    { t0: 10 / 30, t1: 116 / 30, text: 'Kis kabaadi se liya?\nPaanch second aur… spine heater ban jaati.' },
   ],
 };
 

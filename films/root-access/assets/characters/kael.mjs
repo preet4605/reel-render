@@ -1488,16 +1488,19 @@ function drawLeg2(c, R, rig, i, view) {
   const ft = rig.ft[i];
   const far = view === '3/4' && i === 0 ? 0.93 : 1;
   const ankle = [lerp(kn[0], ft[0], 0.86), lerp(kn[1], ft[1], 0.86)];
-  const shortHem = [lerp(hip[0], kn[0], 1.12), lerp(hip[1], kn[1], 1.12)];
+  const shortHem = [lerp(hip[0], kn[0], 0.92), lerp(hip[1], kn[1], 0.92)];
 
-  // Thin kid calf & ankle below the oversized cargo shorts
-  cl(c, R, limbPath(kn, ankle, 5.4 * far, 4.1 * far, 0, 0.3), COL.skin(), COL.skinSh(), { off: 3.2, lw: 0.75 });
+  // Skinny-teen calf & ankle with subtle calf curve below knobbly knee
+  cl(c, R, limbPath(kn, ankle, 5.5 * far, 3.8 * far, 0, 0.85), COL.skin(), COL.skinSh(), { off: 3.2, lw: 0.75 });
+  // Knobbly teen knee joint
+  cl(c, R, ell(kn[0], kn[1] - 1, 6.2 * far, 6.8 * far), COL.skin(), COL.skinSh(), { off: 2.6, lw: 0.72 });
+  stroke(c, (cc) => { cc.moveTo(kn[0] - 3.4 * far, kn[1] - 2); cc.quadraticCurveTo(kn[0], kn[1] + 2.2, kn[0] + 3.4 * far, kn[1] - 2); }, P.INK_BLACK, 0.75, 0.45);
   // Scuffed crew sock
   const sockTop = [lerp(kn[0], ft[0], 0.72), lerp(kn[1], ft[1], 0.72)];
-  cl(c, R, limbPath(sockTop, [ft[0], ft[1] - 7], 4.8 * far, 4.5 * far), i === 0 ? P.SYSTEM_SILVER : COL.bandage(), COL.pantsSh(), { off: 2.2, lw: 0.65 });
+  cl(c, R, limbPath(sockTop, [ft[0], ft[1] - 7], 4.6 * far, 4.4 * far), i === 0 ? P.SYSTEM_SILVER : COL.bandage(), COL.pantsSh(), { off: 2.2, lw: 0.65 });
 
-  // Too-big baggy cargo shorts ending just below the knee
-  cl(c, R, limbPath(hip, shortHem, 12.6 * far, 12.0 * far, 0, 0.6), COL.pants(), COL.pantsSh(), { off: 6.5, lw: 0.9 });
+  // Baggy cargo shorts ending just above the knobbly knee
+  cl(c, R, limbPath(hip, shortHem, 12.6 * far, 11.4 * far, 0, 0.6), COL.pants(), COL.pantsSh(), { off: 6.5, lw: 0.9 });
   if (view !== 'back') {
     const sg = i === 0 ? -1 : 1;
     const px = lerp(hip[0], kn[0], 0.52) + sg * 8.0 * far;
@@ -1588,11 +1591,11 @@ function drawArm2(c, R, rig, i, view) {
   const uy = dir[1] / dl;
   const cuffEnd = [ha[0] - ux * 2.5, ha[1] - uy * 2.5];
 
-  // Thin street-kid arms with rolled sleeve upper + bare/bandaged forearm
-  cl(c, R, limbPath(sh, el, 7.2 * far, 6.2 * far, 0, 0.4), COL.hoodie(), COL.hoodieSh(), { off: 4.2, hi: COL.hoodieHi(), hiA: 0.35, lw: 0.85 });
+  // Skinny-teen arms: slight sleeve upper + elbow joint + tapered forearm to slim wrist
+  cl(c, R, limbPath(sh, el, 7.6 * far, 5.6 * far, 0, 0.5), COL.hoodie(), COL.hoodieSh(), { off: 4.2, hi: COL.hoodieHi(), hiA: 0.35, lw: 0.85 });
   const foreCol = i === 1 ? COL.bandage() : COL.skin();
   const foreSh = i === 1 ? COL.bandageSh() : COL.skinSh();
-  cl(c, R, limbPath(el, cuffEnd, 5.8 * far, 4.6 * far, 0, 0.3), foreCol, foreSh, { off: 3.4, lw: 0.85 });
+  cl(c, R, limbPath(el, cuffEnd, 5.6 * far, 3.8 * far, 0, 0.5), foreCol, foreSh, { off: 3.4, lw: 0.85 });
   if (i === 1) {
     // Bandaged forearm wrap lines
     for (const u of [0.22, 0.45, 0.68, 0.86]) {
@@ -1659,23 +1662,31 @@ function drawPoncho(c, R, rig, view) {
   const hemY = py + 16;
   const sw = (k) => sway(R, k, 2.4, 1.8);
 
-  // Oversized faded mustard rag poncho with wide draped shoulders & frayed triangular hem
+  // Oversized faded mustard rag poncho with wide draped shoulders, cloth volume & frayed triangular hem
   const poncho = (q) => {
-    q.moveTo(s0[0] - 11, s0[1] + 2);
-    q.quadraticCurveTo(cx, sy - 9, s1[0] + 11, s1[1] + 2);
-    q.quadraticCurveTo(s1[0] + 26, py - 20, cx + 48 + sw(1), hemY - 12);
-    q.lineTo(cx + 35 + sw(2), hemY + 2);
-    q.lineTo(cx + 24 + sw(2), hemY - 13);
+    q.moveTo(s0[0] - 12, s0[1] + 2);
+    q.quadraticCurveTo(cx, sy - 10, s1[0] + 12, s1[1] + 2);
+    q.quadraticCurveTo(s1[0] + 28, py - 18, cx + 52 + sw(1), hemY - 12);
+    q.lineTo(cx + 38 + sw(2), hemY + 2);
+    q.lineTo(cx + 25 + sw(2), hemY - 13);
     q.lineTo(cx + 12 + sw(3), hemY + 8);
     q.lineTo(cx + 1 + sw(3), hemY - 10);
     q.lineTo(cx - 12 + sw(4), hemY + 9);
-    q.lineTo(cx - 22 + sw(4), hemY - 11);
-    q.lineTo(cx - 35 + sw(5), hemY + 3);
-    q.lineTo(cx - 48 + sw(5), hemY - 13);
-    q.quadraticCurveTo(s0[0] - 26, py - 20, s0[0] - 11, s0[1] + 2);
+    q.lineTo(cx - 24 + sw(4), hemY - 11);
+    q.lineTo(cx - 38 + sw(5), hemY + 3);
+    q.lineTo(cx - 52 + sw(5), hemY - 13);
+    q.quadraticCurveTo(s0[0] - 28, py - 18, s0[0] - 12, s0[1] + 2);
     q.closePath();
   };
-  cl(c, R, poncho, COL.poncho(), COL.ponchoSh(), { off: 9, hi: COL.ponchoHi(), hiA: 0.36, g: [cx, sy + 20, 120], lw: 0.95 });
+  cl(c, R, poncho, COL.poncho(), COL.ponchoSh(), { off: 10, hi: COL.ponchoHi(), hiA: 0.4, g: [cx, sy + 20, 120], lw: 0.95 });
+
+  // Inner drape shadow near hem so poncho reads with 3D volume
+  withCleanCtx(c, (q) => {
+    q.beginPath();
+    poncho(q);
+    q.clip();
+    fillA(q, rrect(cx - 60, hemY - 24, 120, 34, 4), COL.ponchoSh(), 0.42);
+  });
 
   // Crossbody strap (visible dark webbing with ink border + metal buckle)
   if (view !== 'back') {

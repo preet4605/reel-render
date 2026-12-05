@@ -26,7 +26,7 @@ export const meta = {
   frames: 75,
   satsuei: 'alley_rain',
   captions: [
-    { t0: 4 / 30, t1: 70 / 30, text: 'Machine ko patch milta hai… insaan ko garmi.' },
+    { t0: 4 / 30, t1: 70 / 30, text: 'Machine ko patch milta hai…\ninsaan ko bas heat.' },
   ],
 };
 
@@ -144,7 +144,7 @@ export function draw(ctx, f, env) {
   const shiver = Math.sin(t3 * 22) * 3.5;
 
   withLogical1080(ctx, env, () => {
-    const alleyOpts = { width: W, height: H, view: 'establish', state: 'neon_rain', cam, t, seed: 303 };
+    const alleyOpts = { width: W, height: H, view: 'establish', state: 'neon_rain', cam, t, seed: 303, alley: { angle: 'low', signs: 'kat4_cyan', neonPalette: 'cyan_amber', clutter: 'pipes_heavy', streetDepth: 'wide' } };
     rainAlley.drawLayer(ctx, 'sky', alleyOpts);
     rainAlley.drawLayer(ctx, 'far', alleyOpts);
     drawHoloBillboard(ctx, panX, f);

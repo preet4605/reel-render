@@ -26,12 +26,16 @@ import {
   withLogical1080,
 } from '../lib/camera.mjs';
 import {
-  drawShopScene,
+  drawBlurredForeground,
+  drawSceneCharacterLight,
+  drawShopBgDepth,
   drawSoftVignette,
   drawUnderShutterBeam,
   H,
   LIGHT_COLD_SHUTTER,
   LIGHT_WARM_SHOP,
+  microHeadDrift,
+  organicBreath,
   W,
 } from './_shop_common.mjs';
 
@@ -40,7 +44,7 @@ export const meta = {
   frames: 66,
   satsuei: 'shop_night',
   captions: [
-    { t0: 4 / 30, t1: 40 / 30, text: 'Andar reh. Batti bujha.' },
+    { t0: 4 / 30, t1: 40 / 30, text: 'Andar reh. Light band kar.' },
   ],
 };
 
@@ -83,8 +87,9 @@ export function draw(ctx, f, env) {
 
   const f2 = onTwos(f);
   const t2 = f2 / fps;
-  const valBreath = motion.breath(t2, { rate: 0.28, amp: lampOff ? 1.5 : 1.0 });
+  const valBreath = organicBreath(motion, t2, { rate: 0.28, amp: lampOff ? 1.5 : 1.0, lagFrames: 3 });
   const valSway = motion.sway(t2, seed + 2, 1.05);
+  const drift = microHeadDrift(t, seed + 7, 0.85);
   const mouth = sampleValMouth(f2, env);
 
   // Acting: urgent turn toward Ser ("Andar reh") f0-f20 -> snap toward switch ("Batti bujha") f20-f44 -> lock on shutter f45-f65
@@ -122,96 +127,109 @@ export function draw(ctx, f, env) {
   const subCtx = sub.getContext('2d');
 
   withLogical1080(ctx, env, () => {
-    drawShopScene(ctx, { state: lampOff ? 'blackout_slit' : 'tungsten_warm', cam, t, seed }, () => {
+    drawShopBgDepth(ctx, { state: lampOff ? 'blackout_slit' : 'tungsten_warm', cam, t, seed }, (bctx) => {
       if (lampOff) {
-        withCameraTransform(ctx, W, H, cam, () => {
-          drawUnderShutterBeam(ctx, t, { intensity: 1.0, progress: 1.0 });
+        withCameraTransform(bctx, W, H, cam, () => {
+          drawUnderShutterBeam(bctx, t, { intensity: 1.0, progress: 1.0 });
         });
       }
 
-      subCtx.save();
-      subCtx.scale(env.scale ?? 1, env.scale ?? 1);
-      withCameraTransform(subCtx, W, H, cam, () => {
-        // Ser in background shadow behind Val
-        serChar.draw(subCtx, {
-          x: 245 + serDuckX,
-          y: anchors.serSpot.y + 15 + serDuckY,
-          scale: 1.72,
-          view: '3/4',
-          state: 'default',
-          pose: serDuckU > 0.3 ? 'kneel_water_cool' : 'stand_idle',
-          expression: 'alarmed',
-          facing: 1,
-          t: t2,
-          seed: seed + 1,
-          physics: { t: t2, vel: { x: -serDuckU * 30, y: serDuckU * 50 }, wind: { dir: 0, strength: 0.08 }, seed: seed + 1 },
-          light: {
-            ...activeLight,
-            keyIntensity: lampOff ? 0.22 : 0.45,
-            ambient: lampOff ? 0.08 : 0.16,
-          },
-        });
-
-        // Val front-on MCU (anchored to bottom of frame)
-        valChar.draw(subCtx, {
-          x: W * 0.52 + valSway.x,
-          y: H * 0.94 + valBreath.shoulderY + valSway.y,
-          scale: 1.98,
-          view: 'cu',
-          state: 'vest',
-          pose: 'stand_idle',
-          expression: 'determined',
-          browEmphasis: 0.75,
-          breath: valBreath,
-          headTurn,
-          headTilt,
-          gazeX,
-          gazeY,
-          facing: 1,
-          viseme: mouth.shape,
-          mouthOpen: mouth.open,
-          t,
-          seed: seed + 2,
-          physics: { t, vel: { x: (headCurve(t2) - headCurve(t2 - 0.06)) * 240, y: valBreath.shoulderY * 6 }, wind: { dir: 0, strength: 0.14 }, seed: seed + 2 },
-          light: {
-            ...activeLight,
-            rim: PALETTE.SLIT_WHITE,
-            rimSide: 'left',
-            rimIntensity: lampOff ? 0.92 : 0.42,
-          },
-        });
-
-        // Lamp switch prop + Val's slapping hand on right bench corner
-        lampSwitch.draw(subCtx, {
-          x: 840,
-          y: 1320,
-          scale: 0.9,
-          view: 'macro',
-          state: lampOff ? 'off_dark' : 'on_warm',
-          t,
-          seed: seed + 3,
-          light: activeLight,
-        });
-
-        if (f2 >= 20) {
-          withCleanCtx(subCtx, () => {
-            subCtx.fillStyle = PALETTE.SKIN_VAL;
-            subCtx.strokeStyle = PALETTE.INK_BLACK;
-            subCtx.lineWidth = 4;
-            subCtx.beginPath();
-            subCtx.roundRect(795, handY, 72, 46, 14);
-            subCtx.fill();
-            subCtx.stroke();
-          });
-        }
+      // Ser in soft background shadow behind Val
+      serChar.draw(bctx, {
+        x: 245 + serDuckX,
+        y: anchors.serSpot.y + 15 + serDuckY,
+        scale: 1.72,
+        view: '3/4',
+        state: 'default',
+        pose: serDuckU > 0.3 ? 'kneel_water_cool' : 'stand_idle',
+        expression: 'alarmed',
+        facing: 1,
+        t: t2,
+        seed: seed + 1,
+        physics: { t: t2, vel: { x: -serDuckU * 30, y: serDuckU * 50 }, wind: { dir: 0, strength: 0.08 }, seed: seed + 1 },
+        light: {
+          ...activeLight,
+          keyIntensity: lampOff ? 0.22 : 0.45,
+          ambient: lampOff ? 0.08 : 0.16,
+        },
       });
-      subCtx.restore();
+    }, { blur: 0.56, bgZoom: 1.26, darken: lampOff ? 0.42 : 0.28 });
 
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(sub, 0, 0);
-      ctx.restore();
+    drawSceneCharacterLight(ctx, {
+      x: W * 0.52,
+      y: 920,
+      keyColor: lampOff ? PALETTE.SLIT_WHITE : PALETTE.HEAT_AMBER,
+      keySide: lampOff ? 'left' : 'right',
+      rimColor: lampOff ? PALETTE.HEAT_AMBER : PALETTE.SLIT_WHITE,
+      keyAlpha: lampOff ? 0.22 : 0.24,
+      rimAlpha: lampOff ? 0.28 : 0.20,
+      aoAlpha: 0.52,
     });
+
+    subCtx.save();
+    subCtx.scale(env.scale ?? 1, env.scale ?? 1);
+    withCameraTransform(subCtx, W, H, cam, () => {
+      // Val front-on MCU (mid-chest cut, shoulders off edges, body continues past bottom)
+      valChar.draw(subCtx, {
+        x: W * 0.52 + valSway.x + drift.x,
+        y: 4620 + valBreath.shoulderY + valSway.y + drift.y,
+        scale: 8.8,
+        view: 'front',
+        state: 'vest',
+        pose: 'stand_idle',
+        expression: 'determined',
+        browEmphasis: 0.75,
+        breath: valBreath,
+        headTurn: headTurn + drift.turn,
+        headTilt: headTilt + drift.tilt,
+        gazeX,
+        gazeY,
+        facing: 1,
+        viseme: mouth.shape,
+        mouthOpen: mouth.open,
+        t,
+        seed: seed + 2,
+        physics: { t, vel: { x: (headCurve(t2) - headCurve(t2 - 0.06)) * 240, y: valBreath.shoulderY * 6 }, wind: { dir: 0, strength: 0.14 }, seed: seed + 2 },
+        light: {
+          ...activeLight,
+          rim: PALETTE.SLIT_WHITE,
+          rimSide: 'left',
+          rimIntensity: lampOff ? 0.92 : 0.42,
+        },
+      });
+
+      // Lamp switch prop + Val's slapping hand on right bench corner
+      lampSwitch.draw(subCtx, {
+        x: 840,
+        y: 1320,
+        scale: 0.9,
+        view: 'macro',
+        state: lampOff ? 'off_dark' : 'on_warm',
+        t,
+        seed: seed + 3,
+        light: activeLight,
+      });
+
+      if (f2 >= 20) {
+        withCleanCtx(subCtx, () => {
+          subCtx.fillStyle = PALETTE.SKIN_VAL;
+          subCtx.strokeStyle = PALETTE.INK_BLACK;
+          subCtx.lineWidth = 4;
+          subCtx.beginPath();
+          subCtx.roundRect(795, handY, 72, 46, 14);
+          subCtx.fill();
+          subCtx.stroke();
+        });
+      }
+    });
+    subCtx.restore();
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(sub, 0, 0);
+    ctx.restore();
+
+    drawBlurredForeground(ctx, 'bench', { cam, blur: 0.65 });
 
     // Subtle orange eye-ring glow pop when lights die
     if (lampOff) {

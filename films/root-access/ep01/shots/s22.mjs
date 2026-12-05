@@ -362,6 +362,7 @@ export function draw(ctx, f, env) {
         cam: { ...cam, x: cam.x * 0.4, y: cam.y * 0.4 },
         t,
         seed,
+        alley: { angle: 'reverse', signs: 'kat4_cyan', neonPalette: 'cold_white', clutter: 'cables_dense', streetDepth: 'wide' },
       };
       rainAlley.drawLayer(ctx, 'sky', alleyOpts);
       rainAlley.drawLayer(ctx, 'far', alleyOpts);

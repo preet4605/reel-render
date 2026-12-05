@@ -130,6 +130,7 @@ export function draw(ctx, f, env) {
       cam,
       t,
       seed,
+      alley: { angle: 'normal', signs: 'sparse', neonPalette: 'amber_red', clutter: 'crates_left', streetDepth: 'wide' },
     };
     rainAlley.drawLayer(ctx, 'sky', envOpts);
     rainAlley.drawLayer(ctx, 'far', envOpts);
@@ -195,26 +196,40 @@ export function draw(ctx, f, env) {
         },
       });
 
-      // Iden standing motionless over them
-      idenChar.draw(sctx, {
-        x: 745,
-        y: 1725,
-        scale: 2.45,
-        view: '3/4',
-        state: 'armored',
-        pose: 'stand_symmetrical',
-        expression: 'visored_ring',
-        t: 0, // motionless held breath
-        seed: seed + 4,
-        light: {
-          key: PALETTE.SLIT_WHITE,
-          keyDir: [0.1, -0.95],
-          keyIntensity: 0.78,
-          rim: PALETTE.WARDEN_RED,
-          rimSide: 'left',
-          rimIntensity: 0.35,
-          ambient: 0.16,
-        },
+      // Iden: controlled heavy acting — weight shift, slow step forward (f25-f55), gravity palm (f56-f89), cape sway
+      const idenStepU = f3 >= 25 ? ease(clamp01((f3 - 25) / 30), 'easeInOutQuad') : 0;
+      const idenWeightX = lerp(0, -32, idenStepU) + Math.sin(t3 * 1.4) * 4;
+      const idenStepBob = f3 >= 25 && f3 <= 55 ? Math.abs(Math.sin(((f3 - 25) / 30) * Math.PI)) * -9 : 0;
+      const idenTilt = f3 >= 56 ? lerp(0, -0.04, clamp01((f3 - 56) / 18)) : lerp(0.02, -0.01, clamp01(f3 / 24));
+      const idenPose = f3 < 25 ? 'stand_symmetrical' : f3 < 56 ? 'walk_dry_circle' : 'palm_gravity_one';
+
+      withCleanCtx(sctx, () => {
+        const ix = 745 + idenWeightX;
+        const iy = 1725 + idenStepBob;
+        sctx.translate(ix, iy - 400);
+        sctx.rotate(idenTilt);
+        sctx.translate(-ix, -(iy - 400));
+
+        idenChar.draw(sctx, {
+          x: ix,
+          y: iy,
+          scale: 2.45,
+          view: '3/4',
+          state: 'armored',
+          pose: idenPose,
+          expression: 'visored_ring',
+          t: t * 1.35, // live cape sway & breath, never frozen
+          seed: seed + 4,
+          light: {
+            key: PALETTE.SLIT_WHITE,
+            keyDir: [0.1, -0.95],
+            keyIntensity: 0.78,
+            rim: PALETTE.WARDEN_RED,
+            rimSide: 'left',
+            rimIntensity: 0.35 + burnPulse * 0.18,
+            ambient: 0.16,
+          },
+        });
       });
     });
     sctx.restore();

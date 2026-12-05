@@ -13,6 +13,7 @@ import {
   hexToRgba,
   lerp,
   withCleanCtx,
+  withDofBlur,
 } from '../../assets/core.mjs';
 import * as rainAlley from '../../assets/envs/rain_alley.mjs';
 import * as grunts from '../../assets/characters/grunts.mjs';
@@ -23,6 +24,7 @@ import {
   withCameraTransform,
   withLogical1080,
 } from '../lib/camera.mjs';
+import { drawSceneCharacterLight, microHeadDrift, organicBreath } from './_shop_common.mjs';
 
 const W = 1080;
 const H = 1920;
@@ -79,6 +81,8 @@ export function draw(ctx, f, env) {
 
   const f2 = onTwos(f);
   const t2 = f2 / fps;
+  const br = organicBreath(motion, t2, { rate: 0.3, amp: 1.15, lagFrames: 3 });
+  const drift = microHeadDrift(t, seed + 8, 0.7);
 
   // Baton swing up into vertical lock (f0-f24), arcs active from f30
   const raiseU = clamp01(f2 / 24);
@@ -98,23 +102,42 @@ export function draw(ctx, f, env) {
   const subCtx = sub.getContext('2d');
 
   withLogical1080(ctx, env, () => {
-    const envOpts = { width: W, height: H, view: 'perspective', state: 'neon_rain', pose: 'cam_center', cam, t, seed };
-    rainAlley.drawLayer(ctx, 'sky', envOpts);
-    rainAlley.drawLayer(ctx, 'far', envOpts);
-    rainAlley.drawLayer(ctx, 'mid', envOpts);
+    const bgCam = { ...cam, x: cam.x * 0.4, y: cam.y * 0.4, zoom: 1 + (cam.zoom - 1) * 0.4 };
+    const envOpts = { width: W, height: H, view: 'perspective', state: 'neon_rain', pose: 'cam_center', cam: bgCam, t, seed, alley: { angle: 'side_right', signs: 'chai_amber', neonPalette: 'amber_red', clutter: 'pipes_heavy', streetDepth: 'narrow' } };
+    withDofBlur(ctx, W, H, 0.56, (bctx) => {
+      withCleanCtx(bctx, () => {
+        bctx.translate(W * 0.5, H * 0.5);
+        bctx.scale(1.26, 1.26);
+        bctx.translate(-W * 0.5, -H * 0.5);
+        rainAlley.drawLayer(bctx, 'sky', envOpts);
+        rainAlley.drawLayer(bctx, 'far', envOpts);
+        rainAlley.drawLayer(bctx, 'mid', envOpts);
+      });
+    });
 
-    // Subject layer (1.0x): Lead grunt CU low-angle + pulsing helmet speaker/visor
+    drawSceneCharacterLight(ctx, {
+      x: 470,
+      y: 940,
+      keyColor: PALETTE.SLIT_WHITE,
+      keySide: 'left',
+      rimColor: arcsOn ? PALETTE.ROOT_CYAN : PALETTE.HEAT_AMBER,
+      keyAlpha: 0.22,
+      rimAlpha: arcsOn ? 0.36 : 0.2,
+      aoAlpha: 0.52,
+    });
+
+    // Subject layer (1.0x): Lead grunt CU low-angle + pulsing helmet speaker/visor (body continues past bottom)
     subCtx.save();
     subCtx.scale(env.scale ?? 1, env.scale ?? 1);
     withCameraTransform(subCtx, W, H, cam, () => {
       subCtx.save();
-      subCtx.translate(470, 950);
-      subCtx.rotate(headTilt);
+      subCtx.translate(470 + drift.x, 920 + drift.y + br.headY);
+      subCtx.rotate(headTilt + drift.tilt);
       grunts.draw(subCtx, {
         x: 0,
-        y: 0,
-        scale: 1.55,
-        view: 'cu',
+        y: 4560 + br.shoulderY,
+        scale: 11.2,
+        view: '3/4',
         state: 'patrol',
         pose: 'charge_baton',
         expression: 'visored_blank',
@@ -131,7 +154,7 @@ export function draw(ctx, f, env) {
           const col = squelchFlicker ? PALETTE.ROOT_CYAN_PALE : PALETTE.HEAT_AMBER;
           subCtx.fillStyle = hexToRgba(col, a);
           for (let bar = -1; bar <= 1; bar++) {
-            subCtx.fillRect(-22, -62 + bar * 9, 44 * (0.5 + 0.5 * speakerPulse), 4);
+            subCtx.fillRect(60, 175 + bar * 14, 72 * (0.5 + 0.5 * speakerPulse), 6);
           }
         });
       }

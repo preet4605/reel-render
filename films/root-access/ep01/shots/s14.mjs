@@ -92,7 +92,7 @@ export function draw(ctx, f, env) {
   const subCtx = sub.getContext('2d');
 
   withLogical1080(ctx, env, () => {
-    const envOpts = { width: W, height: H, view: 'perspective', state: 'neon_rain', pose: 'cam_center', cam, t, seed };
+    const envOpts = { width: W, height: H, view: 'perspective', state: 'neon_rain', pose: 'cam_center', cam, t, seed, alley: { angle: 'reverse', signs: 'kat4_cyan', neonPalette: 'cold_white', clutter: 'pipes_heavy', streetDepth: 'narrow' } };
     rainAlley.drawLayer(ctx, 'sky', envOpts);
     rainAlley.drawLayer(ctx, 'far', envOpts);
     rainAlley.drawLayer(ctx, 'mid', envOpts);

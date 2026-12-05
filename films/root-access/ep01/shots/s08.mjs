@@ -18,14 +18,21 @@ import {
 import * as serChar from '../../assets/characters/ser.mjs';
 import { ease, pushIn, sway, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
 import { clamp, lerp } from '../../assets/core.mjs';
-import { drawShopScene, LIGHT_WARM_SHOP } from './_shop_common.mjs';
+import {
+  drawBlurredForeground,
+  drawSceneCharacterLight,
+  drawShopBgDepth,
+  LIGHT_WARM_SHOP,
+  microHeadDrift,
+  organicBreath,
+} from './_shop_common.mjs';
 
 export const meta = {
   id: 'S08',
   frames: 84,
   satsuei: 'shop_night',
   captions: [
-    { t0: 15 / 30, t1: 80 / 30, text: 'Lecture baad mein.\nQuota phir badha hai.' },
+    { t0: 15 / 30, t1: 80 / 30, text: 'Lecture baad mein.\nQuota phir badh gaya.' },
   ],
 };
 
@@ -89,8 +96,9 @@ export function draw(ctx, f, env) {
   // 3s cadence for Ser body/breathing, 2s for collar hand / mouth
   const f3 = env.kit.camera_fx.onThrees(f);
   const t3 = f3 / env.fps;
-  const br = env.motion.breath(t3, { rate: 0.27, amp: f <= 16 ? 1.65 : 1.25 });
+  const br = organicBreath(env.motion, t3, { rate: 0.27, amp: f <= 16 ? 1.65 : 1.25, lagFrames: 3 });
   const sw = env.motion.sway(t3, 808, 1.3);
+  const drift = microHeadDrift(t, 808, 0.9);
 
   // Head turn/tilt + eye darts across EP01_L03 ("Lecture baad mein. Quota phir badha hai.")
   const headCurve = (tf) => {
@@ -115,7 +123,18 @@ export function draw(ctx, f, env) {
   const exprMix = f >= 48 ? clamp01((f - 48) / 20) : 0;
 
   withLogical1080(ctx, env, () => {
-    drawShopScene(ctx, { state: 'tungsten_warm', cam, t, seed: 808, skipFg: true });
+    drawShopBgDepth(ctx, { state: 'tungsten_warm', cam, t, seed: 808 }, null, { blur: 0.62, bgZoom: 1.32, darken: 0.30 });
+
+    drawSceneCharacterLight(ctx, {
+      x: 520,
+      y: 930,
+      keyColor: PALETTE.HEAT_AMBER,
+      keySide: 'right',
+      rimColor: PALETTE.ROOT_CYAN_PALE,
+      keyAlpha: 0.22,
+      rimAlpha: 0.20,
+      aoAlpha: 0.48,
+    });
 
     withCameraTransform(ctx, W, H, cam, () => {
       const sub = env.layer('subject');
@@ -124,11 +143,10 @@ export function draw(ctx, f, env) {
       if (env.scale && Math.abs(env.scale - 1) > 1e-4) sctx.scale(env.scale, env.scale);
 
       serChar.draw(sctx, {
-        x: 520 + sw.x,
-        y: 1475 + br.shoulderY + sw.y,
-        scale: 1.62,
-        view: 'cu',
-        cuView: '3/4',
+        x: 490 + sw.x + drift.x,
+        y: 5220 + br.shoulderY + sw.y + drift.y,
+        scale: 13.5,
+        view: '3/4',
         state: 'default',
         pose: 'sit_stool',
         expression: 'tired_wry',
@@ -136,8 +154,8 @@ export function draw(ctx, f, env) {
         expressionMix: exprMix,
         browEmphasis: exprMix * 0.75,
         breath: br,
-        headTurn,
-        headTilt,
+        headTurn: headTurn + drift.turn,
+        headTilt: headTilt + drift.tilt,
         gazeX,
         gazeY,
         blink: blinkAmt,
@@ -153,7 +171,8 @@ export function draw(ctx, f, env) {
       ctx.drawImage(sub, 0, 0, W, H);
     });
 
-    // 1.6x Warm lamp edge bokeh in foreground
+    // 1.6x Out-of-focus Val OTS shoulder on right + warm lamp edge bokeh in foreground
+    drawBlurredForeground(ctx, 'ots_val', { cam, side: 'right', blur: 0.74, rimColor: PALETTE.HEAT_AMBER });
     withCleanCtx(ctx, () => {
       ctx.globalCompositeOperation = 'lighter';
       drawGlow(ctx, 110 + camSway.x * 1.6, 360 + camSway.y * 1.6, 240, PALETTE.HEAT_AMBER, 0.24);

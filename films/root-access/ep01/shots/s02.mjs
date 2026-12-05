@@ -205,7 +205,7 @@ export function draw(ctx, f, env) {
 
   withLogical1080(ctx, env, () => {
     // 1. Sky + Far canyon (0.1x / 0.4x)
-    const alleyOpts = { width: W, height: H, view: 'establish', state: 'neon_rain', cam, t, seed: 202 };
+    const alleyOpts = { width: W, height: H, view: 'establish', state: 'neon_rain', cam, t, seed: 202, alley: { angle: 'normal', signs: 'dense_neon', neonPalette: 'cyan_amber', clutter: 'cables_dense', streetDepth: 'deep' } };
     rainAlley.drawLayer(ctx, 'sky', alleyOpts);
     drawCleanZoneMonolith(ctx, craneY);
     rainAlley.drawLayer(ctx, 'far', alleyOpts);

@@ -34,7 +34,7 @@ export const meta = {
   satsuei: 'alley_rain',
   satsueiOverrides: {},
   captions: [
-    { t0: 12 / 30, t1: 80 / 30, text: 'Fuse kheench do! Wipe mat karo!' },
+    { t0: 12 / 30, t1: 80 / 30, text: 'Fuse kheencho! Wipe mat karo!' },
   ],
 };
 
@@ -115,6 +115,7 @@ export function draw(ctx, f, env) {
         cam,
         t,
         seed,
+        alley: { angle: 'low', signs: 'mods_magenta', neonPalette: 'magenta_cyan', clutter: 'barrels_right', streetDepth: 'normal' },
       };
       rainAlley.drawLayer(ctx, 'sky', alleyOpts);
       rainAlley.drawLayer(ctx, 'far', alleyOpts);
