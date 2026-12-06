@@ -194,6 +194,7 @@ export function draw(ctx, f, env) {
         y: 1612 + kaelBr.shoulderY,
         scale: 1.76,
         view: '3/4',
+        noFrontNeckFx: true,
         state: 'cooled_cyan',
         pose: 'slump_pillar',
         noTimerTag: true, // script: no timer before S21 boots it at 02:00:00

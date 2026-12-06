@@ -14,7 +14,6 @@ import {
   withCleanCtx,
 } from '../../assets/core.mjs';
 import * as valChar from '../../assets/characters/val.mjs';
-import * as rootVeins from '../../assets/fx/root_veins.mjs';
 import * as rainSystem from '../../assets/fx/rain_system.mjs';
 import { ease, withCameraTransform, withLogical1080 } from '../lib/camera.mjs';
 
@@ -78,7 +77,6 @@ export function draw(ctx, f, env) {
   const br = motion.breath(t2, { rate: 0.24, amp: 0.85 });
 
   const peaked = f >= 64;
-  const veinProgress = lerp(0.55, 1.0, clamp01((f - 15) / 60));
   const mouth = sampleValMouth(f, env);
 
   const valLight = {
@@ -107,6 +105,14 @@ export function draw(ctx, f, env) {
     sctx.save();
     if (env.scale && Math.abs(env.scale - 1) > 1e-4) sctx.scale(env.scale, env.scale);
     withCameraTransform(sctx, W, H, cam, () => {
+      // Subtle cyan rim glow peeking from behind the neck/collar silhouette edge
+      withCleanCtx(sctx, () => {
+        sctx.globalCompositeOperation = 'lighter';
+        const rimA = peaked ? 0.52 : 0.30;
+        drawGlow(sctx, 355, 1480 + br.shoulderY, 210, PALETTE.ROOT_CYAN, rimA);
+        drawGlow(sctx, 725, 1480 + br.shoulderY, 210, PALETTE.ROOT_CYAN, rimA);
+      });
+
       valChar.draw(sctx, {
         x: 540,
         y: 8680 + br.shoulderY,
@@ -128,20 +134,12 @@ export function draw(ctx, f, env) {
         },
       });
 
-      // Cyan root_veins peaking on back/side of neck
+      // Subtle cyan eye-light bounce on upper cheeks and jawline
       withCleanCtx(sctx, () => {
-        sctx.beginPath();
-        sctx.rect(240, 1140 + br.shoulderY, 600, 620);
-        sctx.clip();
-        rootVeins.draw(sctx, {
-          x: 540,
-          y: 1520 + br.shoulderY,
-          scale: 0.74,
-          state: 'neck_veins',
-          progress: veinProgress,
-          t,
-          seed: seed + 2,
-        });
+        sctx.globalCompositeOperation = 'lighter';
+        const cheekA = peaked ? 0.22 : 0.12;
+        drawGlow(sctx, 330, 1080 + br.headY, 170, PALETTE.ROOT_CYAN, cheekA);
+        drawGlow(sctx, 750, 1080 + br.headY, 170, PALETTE.ROOT_CYAN, cheekA);
       });
 
       // Glowing cyan-ringed eyes + orange furnace core

@@ -1742,7 +1742,7 @@ function drawNeck2(c, R, rig, view) {
   cl(c, R, poly([[nx - 19, ny - 3], [nx - 4, ny + 7], [nx + 18, ny + 3], [nx + 21, ny + 13], [nx - 21, ny + 13]]), COL.hoodie(), COL.hoodieSh(), { off: 3.5, lw: 0.85 });
   const portX = nx + (view === 'back' ? 2 : view === 'profile' ? -4 : 11);
   const portY = ny - 6;
-  drawFractalVeins(c, R, portX, portY, 0.42, 0.55);
+  if (!(R.noFrontNeckFx && view !== 'back')) drawFractalVeins(c, R, portX, portY, 0.42, 0.55);
   if (view === 'back') {
     drawNeckPortSocket(c, R, portX, portY, 5.2);
   }
@@ -1784,7 +1784,7 @@ function drawFigure2(c, R, scale) {
   });
 
   const th = portTheme(R);
-  drawGlow(c, portPos[0], portPos[1], 24, th.col, R.isBurn ? 0.65 : 0.45);
+  if (!(R.noFrontNeckFx && view !== 'back')) drawGlow(c, portPos[0], portPos[1], 24, th.col, R.isBurn ? 0.65 : 0.45);
   const tagPos = bodyTimerTagPos(portPos[0], portPos[1], view === 'back' ? 'back' : view === 'profile' ? 'profile' : '3/4');
   if (!R.noTimerTag) drawPortTimerTag(c, R, tagPos.x, tagPos.y, true, tagPos);
 

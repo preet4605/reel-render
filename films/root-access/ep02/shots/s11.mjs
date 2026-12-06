@@ -255,6 +255,7 @@ export function draw(ctx, f, env) {
         y: 1720 + br.shoulderY * 0.4,
         scale: 2.25,
         view: '3/4',
+        noFrontNeckFx: true,
         state: 'burning_orange',
         pose: 'slump_pillar',
         expression: 'pain_convulse',

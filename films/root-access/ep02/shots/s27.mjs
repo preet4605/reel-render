@@ -185,6 +185,7 @@ export function draw(ctx, f, env) {
         scale: 1.88,
         facing: 1,
         view: '3/4',
+        noFrontNeckFx: true,
         state: 'cooled_cyan',
         pose: 'slump_pillar',
         expression: 'shaken_awed',

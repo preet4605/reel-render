@@ -159,6 +159,7 @@ export function draw(ctx, f, env) {
         scale: 1.68,
         facing: -1,
         view: '3/4',
+        noFrontNeckFx: true,
         state: 'burning_orange',
         pose: 'dangling_lifted',
         expression: 'terrified',

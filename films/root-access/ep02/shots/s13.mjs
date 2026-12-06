@@ -150,6 +150,7 @@ export function draw(ctx, f, env) {
         y: kaelY + br.shoulderY * 0.5,
         scale: 2.45,
         view: '3/4',
+        noFrontNeckFx: true,
         facing: -1,
         state: 'burning_orange',
         pose: 'slump_pillar',
