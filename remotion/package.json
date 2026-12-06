@@ -1,0 +1,26 @@
+{
+  "name": "lemo-remotion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Remotion Phase-1 spike for lemo-opuscelar",
+  "scripts": {
+    "studio": "remotion studio src/index.ts --no-open --port 3123",
+    "still": "remotion still src/index.ts FakeDemo out/fakedemo_t5.png --frame=150",
+    "render": "remotion render src/index.ts FakeDemo out/fakedemo_draft.mp4"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.548",
+    "@remotion/captions": "4.0.548",
+    "@remotion/cli": "4.0.548",
+    "@remotion/renderer": "4.0.548",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "4.0.548",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.0"
+  }
+}

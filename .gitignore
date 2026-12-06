@@ -1,4 +1,7 @@
 node_modules/
+remotion/node_modules/
+remotion/out/
+remotion/build/
 films/*/cache/
 films/*/out/
 films/*/renders/

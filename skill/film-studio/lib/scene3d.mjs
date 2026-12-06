@@ -1,9 +1,10 @@
 /**
  * scene3d.mjs — Deterministic fake-3D perspective renderer for @napi-rs/canvas 2D contexts.
  * Right-handed meters: +x right, +y up, +z forward. Angles in degrees.
+ * Primitives: addBox, addQuad, addPlane, addLine, addBillboard, addCard.
  *
  * Corridor example:
- *   import { createScene3D, addPlane, addBox, createCamera, lookAt, renderScene3D } from './scene3d.mjs';
+ *   import { createScene3D, addPlane, addBox, addCard, createCamera, lookAt, renderScene3D } from './scene3d.mjs';
  *   const scene = createScene3D({
  *     background: '#050608',
  *     fog: { color: '#050608', near: 2, far: 18 },
@@ -19,6 +20,8 @@
  *   const cam = lookAt(createCamera({ x: 0, y: 1.5, z: 0.5, fov: 62 }), { x: 0, y: 1.4, z: 14 });
  *   renderScene3D(ctx, scene, cam, width, height, t);
  */
+
+import { createCanvas, Image } from '../engine/lib/canvas.mjs';
 
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
@@ -237,17 +240,36 @@ function buildCameraBasis(cam) {
   return { cx: cam.x, cy: cam.y, cz: cam.z, rx, ry, rz, ux, uy, uz, fx, fy, fz };
 }
 
+function computeFocal(cam, h) {
+  const rawFov = cam.fov ?? 60;
+  const fov = Number.isFinite(rawFov) ? clamp(rawFov, 1, 179) : 60;
+  return (h * 0.5) / Math.tan(fov * 0.5 * DEG_TO_RAD);
+}
+
+function worldToCamXYZ(b, px, py, pz, out, off) {
+  const dx = px - b.cx;
+  const dy = py - b.cy;
+  const dz = pz - b.cz;
+  out[off] = dx * b.rx + dy * b.ry + dz * b.rz;
+  out[off + 1] = dx * b.ux + dy * b.uy + dz * b.uz;
+  out[off + 2] = dx * b.fx + dy * b.fy + dz * b.fz;
+}
+
+function projectCamXYZ(vx, vy, vz, focal, halfW, halfH, out, off) {
+  const s = focal / vz;
+  out[off] = halfW + vx * s;
+  out[off + 1] = halfH - vy * s;
+  return s;
+}
+
+const TMP_CAM = new Float64Array(3);
+const TMP_SCR = new Float64Array(2);
+
 /** Transform a world point {x, y, z} into camera space {x, y, z} (z = forward depth). */
 export function worldToCamera(cam, p) {
   const b = buildCameraBasis(cam);
-  const dx = p.x - b.cx;
-  const dy = p.y - b.cy;
-  const dz = p.z - b.cz;
-  return {
-    x: dx * b.rx + dy * b.ry + dz * b.rz,
-    y: dx * b.ux + dy * b.uy + dz * b.uz,
-    z: dx * b.fx + dy * b.fy + dz * b.fz,
-  };
+  worldToCamXYZ(b, p.x, p.y, p.z, TMP_CAM, 0);
+  return { x: TMP_CAM[0], y: TMP_CAM[1], z: TMP_CAM[2] };
 }
 
 /** Project a world point to pixel {x, y, depth, scale} or null when depth < cam.near. */
@@ -255,13 +277,11 @@ export function project(cam, p, w, h) {
   const cp = worldToCamera(cam, p);
   const near = cam.near ?? 0.05;
   if (cp.z < near) return null;
-  const rawFov = cam.fov ?? 60;
-  const fov = Number.isFinite(rawFov) ? clamp(rawFov, 1, 179) : 60;
-  const focal = (h * 0.5) / Math.tan(fov * 0.5 * DEG_TO_RAD);
-  const scale = focal / cp.z;
+  const focal = computeFocal(cam, h);
+  const scale = projectCamXYZ(cp.x, cp.y, cp.z, focal, w * 0.5, h * 0.5, TMP_SCR, 0);
   return {
-    x: w * 0.5 + cp.x * scale,
-    y: h * 0.5 - cp.y * scale,
+    x: TMP_SCR[0],
+    y: TMP_SCR[1],
     depth: cp.z,
     scale,
   };
@@ -331,6 +351,7 @@ export function createScene3D({
     faces: [],
     lines: [],
     billboards: [],
+    cards: [],
   };
 }
 
@@ -579,6 +600,203 @@ export function addBillboard(scene, {
   return item;
 }
 
+/** Add a textured, mutable 3D quad card defined by 4 world points [TL, TR, BR, BL]. */
+export function addCard(scene, {
+  points,
+  image = null,
+  back = '#efe6d6',
+  subdiv = 4,
+  emissive = 0,
+  lit = true,
+  alpha = 1,
+  visible = true,
+  id,
+} = {}) {
+  const pts = points
+    ? points.map((p) => ({ x: p.x, y: p.y, z: p.z }))
+    : [
+        { x: -0.5, y: 1, z: 0 },
+        { x: 0.5, y: 1, z: 0 },
+        { x: 0.5, y: 0, z: 0 },
+        { x: -0.5, y: 0, z: 0 },
+      ];
+  const card = {
+    type: 'card',
+    id,
+    points: pts,
+    image,
+    back,
+    subdiv,
+    emissive,
+    lit,
+    alpha,
+    visible,
+    _cache: null,
+  };
+  scene.cards.push(card);
+  return card;
+}
+
+function pickCardLayerDim(span, maxDim) {
+  if (!(maxDim > 0)) return 8;
+  if (!(span > 0)) return Math.min(32, maxDim);
+  const s = Math.ceil(span / 32) * 32;
+  return Math.min(maxDim, Math.max(32, s));
+}
+
+function hasOnlyPartialAlpha(data) {
+  let hasNonZero = false;
+  for (let i = 3; i < data.length; i += 4) {
+    const a = data[i];
+    if (a >= 250) return false;
+    if (a > 0) hasNonZero = true;
+  }
+  return hasNonZero;
+}
+
+function getShadedCardLayer(card, srcImg, backHex, lw, lh, mr, mg, mb, fog, fogF) {
+  const mrQ = Math.round(clamp(mr, 0, 8) * 255);
+  const mgQ = Math.round(clamp(mg, 0, 8) * 255);
+  const mbQ = Math.round(clamp(mb, 0, 8) * 255);
+  const fogQ = fog && fogF > 0 ? Math.round(clamp01(fogF) * 255) : 0;
+  const fogR = fog ? fog.r : 0;
+  const fogG = fog ? fog.g : 0;
+  const fogB = fog ? fog.b : 0;
+  const fogKey = fogQ > 0 ? ((fogR << 16) | (fogG << 8) | fogB) : 0;
+
+  const c = card._cache;
+  if (
+    c &&
+    c.srcRef === srcImg &&
+    c.backHex === backHex &&
+    c.lw === lw &&
+    c.lh === lh &&
+    c.mrQ === mrQ &&
+    c.mgQ === mgQ &&
+    c.mbQ === mbQ &&
+    c.fogQ === fogQ &&
+    c.fogKey === fogKey
+  ) {
+    return { img: c.layer, partialAlpha: c.partialAlpha };
+  }
+
+  // Fast path: already an Image with no lighting/fog change and full size
+  if (
+    !backHex &&
+    srcImg instanceof Image &&
+    srcImg.complete &&
+    lw === srcImg.width &&
+    lh === srcImg.height &&
+    mrQ === 255 &&
+    mgQ === 255 &&
+    mbQ === 255 &&
+    fogQ === 0
+  ) {
+    card._cache = {
+      srcRef: srcImg,
+      backHex,
+      lw,
+      lh,
+      mrQ,
+      mgQ,
+      mbQ,
+      fogQ,
+      fogKey,
+      layer: srcImg,
+      canvas: c?.canvas ?? null,
+      partialAlpha: false,
+    };
+    return { img: srcImg, partialAlpha: false };
+  }
+
+  let layerCanvas = c && c.canvas && c.canvas.width === lw && c.canvas.height === lh
+    ? c.canvas
+    : createCanvas(lw, lh);
+  const lctx = layerCanvas.getContext('2d');
+  lctx.globalCompositeOperation = 'source-over';
+  lctx.globalAlpha = 1;
+  lctx.clearRect(0, 0, lw, lh);
+
+  const mrF = mrQ / 255;
+  const mgF = mgQ / 255;
+  const mbF = mbQ / 255;
+  const f = fogQ / 255;
+  let partialAlpha = false;
+
+  if (backHex !== null) {
+    const [hr, hg, hb] = parseHexRgb(backHex);
+    let r = clamp(hr * mrF, 0, 255);
+    let g = clamp(hg * mgF, 0, 255);
+    let bl = clamp(hb * mbF, 0, 255);
+    if (f > 0) {
+      r += (fogR - r) * f;
+      g += (fogG - g) * f;
+      bl += (fogB - bl) * f;
+    }
+    const ri = (r + 0.5) | 0;
+    const gi = (g + 0.5) | 0;
+    const bi = (bl + 0.5) | 0;
+
+    if (srcImg) {
+      lctx.drawImage(srcImg, 0, 0, lw, lh);
+      const imgData = lctx.getImageData(0, 0, lw, lh);
+      const data = imgData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] === 0) continue;
+        data[i] = ri;
+        data[i + 1] = gi;
+        data[i + 2] = bi;
+      }
+      partialAlpha = hasOnlyPartialAlpha(data);
+      lctx.putImageData(imgData, 0, 0);
+    } else {
+      lctx.fillStyle = `rgb(${ri},${gi},${bi})`;
+      lctx.fillRect(0, 0, lw, lh);
+    }
+  } else {
+    lctx.drawImage(srcImg, 0, 0, lw, lh);
+    const imgData = lctx.getImageData(0, 0, lw, lh);
+    const data = imgData.data;
+    if (mrQ !== 255 || mgQ !== 255 || mbQ !== 255 || fogQ > 0) {
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] === 0) continue;
+        let r = data[i] * mrF;
+        let g = data[i + 1] * mgF;
+        let bl = data[i + 2] * mbF;
+        if (r > 255) r = 255;
+        if (g > 255) g = 255;
+        if (bl > 255) bl = 255;
+        if (f > 0) {
+          r += (fogR - r) * f;
+          g += (fogG - g) * f;
+          bl += (fogB - bl) * f;
+        }
+        data[i] = (r + 0.5) | 0;
+        data[i + 1] = (g + 0.5) | 0;
+        data[i + 2] = (bl + 0.5) | 0;
+      }
+      lctx.putImageData(imgData, 0, 0);
+    }
+    partialAlpha = hasOnlyPartialAlpha(data);
+  }
+
+  card._cache = {
+    srcRef: srcImg,
+    backHex,
+    lw,
+    lh,
+    mrQ,
+    mgQ,
+    mbQ,
+    fogQ,
+    fogKey,
+    layer: layerCanvas,
+    canvas: layerCanvas,
+    partialAlpha,
+  };
+  return { img: layerCanvas, partialAlpha };
+}
+
 function computeScalarLightAt(scene, px, py, pz, b) {
   let lum = scene.ambient;
   const lights = scene.lights;
@@ -601,21 +819,9 @@ function computeScalarLightAt(scene, px, py, pz, b) {
   return clamp01(lum);
 }
 
-function computeFaceColor(scene, face, b, avgDepth) {
-  let nx = face.nx;
-  let ny = face.ny;
-  let nz = face.nz;
-  if (face.doubleSided) {
-    const toCamX = b.cx - face.cx;
-    const toCamY = b.cy - face.cy;
-    const toCamZ = b.cz - face.cz;
-    if (nx * toCamX + ny * toCamY + nz * toCamZ < 0) {
-      nx = -nx;
-      ny = -ny;
-      nz = -nz;
-    }
-  }
+const TMP_LIGHT = new Float64Array(3);
 
+function computeLighting(scene, px, py, pz, nx, ny, nz, out) {
   let lr = scene.ambient;
   let lg = scene.ambient;
   let lb = scene.ambient;
@@ -632,9 +838,9 @@ function computeFaceColor(scene, face, b, avgDepth) {
         lb += c * l.b1;
       }
     } else {
-      const lx = l.x - face.cx;
-      const ly = l.y - face.cy;
-      const lz = l.z - face.cz;
+      const lx = l.x - px;
+      const ly = l.y - py;
+      const lz = l.z - pz;
       const distSq = lx * lx + ly * ly + lz * lz;
       let ndotl;
       if (distSq > 1e-12) {
@@ -651,21 +857,46 @@ function computeFaceColor(scene, face, b, avgDepth) {
       }
     }
   }
+  out[0] = lr;
+  out[1] = lg;
+  out[2] = lb;
+}
 
+function computeFogFactor(fog, depth) {
+  if (!fog) return 0;
+  const span = fog.far - fog.near;
+  const f = span > 1e-9 ? (depth - fog.near) / span : (depth >= fog.near ? 1 : 0);
+  return clamp01(f);
+}
+
+function computeFaceColor(scene, face, b, avgDepth) {
+  let nx = face.nx;
+  let ny = face.ny;
+  let nz = face.nz;
+  if (face.doubleSided) {
+    const toCamX = b.cx - face.cx;
+    const toCamY = b.cy - face.cy;
+    const toCamZ = b.cz - face.cz;
+    if (nx * toCamX + ny * toCamY + nz * toCamZ < 0) {
+      nx = -nx;
+      ny = -ny;
+      nz = -nz;
+    }
+  }
+
+  computeLighting(scene, face.cx, face.cy, face.cz, nx, ny, nz, TMP_LIGHT);
   const em = face.emissive;
-  let r = face.r * (lr + em);
-  let g = face.g * (lg + em);
-  let bl = face.b * (lb + em);
+  let r = face.r * (TMP_LIGHT[0] + em);
+  let g = face.g * (TMP_LIGHT[1] + em);
+  let bl = face.b * (TMP_LIGHT[2] + em);
   if (r > 255) r = 255; else if (r < 0) r = 0;
   if (g > 255) g = 255; else if (g < 0) g = 0;
   if (bl > 255) bl = 255; else if (bl < 0) bl = 0;
 
   const fog = scene.fog;
   if (fog) {
-    const span = fog.far - fog.near;
-    let f = span > 1e-9 ? (avgDepth - fog.near) / span : (avgDepth >= fog.near ? 1 : 0);
+    const f = computeFogFactor(fog, avgDepth);
     if (f > 0) {
-      if (f > 1) f = 1;
       r += (fog.r - r) * f;
       g += (fog.g - g) * f;
       bl += (fog.b - bl) * f;
@@ -678,6 +909,111 @@ function computeFaceColor(scene, face, b, avgDepth) {
 // Reusable scratch buffers for camera-space face transformation & near-plane clipping
 let SCRATCH_CAM = new Float64Array(48);  // grows dynamically as needed (vertices * 3)
 let SCRATCH_CLIP = new Float64Array(48); // grows dynamically as needed (vertices * 3)
+let CARD_GRID_CAM = new Float64Array(256 * 3);
+let CARD_GRID_SCR = new Float64Array(256 * 2);
+let CARD_SCRATCH_CANVAS = null;
+let CARD_SCRATCH_CTX = null;
+
+function getCardScratch(w, h) {
+  const tw = Math.max(1, Math.ceil(w));
+  const th = Math.max(1, Math.ceil(h));
+  if (!CARD_SCRATCH_CANVAS || CARD_SCRATCH_CANVAS.width < tw || CARD_SCRATCH_CANVAS.height < th) {
+    const nw = Math.max(tw, CARD_SCRATCH_CANVAS ? CARD_SCRATCH_CANVAS.width : 0);
+    const nh = Math.max(th, CARD_SCRATCH_CANVAS ? CARD_SCRATCH_CANVAS.height : 0);
+    CARD_SCRATCH_CANVAS = createCanvas(nw, nh);
+    CARD_SCRATCH_CTX = CARD_SCRATCH_CANVAS.getContext('2d');
+  }
+  return { canvas: CARD_SCRATCH_CANVAS, ctx: CARD_SCRATCH_CTX };
+}
+
+function buildCardTriGeom(w, h, i0, i1, i2, u0, v0, u1, v1, u2, v2, near) {
+  const z0 = CARD_GRID_CAM[i0 * 3 + 2];
+  const z1 = CARD_GRID_CAM[i1 * 3 + 2];
+  const z2 = CARD_GRID_CAM[i2 * 3 + 2];
+  if (z0 < near || z1 < near || z2 < near) return null;
+
+  const x0 = CARD_GRID_SCR[i0 * 2];
+  const y0 = CARD_GRID_SCR[i0 * 2 + 1];
+  const x1 = CARD_GRID_SCR[i1 * 2];
+  const y1 = CARD_GRID_SCR[i1 * 2 + 1];
+  const x2 = CARD_GRID_SCR[i2 * 2];
+  const y2 = CARD_GRID_SCR[i2 * 2 + 1];
+
+  const minX = x0 < x1 ? (x0 < x2 ? x0 : x2) : (x1 < x2 ? x1 : x2);
+  const maxX = x0 > x1 ? (x0 > x2 ? x0 : x2) : (x1 > x2 ? x1 : x2);
+  const minY = y0 < y1 ? (y0 < y2 ? y0 : y2) : (y1 < y2 ? y1 : y2);
+  const maxY = y0 > y1 ? (y0 > y2 ? y0 : y2) : (y1 > y2 ? y1 : y2);
+  if (maxX < -2 || minX > w + 2 || maxY < -2 || minY > h + 2) return null;
+
+  const dx1 = x1 - x0;
+  const dy1 = y1 - y0;
+  const dx2 = x2 - x0;
+  const dy2 = y2 - y0;
+  if (Math.abs(dx1 * dy2 - dx2 * dy1) < 1e-4) return null;
+
+  const du1 = u1 - u0;
+  const dv1 = v1 - v0;
+  const du2 = u2 - u0;
+  const dv2 = v2 - v0;
+  const det = du1 * dv2 - du2 * dv1;
+  if (Math.abs(det) < 1e-9) return null;
+  const invDet = 1 / det;
+
+  const a = (dx1 * dv2 - dx2 * dv1) * invDet;
+  const c = (du1 * dx2 - du2 * dx1) * invDet;
+  const b = (dy1 * dv2 - dy2 * dv1) * invDet;
+  const d = (du1 * dy2 - du2 * dy1) * invDet;
+  const e = x0 - a * u0 - c * v0;
+  const f = y0 - b * u0 - d * v0;
+
+  return {
+    depth: (z0 + z1 + z2) / 3,
+    minX,
+    maxX,
+    minY,
+    maxY,
+    x0,
+    y0,
+    x1,
+    y1,
+    x2,
+    y2,
+    a,
+    b,
+    c,
+    d,
+    e,
+    f,
+  };
+}
+
+function edgeOutNormal(ax, ay, bx, by, cx, cy) {
+  const ex = bx - ax;
+  const ey = by - ay;
+  const len = Math.hypot(ex, ey);
+  if (len <= 1e-6) return [0, 0];
+  let nx = -ey / len;
+  let ny = ex / len;
+  if (nx * (cx - ax) + ny * (cy - ay) > 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  return [nx, ny];
+}
+
+function traceExpandedTriBevel(ctx, x0, y0, x1, y1, x2, y2, pad) {
+  const [n01x, n01y] = edgeOutNormal(x0, y0, x1, y1, x2, y2);
+  const [n12x, n12y] = edgeOutNormal(x1, y1, x2, y2, x0, y0);
+  const [n20x, n20y] = edgeOutNormal(x2, y2, x0, y0, x1, y1);
+  ctx.beginPath();
+  ctx.moveTo(x0 + n20x * pad, y0 + n20y * pad);
+  ctx.lineTo(x0 + n01x * pad, y0 + n01y * pad);
+  ctx.lineTo(x1 + n01x * pad, y1 + n01y * pad);
+  ctx.lineTo(x1 + n12x * pad, y1 + n12y * pad);
+  ctx.lineTo(x2 + n12x * pad, y2 + n12y * pad);
+  ctx.lineTo(x2 + n20x * pad, y2 + n20y * pad);
+  ctx.closePath();
+}
 
 /** Render a 3D scene onto a 2D canvas context. Returns {drawn, culled, clipped}. */
 export function renderScene3D(ctx, scene, cam, w, h, t = 0) {
@@ -687,6 +1023,7 @@ export function renderScene3D(ctx, scene, cam, w, h, t = 0) {
   const prevComp = ctx.globalCompositeOperation;
   const prevFilter = ctx.filter;
   const prevLineWidth = ctx.lineWidth;
+  const prevTransform = ctx.getTransform();
   ctx.save();
   try {
     if (typeof scene.background === 'function') {
@@ -703,12 +1040,10 @@ export function renderScene3D(ctx, scene, cam, w, h, t = 0) {
 
     const b = buildCameraBasis(cam);
     const near = cam.near ?? 0.05;
-    const rawFov = cam.fov ?? 60;
-    const fov = Number.isFinite(rawFov) ? clamp(rawFov, 1, 179) : 60;
     const px = w / 540;
     const halfW = w * 0.5;
     const halfH = h * 0.5;
-    const focal = halfH / Math.tan(fov * 0.5 * DEG_TO_RAD);
+    const focal = computeFocal(cam, h);
 
     let culled = 0;
     let clipped = 0;
@@ -751,14 +1086,9 @@ export function renderScene3D(ctx, scene, cam, w, h, t = 0) {
 
       for (let j = 0; j < nPts; j++) {
         const p = pts[j];
-        const dx = p.x - b.cx;
-        const dy = p.y - b.cy;
-        const dz = p.z - b.cz;
-        const cz = dx * b.fx + dy * b.fy + dz * b.fz;
         const base = j * 3;
-        SCRATCH_CAM[base] = dx * b.rx + dy * b.ry + dz * b.rz;
-        SCRATCH_CAM[base + 1] = dx * b.ux + dy * b.uy + dz * b.uz;
-        SCRATCH_CAM[base + 2] = cz;
+        worldToCamXYZ(b, p.x, p.y, p.z, SCRATCH_CAM, base);
+        const cz = SCRATCH_CAM[base + 2];
         if (cz < near) allIn = false;
         else allOut = false;
       }
@@ -842,11 +1172,10 @@ export function renderScene3D(ctx, scene, cam, w, h, t = 0) {
         const vy = vertBuf[idx + 1];
         const vz = vertBuf[idx + 2];
         depthSum += vz;
-        const s = focal / vz;
-        const sx = halfW + vx * s;
-        const sy = halfH - vy * s;
-        polyCoords[polyLen++] = sx;
-        polyCoords[polyLen++] = sy;
+        projectCamXYZ(vx, vy, vz, focal, halfW, halfH, polyCoords, polyLen);
+        const sx = polyCoords[polyLen];
+        const sy = polyCoords[polyLen + 1];
+        polyLen += 2;
         if (sx < minX) minX = sx;
         if (sx > maxX) maxX = sx;
         if (sy < minY) minY = sy;
@@ -876,14 +1205,10 @@ export function renderScene3D(ctx, scene, cam, w, h, t = 0) {
     const fog = scene.fog;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      const adx = line.ax - b.cx, ady = line.ay - b.cy, adz = line.az - b.cz;
-      const bdx = line.bx - b.cx, bdy = line.by - b.cy, bdz = line.bz - b.cz;
-      let ax = adx * b.rx + ady * b.ry + adz * b.rz;
-      let ay = adx * b.ux + ady * b.uy + adz * b.uz;
-      let az = adx * b.fx + ady * b.fy + adz * b.fz;
-      let bx = bdx * b.rx + bdy * b.ry + bdz * b.rz;
-      let by = bdx * b.ux + bdy * b.uy + bdz * b.uz;
-      let bz = bdx * b.fx + bdy * b.fy + bdz * b.fz;
+      worldToCamXYZ(b, line.ax, line.ay, line.az, TMP_CAM, 0);
+      let ax = TMP_CAM[0], ay = TMP_CAM[1], az = TMP_CAM[2];
+      worldToCamXYZ(b, line.bx, line.by, line.bz, TMP_CAM, 0);
+      let bx = TMP_CAM[0], by = TMP_CAM[1], bz = TMP_CAM[2];
 
       if (az < near && bz < near) {
         culled++;
@@ -903,31 +1228,29 @@ export function renderScene3D(ctx, scene, cam, w, h, t = 0) {
         clipped++;
       }
 
-      const sa = focal / az;
-      const sb = focal / bz;
+      const sa = projectCamXYZ(ax, ay, az, focal, halfW, halfH, TMP_SCR, 0);
+      const lx0 = TMP_SCR[0], ly0 = TMP_SCR[1];
+      const sb = projectCamXYZ(bx, by, bz, focal, halfW, halfH, TMP_SCR, 0);
+      const lx1 = TMP_SCR[0], ly1 = TMP_SCR[1];
       const avgDepth = 0.5 * (az + bz);
       const pxWidth = Math.max(px, (line.width * px) / Math.max(1e-4, avgDepth));
 
       let r = line.r, g = line.g, bl = line.b;
-      if (fog) {
-        const span = fog.far - fog.near;
-        let f = span > 1e-9 ? (avgDepth - fog.near) / span : (avgDepth >= fog.near ? 1 : 0);
-        if (f > 0) {
-          if (f > 1) f = 1;
-          r += (fog.r - r) * f;
-          g += (fog.g - g) * f;
-          bl += (fog.b - bl) * f;
-        }
+      const f = computeFogFactor(fog, avgDepth);
+      if (f > 0) {
+        r += (fog.r - r) * f;
+        g += (fog.g - g) * f;
+        bl += (fog.b - bl) * f;
       }
 
       drawList.push({
         kind: 1,
         depth: avgDepth,
         order: drawList.length,
-        x0: halfW + ax * sa,
-        y0: halfH - ay * sa,
-        x1: halfW + bx * sb,
-        y1: halfH - by * sb,
+        x0: lx0,
+        y0: ly0,
+        x1: lx1,
+        y1: ly1,
         pxWidth,
         color: `rgb(${(r + 0.5) | 0},${(g + 0.5) | 0},${(bl + 0.5) | 0})`,
       });
@@ -937,27 +1260,19 @@ export function renderScene3D(ctx, scene, cam, w, h, t = 0) {
     const billboards = scene.billboards;
     for (let i = 0; i < billboards.length; i++) {
       const bb = billboards[i];
-      const dx = bb.x - b.cx;
-      const dy = bb.y - b.cy;
-      const dz = bb.z - b.cz;
-      const cz = dx * b.fx + dy * b.fy + dz * b.fz;
+      worldToCamXYZ(b, bb.x, bb.y, bb.z, TMP_CAM, 0);
+      const cz = TMP_CAM[2];
       if (cz < near) {
         culled++;
         continue;
       }
-      const cx = dx * b.rx + dy * b.ry + dz * b.rz;
-      const cy = dx * b.ux + dy * b.uy + dz * b.uz;
-      const scale = focal / cz;
+      const scale = projectCamXYZ(TMP_CAM[0], TMP_CAM[1], cz, focal, halfW, halfH, TMP_SCR, 0);
       const pxW = bb.w * scale;
       const pxH = bb.h * scale;
-      const sx = halfW + cx * scale - pxW * 0.5;
-      const sy = halfH - cy * scale - pxH;
+      const sx = TMP_SCR[0] - pxW * 0.5;
+      const sy = TMP_SCR[1] - pxH;
 
-      let fogFactor = 0;
-      if (fog) {
-        const span = fog.far - fog.near;
-        fogFactor = span > 1e-9 ? clamp01((cz - fog.near) / span) : (cz >= fog.near ? 1 : 0);
-      }
+      const fogFactor = computeFogFactor(fog, cz);
       const light = computeScalarLightAt(scene, bb.x, bb.y, bb.z, b);
 
       drawList.push({
@@ -973,11 +1288,274 @@ export function renderScene3D(ctx, scene, cam, w, h, t = 0) {
       });
     }
 
+    // Cards
+    const cards = scene.cards;
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i];
+      if (card.visible === false) {
+        culled++;
+        continue;
+      }
+      const cardAlpha = clamp01(card.alpha ?? 1);
+      if (cardAlpha <= 0) {
+        culled++;
+        continue;
+      }
+      const pts = card.points;
+      if (!pts || pts.length < 4) {
+        culled++;
+        continue;
+      }
+      const p00 = pts[0];
+      const p10 = pts[1];
+      const p11 = pts[2];
+      const p01 = pts[3];
+
+      const ax = p10.x - p00.x, ay = p10.y - p00.y, az = p10.z - p00.z;
+      const bx = p11.x - p00.x, by = p11.y - p00.y, bz = p11.z - p00.z;
+      let nx = ay * bz - az * by;
+      let ny = az * bx - ax * bz;
+      let nz = ax * by - ay * bx;
+      let nLen = Math.hypot(nx, ny, nz);
+      if (nLen < 1e-9) {
+        const cx2 = p01.x - p00.x, cy2 = p01.y - p00.y, cz2 = p01.z - p00.z;
+        nx = by * cz2 - bz * cy2;
+        ny = bz * cx2 - bx * cz2;
+        nz = bx * cy2 - by * cx2;
+        nLen = Math.hypot(nx, ny, nz);
+      }
+      if (nLen < 1e-9) {
+        culled++;
+        continue;
+      }
+      const invLen = 1 / nLen;
+      nx *= invLen;
+      ny *= invLen;
+      nz *= invLen;
+
+      const cx = 0.25 * (p00.x + p10.x + p11.x + p01.x);
+      const cy = 0.25 * (p00.y + p10.y + p11.y + p01.y);
+      const cz = 0.25 * (p00.z + p10.z + p11.z + p01.z);
+      const dot = nx * (cx - b.cx) + ny * (cy - b.cy) + nz * (cz - b.cz);
+      const isBack = dot >= 0;
+      const lnx = isBack ? -nx : nx;
+      const lny = isBack ? -ny : ny;
+      const lnz = isBack ? -nz : nz;
+
+      let srcImg = card.image;
+      let backHex = null;
+      if (isBack) {
+        const back = card.back ?? '#efe6d6';
+        if (typeof back === 'string') {
+          backHex = back;
+        } else {
+          srcImg = back;
+        }
+      }
+      if (!srcImg && backHex === null) {
+        culled++;
+        continue;
+      }
+
+      const subdiv = Math.max(1, Math.floor(card.subdiv ?? 4));
+      const cols = subdiv + 1;
+      const totalVerts = cols * cols;
+      if (totalVerts * 3 > CARD_GRID_CAM.length) {
+        CARD_GRID_CAM = new Float64Array(totalVerts * 3);
+        CARD_GRID_SCR = new Float64Array(totalVerts * 2);
+      }
+
+      let depthSum = 0;
+      let depthCount = 0;
+      let minX = Infinity, maxX = -Infinity;
+      let minY = Infinity, maxY = -Infinity;
+      let anyIn = false;
+
+      for (let iv = 0; iv < cols; iv++) {
+        const v = iv / subdiv;
+        const omv = 1 - v;
+        for (let iu = 0; iu < cols; iu++) {
+          const u = iu / subdiv;
+          const omu = 1 - u;
+          const w00 = omu * omv;
+          const w10 = u * omv;
+          const w11 = u * v;
+          const w01 = omu * v;
+          const wx = p00.x * w00 + p10.x * w10 + p11.x * w11 + p01.x * w01;
+          const wy = p00.y * w00 + p10.y * w10 + p11.y * w11 + p01.y * w01;
+          const wz = p00.z * w00 + p10.z * w10 + p11.z * w11 + p01.z * w01;
+          const idx = iv * cols + iu;
+          const cOff = idx * 3;
+          worldToCamXYZ(b, wx, wy, wz, CARD_GRID_CAM, cOff);
+          const czCam = CARD_GRID_CAM[cOff + 2];
+          if (czCam >= near) {
+            anyIn = true;
+            const sOff = idx * 2;
+            projectCamXYZ(
+              CARD_GRID_CAM[cOff],
+              CARD_GRID_CAM[cOff + 1],
+              czCam,
+              focal,
+              halfW,
+              halfH,
+              CARD_GRID_SCR,
+              sOff
+            );
+            const sx = CARD_GRID_SCR[sOff];
+            const sy = CARD_GRID_SCR[sOff + 1];
+            if (sx < minX) minX = sx;
+            if (sx > maxX) maxX = sx;
+            if (sy < minY) minY = sy;
+            if (sy > maxY) maxY = sy;
+            depthSum += czCam;
+            depthCount++;
+          }
+        }
+      }
+
+      if (!anyIn || maxX < -2 || minX > w + 2 || maxY < -2 || minY > h + 2) {
+        culled++;
+        continue;
+      }
+
+      let spanW = maxX - minX;
+      let spanH = maxY - minY;
+      const trIdx = subdiv;
+      const blIdx = (cols - 1) * cols;
+      const brIdx = totalVerts - 1;
+      if (
+        CARD_GRID_CAM[2] >= near &&
+        CARD_GRID_CAM[trIdx * 3 + 2] >= near &&
+        CARD_GRID_CAM[brIdx * 3 + 2] >= near &&
+        CARD_GRID_CAM[blIdx * 3 + 2] >= near
+      ) {
+        const topLen = Math.hypot(
+          CARD_GRID_SCR[trIdx * 2] - CARD_GRID_SCR[0],
+          CARD_GRID_SCR[trIdx * 2 + 1] - CARD_GRID_SCR[1]
+        );
+        const botLen = Math.hypot(
+          CARD_GRID_SCR[brIdx * 2] - CARD_GRID_SCR[blIdx * 2],
+          CARD_GRID_SCR[brIdx * 2 + 1] - CARD_GRID_SCR[blIdx * 2 + 1]
+        );
+        const leftLen = Math.hypot(
+          CARD_GRID_SCR[blIdx * 2] - CARD_GRID_SCR[0],
+          CARD_GRID_SCR[blIdx * 2 + 1] - CARD_GRID_SCR[1]
+        );
+        const rightLen = Math.hypot(
+          CARD_GRID_SCR[brIdx * 2] - CARD_GRID_SCR[trIdx * 2],
+          CARD_GRID_SCR[brIdx * 2 + 1] - CARD_GRID_SCR[trIdx * 2 + 1]
+        );
+        spanW = Math.max(topLen, botLen);
+        spanH = Math.max(leftLen, rightLen);
+      }
+
+      const lw = srcImg ? pickCardLayerDim(spanW, srcImg.width) : 8;
+      const lh = srcImg ? pickCardLayerDim(spanH, srcImg.height) : 8;
+      const avgCardDepth = depthCount > 0 ? depthSum / depthCount : 0;
+      const em = card.emissive ?? 0;
+      let mr, mg, mb;
+      if (card.lit !== false) {
+        computeLighting(scene, cx, cy, cz, lnx, lny, lnz, TMP_LIGHT);
+        mr = TMP_LIGHT[0] + em;
+        mg = TMP_LIGHT[1] + em;
+        mb = TMP_LIGHT[2] + em;
+      } else {
+        mr = 1 + em;
+        mg = 1 + em;
+        mb = 1 + em;
+      }
+      const fogF = computeFogFactor(fog, avgCardDepth);
+      const shaded = getShadedCardLayer(card, srcImg, backHex, lw, lh, mr, mg, mb, fog, fogF);
+      const needsScratch = cardAlpha < 1 || shaded.partialAlpha;
+
+      const stepU = lw / subdiv;
+      const stepV = lh / subdiv;
+      let pushed = 0;
+      const scratchTris = needsScratch ? [] : null;
+      let sMinX = Infinity, sMinY = Infinity, sMaxX = -Infinity, sMaxY = -Infinity;
+
+      for (let iv = 0; iv < subdiv; iv++) {
+        const v0 = iv * stepV;
+        const v1 = (iv + 1) * stepV;
+        for (let iu = 0; iu < subdiv; iu++) {
+          const u0 = iu * stepU;
+          const u1 = (iu + 1) * stepU;
+          const i00 = iv * cols + iu;
+          const i10 = i00 + 1;
+          const i01 = i00 + cols;
+          const i11 = i01 + 1;
+          const t1 = buildCardTriGeom(w, h, i00, i10, i11, u0, v0, u1, v0, u1, v1, near);
+          if (t1) {
+            if (needsScratch) {
+              scratchTris.push(t1);
+              if (t1.minX < sMinX) sMinX = t1.minX;
+              if (t1.minY < sMinY) sMinY = t1.minY;
+              if (t1.maxX > sMaxX) sMaxX = t1.maxX;
+              if (t1.maxY > sMaxY) sMaxY = t1.maxY;
+            } else {
+              drawList.push({
+                kind: 3,
+                depth: t1.depth,
+                order: drawList.length,
+                img: shaded.img,
+                alpha: cardAlpha,
+                x0: t1.x0, y0: t1.y0,
+                x1: t1.x1, y1: t1.y1,
+                x2: t1.x2, y2: t1.y2,
+                a: t1.a, b: t1.b, c: t1.c, d: t1.d, e: t1.e, f: t1.f,
+              });
+            }
+            pushed++;
+          }
+          const t2 = buildCardTriGeom(w, h, i00, i11, i01, u0, v0, u1, v1, u0, v1, near);
+          if (t2) {
+            if (needsScratch) {
+              scratchTris.push(t2);
+              if (t2.minX < sMinX) sMinX = t2.minX;
+              if (t2.minY < sMinY) sMinY = t2.minY;
+              if (t2.maxX > sMaxX) sMaxX = t2.maxX;
+              if (t2.maxY > sMaxY) sMaxY = t2.maxY;
+            } else {
+              drawList.push({
+                kind: 3,
+                depth: t2.depth,
+                order: drawList.length,
+                img: shaded.img,
+                alpha: cardAlpha,
+                x0: t2.x0, y0: t2.y0,
+                x1: t2.x1, y1: t2.y1,
+                x2: t2.x2, y2: t2.y2,
+                a: t2.a, b: t2.b, c: t2.c, d: t2.d, e: t2.e, f: t2.f,
+              });
+            }
+            pushed++;
+          }
+        }
+      }
+      if (needsScratch && pushed > 0) {
+        drawList.push({
+          kind: 4,
+          depth: avgCardDepth,
+          order: drawList.length,
+          img: shaded.img,
+          alpha: cardAlpha,
+          minX: sMinX,
+          minY: sMinY,
+          maxX: sMaxX,
+          maxY: sMaxY,
+          tris: scratchTris,
+        });
+      }
+      if (pushed === 0) culled++;
+    }
+
     // Sort far to near by average camera depth
     drawList.sort((a, c) => (c.depth - a.depth) || (a.order - c.order));
 
     ctx.lineWidth = px;
     ctx.lineJoin = 'round';
+
+    const seamPad = 0.75 * px;
 
     for (let i = 0; i < drawList.length; i++) {
       const item = drawList[i];
@@ -1002,10 +1580,56 @@ export function renderScene3D(ctx, scene, cam, w, h, t = 0) {
         ctx.lineTo(item.x1, item.y1);
         ctx.stroke();
         ctx.lineWidth = px;
-      } else {
+      } else if (item.kind === 2) {
         ctx.save();
         ctx.translate(item.sx, item.sy);
         item.bb.draw(ctx, item.pxW, item.pxH, item.info);
+        ctx.restore();
+      } else if (item.kind === 3) {
+        ctx.save();
+        traceExpandedTriBevel(ctx, item.x0, item.y0, item.x1, item.y1, item.x2, item.y2, seamPad);
+        ctx.clip();
+        ctx.setTransform(item.a, item.b, item.c, item.d, item.e, item.f);
+        ctx.drawImage(item.img, 0, 0);
+        ctx.restore();
+      } else {
+        const bx = Math.max(0, Math.floor(item.minX) - 1);
+        const by = Math.max(0, Math.floor(item.minY) - 1);
+        const bw = Math.min(w, Math.ceil(item.maxX) + 1) - bx;
+        const bh = Math.min(h, Math.ceil(item.maxY) + 1) - by;
+        if (bw <= 0 || bh <= 0) continue;
+        const { canvas: scratchCanvas, ctx: sctx } = getCardScratch(w, h);
+        sctx.save();
+        sctx.setTransform(1, 0, 0, 1, 0, 0);
+        sctx.globalCompositeOperation = 'source-over';
+        sctx.globalAlpha = 1;
+        sctx.clearRect(bx, by, bw, bh);
+        sctx.beginPath();
+        sctx.rect(bx, by, bw, bh);
+        sctx.clip();
+        sctx.globalCompositeOperation = 'lighter';
+        const tris = item.tris;
+        for (let ti = 0; ti < tris.length; ti++) {
+          const tr = tris[ti];
+          sctx.save();
+          sctx.beginPath();
+          sctx.moveTo(tr.x0, tr.y0);
+          sctx.lineTo(tr.x1, tr.y1);
+          sctx.lineTo(tr.x2, tr.y2);
+          sctx.closePath();
+          sctx.clip();
+          sctx.setTransform(tr.a, tr.b, tr.c, tr.d, tr.e, tr.f);
+          sctx.drawImage(item.img, 0, 0);
+          sctx.restore();
+        }
+        sctx.restore();
+
+        ctx.save();
+        if (item.alpha !== 1) {
+          ctx.globalAlpha = prevAlpha * item.alpha;
+        }
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(scratchCanvas, bx, by, bw, bh, bx, by, bw, bh);
         ctx.restore();
       }
     }
@@ -1013,6 +1637,7 @@ export function renderScene3D(ctx, scene, cam, w, h, t = 0) {
     return { drawn: drawList.length, culled, clipped };
   } finally {
     ctx.restore();
+    ctx.setTransform(prevTransform);
     ctx.fillStyle = prevFill;
     ctx.strokeStyle = prevStroke;
     ctx.globalAlpha = prevAlpha;
