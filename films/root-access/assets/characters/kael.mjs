@@ -153,6 +153,8 @@ function resolveKael(opts = {}) {
     isSaved: o.state === 'saved_cyan',
     isDawn,
     hood: (opts.hood ?? d.hood) === 'down' ? 'down' : 'up',
+    noFrontNeckFx: Boolean(opts.noFrontNeckFx ?? d.noFrontNeckFx),
+    noTimerTag: Boolean(opts.noTimerTag ?? d.noTimerTag),
   };
 }
 
@@ -1784,7 +1786,7 @@ function drawFigure2(c, R, scale) {
   const th = portTheme(R);
   drawGlow(c, portPos[0], portPos[1], 24, th.col, R.isBurn ? 0.65 : 0.45);
   const tagPos = bodyTimerTagPos(portPos[0], portPos[1], view === 'back' ? 'back' : view === 'profile' ? 'profile' : '3/4');
-  drawPortTimerTag(c, R, tagPos.x, tagPos.y, true, tagPos);
+  if (!R.noTimerTag) drawPortTimerTag(c, R, tagPos.x, tagPos.y, true, tagPos);
 
   if (R.isBurn) {
     const srng = mulberry32(hashSeed(R.seed, 'kael_sizzle'));
@@ -2162,6 +2164,13 @@ function drawCU2(c, R, scale) {
   const portX = cuView === 'front' ? 24 : 21;
   const portY = KAEL_CU_PORT_Y;
 
+  if (R.noFrontNeckFx) {
+    withCleanCtx(c, (cc) => {
+      cc.globalCompositeOperation = 'lighter';
+      drawGlow(cc, 38, portY, 34, th.col, R.isBurn ? 0.42 : 0.28);
+    });
+  }
+
   silhouettePass(c, R, scale, [-240, -420, 240, 20], (o) => {
     // Sloped kid shoulders with oversized hoodie + frayed poncho + single cyan accent strip
     const shY = -36;
@@ -2202,17 +2211,21 @@ function drawCU2(c, R, scale) {
     cl(o, R, poly([[-28, -138], [28, -138], [34, -64], [-34, -64]]), COL.skin(), COL.skinSh(), { off: 10, lw: 1.1 });
     cl(o, R, poly([[-62, -78], [-12, -54], [52, -62], [60, -34], [-66, -34]]), COL.hoodie(), COL.hoodieSh(), { off: 10, lw: 1.1 });
 
-    // Fractal burn veins wrapping from back of neck (socket itself is at the nape, hidden from front)
-    drawFractalVeins(o, R, portX, portY, 0.95, 0.6);
+    if (!R.noFrontNeckFx) {
+      // Fractal burn veins wrapping from back of neck (socket itself is at the nape, hidden from front)
+      drawFractalVeins(o, R, portX, portY, 0.95, 0.6);
+    }
 
     // Shared v2 head at k = 2.85
     drawHead2(o, R, hc, cuView, R.expression, k, true);
   });
 
-  // Additive port glow + HUD timer tag outside silhouettePass
-  drawGlow(c, portX, portY, 48, th.col, R.isBurn ? 0.65 : 0.45);
-  const tagPos = { x: portX + 64, y: portY - 26, lead: [portX + 10, portY - 8], dir: 1 };
-  drawPortTimerTag(c, R, tagPos.x, tagPos.y, true, tagPos);
+  if (!R.noFrontNeckFx) {
+    // Additive port glow + HUD timer tag outside silhouettePass
+    drawGlow(c, portX, portY, 48, th.col, R.isBurn ? 0.65 : 0.45);
+    const tagPos = { x: portX + 64, y: portY - 26, lead: [portX + 10, portY - 8], dir: 1 };
+    drawPortTimerTag(c, R, tagPos.x, tagPos.y, true, tagPos);
+  }
 
   drawRainOnSurface(c, { x: -110, y: -330, w: 220, h: 320 }, { t: R.t, seed: R.seed + 3, count: 16, wetness: 0.5 });
 }

@@ -1,3 +1,3 @@
 # reel-render
 
-Private cloud renderer for film-studio Reels & ROOT ACCESS EP01.
+Private cloud renderer for film-studio Reels & ROOT ACCESS EP02.

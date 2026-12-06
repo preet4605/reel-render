@@ -320,7 +320,7 @@ const POSES = {
   walk_dry_circle: {
     head: [6, -422],
     neck: [4, -380],
-    sh: [[-46, -362], [48, -362]],
+    sh: [[-38, -362], [40, -362]],
     el: [[-32, -290], [56, -288]],
     ha: [[-12, -224], [66, -230]],
     kn: [[-14, -124], [34, -128]],
@@ -332,7 +332,7 @@ const POSES = {
     head: [12, -328],
     neck: [8, -286],
     pelvis: [-4, -158],
-    sh: [[-42, -268], [46, -264]],
+    sh: [[-36, -268], [38, -264]],
     el: [[-48, -202], [68, -214]],
     ha: [[-34, -142], [84, -166]],
     hip: [[-20, -156], [14, -154]],
@@ -347,7 +347,7 @@ const POSES = {
     head: [10, -320],
     neck: [6, -278],
     pelvis: [-4, -152],
-    sh: [[-42, -260], [44, -258]],
+    sh: [[-36, -260], [38, -258]],
     el: [[-60, -218], [70, -216]],
     ha: [[-72, -164], [86, -162]],
     hip: [[-20, -152], [14, -150]],
@@ -360,7 +360,7 @@ const POSES = {
   },
   fire_lance: {
     head: [6, -422],
-    sh: [[-48, -362], [46, -360]],
+    sh: [[-40, -362], [38, -360]],
     el: [[-54, -292], [66, -342]],
     ha: [[-18, -242], [78, -342]],
     kn: [[-24, -124], [26, -124]],
@@ -702,12 +702,12 @@ function sculptedLegPath(hip, kn, ank, rScale, isProf, outS = 0) {
     const a0 = Math.atan2(d0y, d0x);
     const a1 = Math.atan2(d1y, d1x);
 
-    const k = rScale * (isProf ? 0.92 : 1);
-    const rHip = 20.5 * k;
-    const rThigh = 19.8 * k;
-    const rKnee = 9.8 * k;
-    const rCalf = 13.0 * k;
-    const rAnk = 7.0 * k;
+    const k = rScale * (isProf ? 0.96 : 1);
+    const rHip = 23.0 * k;
+    const rThigh = 22.5 * k;
+    const rKnee = 12.0 * k;
+    const rCalf = 15.5 * k;
+    const rAnk = 8.5 * k;
 
     const tMx = lerp(hip[0], kn[0], 0.38);
     const tMy = lerp(hip[1], kn[1], 0.38);
@@ -747,7 +747,7 @@ function drawBentLeg(c, R, hip, kn, ft, near) {
   const isProf = R.view === 'profile';
   const isBack = R.view === 'back';
   const ank = [ft[0] + (kn[0] - ft[0]) * 0.14, ft[1] - 28];
-  const rScale = near ? 1.0 : 0.94;
+  const rScale = near ? 1.0 : 0.96;
   const outS = isProf ? -0.6 : isBack ? 0 : near ? -1 : 1;
 
   // 1. Strong athletic feminine leg in dark gunmetal undersuit (curved thigh -> knee -> calf -> ankle)
@@ -771,9 +771,9 @@ function drawBentLeg(c, R, hip, kn, ft, near) {
       sculptedPlatePath(
         [thTop[0] + sideShift, thTop[1]],
         [thBot[0] + sideShift, thBot[1]],
-        17.6 * rScale,
-        16.8 * rScale,
-        10.2 * rScale,
+        20.0 * rScale,
+        19.5 * rScale,
+        12.2 * rScale,
         0.38,
         outS,
         3.0 * rScale
@@ -795,7 +795,7 @@ function drawBentLeg(c, R, hip, kn, ft, near) {
     );
 
     // 3. Angular knee cop over dark undersuit joint
-    cel(c, R, rrect(kn[0] - 9 * rScale, kn[1] - 8, 18 * rScale, 16, 4), P.SYSTEM_WHITE, P.SYSTEM_SILVER, {
+    cel(c, R, rrect(kn[0] - 11 * rScale, kn[1] - 9, 22 * rScale, 18, 4.5), P.SYSTEM_WHITE, P.SYSTEM_SILVER, {
       off: 4,
       hi: P.PURE_WHITE,
       lw: 0.85,
@@ -817,7 +817,7 @@ function drawBentLeg(c, R, hip, kn, ft, near) {
     cel(
       c,
       R,
-      sculptedPlatePath(shTop, shBot, 9.8 * rScale, 12.6 * rScale, 6.8 * rScale, 0.32, outS, 2.2 * rScale),
+      sculptedPlatePath(shTop, shBot, 11.8 * rScale, 15.0 * rScale, 8.4 * rScale, 0.32, outS, 2.2 * rScale),
       P.SYSTEM_WHITE,
       P.SYSTEM_SILVER,
       { off: 5, hi: P.PURE_WHITE, lw: 0.85 }
@@ -842,12 +842,12 @@ function drawBentLeg(c, R, hip, kn, ft, near) {
   const bx = ank[0];
   const top = ank[1] - 4;
   const bootPoly = (q) => {
-    q.moveTo(bx - 9 * rScale, top);
-    q.lineTo(bx + 9 * rScale, top);
-    q.quadraticCurveTo(bx + 10 * rScale, ft[1] - 12, bx + (11 + toeDir * 14) * rScale, ft[1] - 9);
-    q.quadraticCurveTo(bx + (13 + toeDir * 15) * rScale, ft[1] - 4, bx + (11 + toeDir * 14) * rScale, ft[1] - 1);
-    q.lineTo(bx + (-10 + Math.min(0, toeDir) * 8) * rScale, ft[1] - 1);
-    q.quadraticCurveTo(bx - 11 * rScale, ft[1] - 12, bx - 9 * rScale, top);
+    q.moveTo(bx - 10 * rScale, top);
+    q.lineTo(bx + 10 * rScale, top);
+    q.quadraticCurveTo(bx + 11 * rScale, ft[1] - 12, bx + (12 + toeDir * 14) * rScale, ft[1] - 9);
+    q.quadraticCurveTo(bx + (14 + toeDir * 15) * rScale, ft[1] - 4, bx + (12 + toeDir * 14) * rScale, ft[1] - 1);
+    q.lineTo(bx + (-11 + Math.min(0, toeDir) * 8) * rScale, ft[1] - 1);
+    q.quadraticCurveTo(bx - 12 * rScale, ft[1] - 12, bx - 10 * rScale, top);
     q.closePath();
   };
   cel(c, R, bootPoly, P.IDEN_UNDERSUIT, P.INK_BLACK, { off: 4, hi: P.SHOP_STEEL, hiA: 0.4, lw: 0.95 });
@@ -874,8 +874,8 @@ function drawBentArmAndGauntlet(c, R, rig, sideIdx) {
   const s = sideIdx === 0 ? -1 : 1;
 
   // If hands are clasped behind back in front/3/4, draw upper arm + forearm tucking behind waist
-  // 1. Upper arm in dark gunmetal undersuit (athletic feminine taper)
-  cel(c, R, limbPath(sh, el, 8.6, 6.6, 0, 0.7), P.IDEN_UNDERSUIT, P.IDEN_UNDERSUIT_SHADOW, {
+  // 1. Upper arm in dark gunmetal undersuit (solid, proportional athletic feminine taper)
+  cel(c, R, limbPath(sh, el, 11.5, 9.0, 0, 1.2), P.IDEN_UNDERSUIT, P.IDEN_UNDERSUIT_SHADOW, {
     off: 4.5,
     hi: P.SHOP_STEEL,
     hiA: 0.35,
@@ -890,11 +890,11 @@ function drawBentArmAndGauntlet(c, R, rig, sideIdx) {
 
   if (R.isArmored) {
     // Dark elbow joint + angular ceramic elbow cop
-    cel(c, R, circ(el[0], el[1], 6.6), P.IDEN_UNDERSUIT, P.INK_BLACK, { off: 3, lw: 0.8 });
-    cel(c, R, rrect(el[0] - 5.0, el[1] - 5.0, 10, 10, 3), P.SYSTEM_WHITE, P.SYSTEM_SILVER, { off: 3, hi: P.PURE_WHITE, lw: 0.75 });
+    cel(c, R, circ(el[0], el[1], 8.6), P.IDEN_UNDERSUIT, P.INK_BLACK, { off: 3, lw: 0.8 });
+    cel(c, R, rrect(el[0] - 6.8, el[1] - 6.8, 13.6, 13.6, 3.5), P.SYSTEM_WHITE, P.SYSTEM_SILVER, { off: 3, hi: P.PURE_WHITE, lw: 0.75 });
   }
 
-  cel(c, R, limbPath(vamStart, vamEnd, 8.2, 5.0, 0, 1.0), foreCol, foreSh, {
+  cel(c, R, limbPath(vamStart, vamEnd, 10.5, 7.0, 0, 1.2), foreCol, foreSh, {
     off: 4.5,
     hi: R.isArmored ? P.PURE_WHITE : P.SHOP_STEEL,
     hiA: R.isArmored ? 0.8 : 0.35,
@@ -961,14 +961,14 @@ function drawBentArmAndGauntlet(c, R, rig, sideIdx) {
     const px = ha[0] + ux * 7;
     const py = ha[1] + uy * 7;
 
-    cel(c, R, ell(px, py, 6.2, 8.2, Math.atan2(uy, ux) - Math.PI / 2), P.IDEN_UNDERSUIT, P.INK_BLACK, {
+    cel(c, R, ell(px, py, 7.6, 9.5, Math.atan2(uy, ux) - Math.PI / 2), P.IDEN_UNDERSUIT, P.INK_BLACK, {
       off: 3,
       hi: P.SHOP_STEEL,
       hiA: 0.4,
       lw: 0.85,
     });
     if (R.isArmored) {
-      cel(c, R, rrect(px - 4.2, py - 4.5, 8.4, 5.5, 2), P.SYSTEM_WHITE, P.SYSTEM_SILVER, { off: 2, lw: 0.7 });
+      cel(c, R, rrect(px - 5.2, py - 5.0, 10.4, 6.2, 2.5), P.SYSTEM_WHITE, P.SYSTEM_SILVER, { off: 2, lw: 0.7 });
     }
     if (palmGlow && !R.d.noEffects) {
       const gCol = lanceActive ? P.HEAT_ORANGE : P.WARDEN_RED;
@@ -998,8 +998,8 @@ function drawTorso(c, R, rig) {
   const bustY = lerp(topY, waistY, 0.46);
   const wTop = Math.abs(shR[0] - shL[0]) * 0.44;
   const isProf = R.view === 'profile';
-  const wWaist = isProf ? 10.5 : R.view === '3/4' ? 13.8 : 15.5;
-  const wHip = isProf ? 18.5 : R.view === '3/4' ? 29.5 : 35.0;
+  const wWaist = isProf ? 11.0 : R.view === '3/4' ? 14.2 : 16.0;
+  const wHip = isProf ? 20.0 : R.view === '3/4' ? 31.5 : 37.0;
 
   // 1. Athletic feminine torso in dark gunmetal undersuit (bust -> narrow waist -> flared hips)
   const torsoPoly = (q) => {
@@ -1912,6 +1912,33 @@ function drawHelmet(c, R, hx, hy, headScale = 1.0, detail = false) {
 }
 
 // ───────────────────────── Held Props (Tablet, Helmet) ─────────────────────────
+function drawWrappedGloveFingers(c, R, side, anchorX, anchorY, thumbDirY = 1) {
+  const gloveCol = R.isArmored ? P.SYSTEM_WHITE : P.IDEN_UNDERSUIT;
+  const gloveSh = R.isArmored ? P.SYSTEM_SILVER : P.IDEN_UNDERSUIT_SHADOW;
+  const hiCol = R.isArmored ? P.PURE_WHITE : P.SHOP_STEEL;
+  // Thumb bracing the inner/lower edge
+  cel(
+    c,
+    R,
+    limbPath([anchorX + side * 2, anchorY + 12 * thumbDirY], [anchorX - side * 7, anchorY + 8 * thumbDirY], 3.2, 2.5, 0, 0.4),
+    gloveCol,
+    gloveSh,
+    { off: 2, hi: hiCol, lw: 0.7 }
+  );
+  // Three articulated fingers wrapping over the outer bezel/rim
+  for (let i = 0; i < 3; i++) {
+    const fy = anchorY - 9 + i * 7.5;
+    cel(
+      c,
+      R,
+      limbPath([anchorX + side * 3.5, fy], [anchorX - side * 6.5, fy + 1.2], 3.1, 2.4, 0, 0.35),
+      gloveCol,
+      gloveSh,
+      { off: 2, hi: hiCol, lw: 0.7 }
+    );
+  }
+}
+
 function drawHeldTablet(c, R, haL, haR) {
   const tx = (haL[0] + haR[0]) * 0.5;
   const ty = (haL[1] + haR[1]) * 0.5 - 12;
@@ -1919,6 +1946,12 @@ function drawHeldTablet(c, R, haL, haR) {
   fillPath(c, rrect(tx - 18, ty - 23, 36, 46, 3), P.INK_BLACK, 0.96);
   fillPath(c, rrect(tx - 10, ty + 5, 20, 10, 2), P.ALERT_RED, 0.92);
   if (!R.d.noEffects) drawGlow(c, tx, ty + 10, 16, P.ALERT_RED, 0.38);
+
+  // White-gloved fingers & thumbs wrapping around both sides of the tablet bezel
+  drawWrappedGloveFingers(c, R, -1, tx - 21, ty + 4, 1);
+  if (R.view !== 'profile') {
+    drawWrappedGloveFingers(c, R, 1, tx + 21, ty + 3, 1);
+  }
 }
 
 function drawHeldHelmet(c, R, ha) {
@@ -1927,6 +1960,19 @@ function drawHeldHelmet(c, R, ha) {
   cel(c, R, poly([[hx - 18, hy - 10], [hx, hy - 28], [hx + 18, hy - 10], [hx + 14, hy + 18], [hx, hy + 24], [hx - 14, hy + 18]]), P.SYSTEM_WHITE, P.SYSTEM_SILVER, { off: 5, hi: P.PURE_WHITE, lw: 0.9 });
   fillPath(c, poly([[hx - 12, hy - 4], [hx, hy], [hx + 12, hy - 4], [hx + 10, hy + 5], [hx - 10, hy + 5]]), P.INK_BLACK, 0.96);
   drawSpiderwebCracks(c, hx + 4, hy + 1, 10, R.seed);
+
+  // White-gloved hand & fingers gripping the helmet's lower/side rim
+  const gloveCol = R.isArmored ? P.SYSTEM_WHITE : P.IDEN_UNDERSUIT;
+  const gloveSh = R.isArmored ? P.SYSTEM_SILVER : P.IDEN_UNDERSUIT_SHADOW;
+  const hiCol = R.isArmored ? P.PURE_WHITE : P.SHOP_STEEL;
+  cel(c, R, ell(hx - 14, hy + 10, 6.2, 8.2, -0.25), P.IDEN_UNDERSUIT, P.INK_BLACK, { off: 2.5, hi: P.SHOP_STEEL, lw: 0.8 });
+  // Thumb hooking upper cheek rim
+  cel(c, R, limbPath([hx - 16, hy + 3], [hx - 10, hy - 7], 3.3, 2.5, -1.2, 0.35), gloveCol, gloveSh, { off: 2, hi: hiCol, lw: 0.7 });
+  // Four fingers wrapping under the lower rim
+  for (let i = 0; i < 4; i++) {
+    const fx0 = hx - 14 + i * 4.5;
+    cel(c, R, limbPath([fx0 - 2, hy + 16], [fx0 + 2, hy + 24], 3.0, 2.3, 0, 0.3), gloveCol, gloveSh, { off: 2, hi: hiCol, lw: 0.7 });
+  }
 }
 
 // ───────────────────────── Dedicated Panel-Filling CU & Macro Views ─────────────────────────
@@ -1957,31 +2003,31 @@ function drawCUView(c, R) {
     drawGlow(c, cx, headY, 150, R.visorCracked || R.isDamaged ? P.WARDEN_RED : P.ROOT_CYAN_DIM, 0.22);
   }
 
-  // Shoulders & chest framing the CU
+  // Shoulders & chest framing the CU (slim sloped feminine shoulders, never a flat slab)
   if (R.isArmored) {
     const chestPoly = poly([
-      [cx - 165, 20],
-      [cx - 148, shY + 20],
-      [cx - 72, shY - 22],
-      [cx + 72, shY - 22],
-      [cx + 148, shY + 20],
-      [cx + 165, 20],
+      [cx - 154, 20],
+      [cx - 134, shY + 32],
+      [cx - 66, shY - 22],
+      [cx + 66, shY - 22],
+      [cx + 134, shY + 32],
+      [cx + 154, 20],
     ]);
     cel(c, R, chestPoly, P.SYSTEM_WHITE, P.SYSTEM_SILVER, { off: 16, hi: P.PURE_WHITE, g: [cx, -60, 140], lw: 1.3 });
     // Crimson Warden crest + gorget
     const crest = poly([[cx, shY + 12], [cx + 22, shY + 42], [cx, shY + 76], [cx - 22, shY + 42]]);
     cel(c, R, crest, P.WARDEN_CRIMSON, shadeHex(P.WARDEN_CRIMSON, 0.6), { off: 5, lw: 1.1 });
-    strokePath(c, (q) => { q.moveTo(cx - 125, shY + 24); q.lineTo(cx - 26, shY + 54); q.moveTo(cx + 125, shY + 24); q.lineTo(cx + 26, shY + 54); }, P.LAB_SHADOW, 2.2, 0.72);
+    strokePath(c, (q) => { q.moveTo(cx - 118, shY + 32); q.lineTo(cx - 26, shY + 54); q.moveTo(cx + 118, shY + 32); q.lineTo(cx + 26, shY + 54); }, P.LAB_SHADOW, 2.2, 0.72);
     cel(c, R, rrect(cx - 56, shY - 36, 112, 34, 12), P.SYSTEM_WHITE, P.SYSTEM_SILVER, { off: 8, hi: P.PURE_WHITE, lw: 1.2 });
     strokePath(c, (q) => { q.moveTo(cx - 40, shY - 18); q.lineTo(cx + 40, shY - 18); }, P.WARDEN_CRIMSON, 2.6, 0.88);
   } else {
     const chestPoly = poly([
-      [cx - 160, 20],
-      [cx - 140, shY + 20],
-      [cx - 66, shY - 20],
-      [cx + 66, shY - 20],
-      [cx + 140, shY + 20],
-      [cx + 160, 20],
+      [cx - 148, 20],
+      [cx - 128, shY + 32],
+      [cx - 60, shY - 20],
+      [cx + 60, shY - 20],
+      [cx + 128, shY + 32],
+      [cx + 148, 20],
     ]);
     cel(c, R, chestPoly, P.IDEN_UNDERSUIT, P.IDEN_UNDERSUIT_SHADOW, { off: 16, hi: P.SHOP_STEEL, hiA: 0.45, lw: 1.25 });
     strokePath(c, (q) => { q.moveTo(cx - 50, shY - 12); q.lineTo(cx - 72, 20); q.moveTo(cx + 50, shY - 12); q.lineTo(cx + 72, 20); }, P.HEAT_ORANGE, 2.8, 0.85);
@@ -2217,7 +2263,6 @@ function drawBody(c, R, scale) {
       if (R.hasHelmet) drawHelmet(o, R, rig.head[0], rig.head[1], 1.0, false);
       else drawUnmaskedFace(o, R, rig.head[0], rig.head[1], 1.0, false);
 
-      if (rig.holdingTablet) drawHeldTablet(o, R, rig.ha[0], rig.ha[1]);
       if (!rig.handsBehind) {
         drawBentArmAndGauntlet(o, R, rig, 1);
       } else if (R.isArmored) {
@@ -2237,6 +2282,7 @@ function drawBody(c, R, scale) {
           strokePath(o, (q) => { q.moveTo(sh[0] - sg * 4, sh[1] + 3); q.lineTo(sh[0] + sg * 10, sh[1] + 3); }, P.WARDEN_CRIMSON, 2.2, 0.92);
         }
       }
+      if (rig.holdingTablet) drawHeldTablet(o, R, rig.ha[0], rig.ha[1]);
       if (rig.holdingHelmet) drawHeldHelmet(o, R, rig.ha[0]);
 
       // One-sided fading rim light along the lit/rim side shoulder & head only
